@@ -1,0 +1,141 @@
+# Portable VMD snapshots: behavior specification
+
+Status: proposed acceptance contract; no implementation or executable test harness yet.
+
+Repository root: `/Users/grace/work/Research/Workshop/vmd_portable_save/vmd_portable_save`.
+All project-relative paths in these specifications are relative to this existing
+Git repository, not its parent directory. The specifications live in `docs/`.
+
+## Goal
+
+A researcher can save selected molecular views to a self-contained directory, move
+that directory, and restore the scene in a fresh VMD instance without original input
+files or VMD's built-in state saver. The bundle describes the captured state; it does
+not record or replay the user's command history.
+
+Target: VMD 1.9.4a54 and later on macOS, Linux, and Windows, subject to capability
+checks. A target is not a claim of verified compatibility.
+
+## Terms and scope
+
+- **View:** a camera/molecule-transform snapshot, representations, molecule and
+  representation visibility, colors, and a selected frame for each molecule.
+- **Current view:** the live scene at export time, whether or not ViewMaster has saved it.
+- **Saved view:** a ViewMaster snapshot selected for export.
+- **Included molecule:** a molecule displayed with at least one enabled representation
+  in at least one selected view. An enabled representation with an empty atom
+  selection still qualifies; inclusion does not depend on pixels or camera framing.
+- **Bundle:** a dedicated directory containing metadata, molecular data, view data,
+  shared appearance settings, and its restoration code.
+
+Retain every atom, loaded frame, and representation of included molecules, including
+disabled representations. Preserve atom attributes and bond information required by
+supported representations. Preserve cell lengths and angles for every frame and
+periodic replication settings for each representation.
+
+Materials and display settings are shared across views and captured at export time.
+These include supported projection, lighting, ambient occlusion, shadows, clipping,
+and depth-cueing settings. Per-view colors remain per-view.
+
+Measurement labels, custom drawn graphics (including cell-box outlines), volumetric
+data, thumbnails, and a GUI save macro are outside v1. If a selected representation
+requires excluded data, saving fails with an explanation rather than exporting a
+broken representation. Excluded independent annotations are reported as omitted.
+
+## Proposed public interface
+
+These spellings are design proposals, not existing commands. Options are Tcl lists,
+not shell arguments.
+
+```tcl
+source /path/to/portable_save.tcl
+
+portable_save /path/to/bundle
+portable_save /path/to/bundle -views current
+portable_save /path/to/bundle -views all
+portable_save /path/to/bundle -views {viewmaster:2 viewmaster:5}
+portable_save /path/to/bundle -overwrite 1
+portable_save_views
+
+# The entrypoint loads the bundle using strict compatibility by default.
+source /path/to/bundle/restore.tcl
+portable_view list
+portable_view show viewmaster:2
+```
+
+`all` means all available ViewMaster views plus the current view. Explicit lists
+select saved views only. `portable_save_views` returns IDs and notes, with `current`
+listed separately. IDs are identifiers, not array positions. Duplicate requested
+IDs are collapsed while preserving order; unknown IDs fail before export.
+
+The restore entrypoint also supports a documented explicit best-effort setting.
+Its exact Tcl spelling and return-value schemas are to be fixed at checkpoint 1,
+before implementation depends on them. Restoring multiple bundles and switching
+between their independent view catalogs is outside v1; the latest successful
+restore owns `portable_view`, without deleting earlier molecules.
+
+## Bundle and execution contract
+
+- Include a format version, a recognizable ownership marker, stable bundle-local
+  molecule IDs, ordered view IDs, and references to files relative to the bundle.
+- Store cell parameters explicitly per molecule and frame: `a b c alpha beta gamma`.
+  Preserve unset values rather than inferring a cell. Record frame counts and
+  validate corresponding coordinate and cell records before restoration.
+- Export molecular data as it exists in memory at save time. Historical views cannot
+  recover coordinates or cell values subsequently changed in memory.
+- Never wrap, unwrap, align, or recenter exported coordinates. Temporary changes to
+  active frames during capture must be undone on success, cancellation, and failure.
+- Resolve saved molecule slots before serializing views. A matching list position
+  alone does not prove identity after the loaded molecule list has changed.
+- Use a Tk mapping dialog when association is ambiguous. Show the view, saved slot,
+  representations/selections, and choices labeled with current molecule IDs/names.
+  Confirm validates mappings and frame bounds; Cancel aborts. Selection checks do not
+  prove molecular identity. Do not recreate views or guess replacements.
+- Restoration loads bundled molecular data and constructs its own ID mapping;
+  it never asks the user to remap molecule slots or locate original input files.
+- Restore cell values before periodic representations. Apply view switches only to
+  imported molecules. Shared colors/materials/display settings are global in VMD.
+- In an occupied workspace, warn before reconstruction and continue without deleting
+  existing molecules. The warning states that global appearance may change.
+- Strict mode preflights capabilities and required files before reconstruction.
+  Best-effort mode reports each unsupported visual feature and its omission or
+  substitution. Missing/corrupt molecular or cell data is fatal in either mode.
+- New/empty destinations are allowed. Existing content is never overwritten by
+  default. Explicit overwrite requires a recognized bundle and no unrecognized
+  extra contents. Stage and validate output before replacing a previous bundle.
+- Do not alter startup preferences, original molecular files, ViewMaster views, or
+  the live scene while saving. Do not trigger ViewMaster autosave.
+
+## Acceptance evidence
+
+The companion `portable_snapshot.feature` is a reviewable Gherkin specification,
+not an executable test suite yet. Implementation checkpoints will bind scenarios
+to Tcl/VMD integration checks and manual GUI checks as appropriate.
+
+Compare discrete fields exactly and numerical values with tolerances documented
+for the chosen serialization formats. A screenshot alone does not establish
+coordinate, topology, or cell fidelity. A scene comparison combines queried VMD
+state with visual inspection for rendering settings.
+
+Use small fixtures with two distinct molecules, at least three frames, multiple
+representations, distinct view cameras, hidden molecules/reps, and both orthogonal
+and non-orthogonal cells. Include a frame-varying cell fixture and an unset-cell
+fixture. Deliberately change molecule IDs during restore.
+
+## Commit and review checkpoints
+
+| Checkpoint | Deliverable | Acceptance tags / review gate |
+| --- | --- | --- |
+| 1 | Finalize command contracts, bundle schema, examples, and capability inventory | `@contract`; examples represent multi-molecule, multi-view trajectories and cells without original paths |
+| 2 | Capture current scene and inclusion rules | `@capture`; field comparison and no live-state changes |
+| 3 | Export coordinates, atom attributes, bonds, and per-frame cells | `@data`; reload comparisons |
+| 4 | Restore a relocated single-view bundle | `@restore`; original files unavailable, new molecule IDs, occupied-workspace warning |
+| 5 | Import ViewMaster views and switch restored views | `@views`; correct union of molecules and independent view behavior |
+| 6 | Interactive ambiguous-mapping resolution | `@mapping`; confirmation, cancellation, missing Tk, validation |
+| 7 | Compatibility diagnostics and safe publication/overwrite | `@safety`; failure cases preserve prior data |
+| 8 | Integrated validation and user documentation | `@end_to_end`; record actual platform/version results and remaining gaps |
+
+At each checkpoint: run relevant checks, record results and limitations, review the
+diff and behavior, then commit that checkpoint before moving on. Specification
+changes discovered during implementation belong in the same review. Do not claim
+cross-platform testing from a single macOS run.
