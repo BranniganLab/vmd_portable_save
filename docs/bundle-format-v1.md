@@ -1,0 +1,138 @@
+# Portable snapshot v1
+
+## Tcl commands
+
+- `portable_save directory ?-views current|all|idList? ?-overwrite 0|1?`
+  defaults to `current` and `0`. Explicit lists must be nonempty and contain
+  only saved IDs. Deduplicate in request order. For `all`, put `current` first,
+  followed by saved views in catalog order. Reject repeated and unknown options.
+  The first selected view is the initial restored view.
+- `portable_save_views` returns an ordered Tcl list of dictionaries with keys
+  `id` and `note`. The first entry is `{id current note {}}`. With no available
+  ViewMaster catalog, return that entry alone. If an initialized catalog uses an
+  unsupported schema, report the adapter error.
+- Successful save returns a dictionary with `directory` (normalized absolute
+  destination), `views` (ordered IDs), and `diagnostics` (ordered list).
+- Sourcing `restore.tcl` immediately restores in strict mode. To opt in to
+  best effort, source it in a Tcl procedure with a local policy variable:
+
+  ```tcl
+  proc restore_best_effort {entrypoint} {
+      set portable_restore_policy best-effort
+      source $entrypoint
+  }
+  restore_best_effort {/path/to/bundle/restore.tcl}
+  ```
+
+  The entrypoint reads `portable_restore_policy` in the sourcing scope. The only
+  values are `strict` and `best-effort`; absence means `strict`. The caller owns
+  the variable. The script resolves its directory from `info script`.
+- Successful restore returns a dictionary with `directory`, `view` (initial
+  ID), `molecules` (bundle ID to VMD molid dictionary), and `diagnostics`.
+  `portable_view list` returns the same entry schema as `portable_save_views`,
+  in bundle order. `portable_view show id` returns `view` and `diagnostics`.
+  The restored catalog retains the policy used during restore.
+- Every diagnostic has `code`, `subject`, `action`, and `message`. Actions are
+  `warn`, `omit`, or `substitute`. Emit the occupied-workspace warning before
+  adding molecules and include it in the restore result. Errors are Tcl errors
+  with error-code prefix `PORTABLE_SNAPSHOT`, followed by one of `ARGUMENT`,
+  `CANCELLED`, `MAPPING`, `CAPABILITY`, `DATA`, `DESTINATION`, or `IO`.
+  Error text identifies the affected option, ID, capability, file, or operation.
+  Unknown IDs report available IDs. Only a successful restore replaces the
+  active catalog.
+
+## Files and validation
+
+Use UTF-8 Tcl list/dictionary data with LF line endings. Read records as data
+with list/dictionary operations. Only the supplied restore program is sourced.
+A bundle should be treated as executable Tcl when sourcing its entrypoint.
+
+| File | Record |
+| --- | --- |
+| `manifest.tcldata` | Dict with `owner portable-vmd-snapshot`, `version 1`, `initialView`, `molecules`, `views`, `shared`, and `diagnostics` |
+| `restore.tcl` | Self-contained VMD Tcl entrypoint |
+| `shared.tcldata` | Dict with `materials` (material name to property dict) and `display` (setting to value dict) |
+| `molecules/mN/atoms.tcldata` | Dict with `fields` and `rows`, one row per atom in index order |
+| `molecules/mN/bonds.tcldata` | List of per-atom adjacency lists of triples `{neighbor order type}` |
+| `molecules/mN/frames.tcldata` | One Tcl list of XYZ triples per line, one line per frame, in atom order |
+| `molecules/mN/cells.tcldata` | One six-number list per line per frame, in `a b c alpha beta gamma` order |
+| `views/vN.tcldata` | Dict with `molecules` and `colors` |
+
+Manifest `molecules` is a dictionary keyed by bundle IDs `m0`, `m1`, etc.
+Values are dictionaries with `name atomCount frameCount atoms bonds frames cells`.
+The last four fields are relative file references. Manifest `views` is a list
+of dictionaries with `id note file`. `shared` is a relative file reference.
+Manifest diagnostics record capture-time omissions. Restore diagnostics include
+those omissions and any new restore warnings or differences.
+
+Each view's `molecules` dictionary is keyed by bundle ID. Its entries have
+`displayed fixed active frame transforms reps`. `transforms` holds four 4×4
+matrices in `rotate_matrix center_matrix scale_matrix global_matrix` order.
+`reps` is an ordered list of dictionaries with `style selection color material
+enabled periodicDirections periodicImages selectionUpdate colorUpdate scaleRange
+smoothing drawFrames`. Style and color are VMD parameter strings. Periodic
+directions are the VMD flag string, and image count is the VMD integer setting.
+A missing molecule entry means hide that imported molecule. Apply the view's
+entry in full when it is next present. A zero-frame molecule uses frame `-1`.
+`colors` contains `assignments` (category to item-to-color dict), `rgb`
+(color name to RGB triple), and `scale` (scale setting to value dict).
+
+Atom fields in v1 are `name type element atomicnumber resname resid insertion
+chain segname altloc occupancy beta mass charge radius`, in that order.
+Coordinates and cells use VMD units (ångströms and degrees). Save the decimal
+strings returned by VMD. The unset-cell tuple is preserved as observed
+(`0 0 0 90 90 90` for a newly allocated local frame). Keep zero or mixed values
+as reported, without inventing dimensions or a separate missing-value sentinel.
+For numeric comparisons start with an absolute tolerance of 1e-6 plus a relative
+tolerance of 1e-6, reflecting VMD query formatting and float storage. Compare
+indices, field values that are strings, and discrete settings exactly.
+The `user` through `user4` channels and explicit higher-order topology are
+outside this schema. Save must reject dependencies on uncaptured state, including
+those channels in selections or coloring. This scope decision needs review
+before implementing molecular export.
+
+Require unique keys and IDs, a nonempty view list, initial view equal to its
+first ID, valid cross-references, and complete required records. Check atom and
+frame counts, row widths, finite numbers, reciprocal bond entries and bounds,
+and per-view frame bounds before reconstruction. Positive atom counts and
+nonnegative frame counts are required. An empty scene can have zero molecules.
+File references must match the declared layout, with forward slashes and no
+absolute paths, traversal components, or symlinks. For overwrite, validate the
+ownership marker, version, and exact set of expected files and directories,
+including hidden entries. Stage in a sibling directory, validate, then publish.
+Protect a previous bundle if publication fails and report its recovery path if
+rollback itself fails.
+
+## Capability inventory
+
+Preflight against the features a bundle actually uses. Missing topology,
+coordinate, or cell support is fatal under either policy. Strict mode also
+rejects unsupported visual features. Best effort may omit or substitute only
+visual features and must name each affected setting or representation. If a
+representation has an unsupported required visual capability and no faithful
+substitution, omit the representation and report it. Check every bundled view
+before reconstruction.
+
+| Area | VMD surface and validation needed |
+| --- | --- |
+| Molecule allocation | `mol new atoms N`, `animate dup`, `atomselect` field getters/setters, XYZ assignment, `mol reanalyze`, bonds, orders and types |
+| Frames and cells | `molinfo` frame selection and six cell fields, check per-frame reads/writes and restoration of live selection |
+| View state | `molinfo` matrices and flags, `mol` styles, selection, coloring, material and rep controls, including visibility, updates, periodic flags/count, scale range, smoothing and draw frames |
+| Shared rendering | `material`, `color`/`colorinfo`, `display`, and `mol clipplane` for supported clipping. Store clipping as a shared display setting keyed by bundle molecule and rep index for the captured live representation. Clipping semantics across differing saved rep layouts require review before capture. |
+| ViewMaster | Read initialized ViewMaster 2.6 `viewlist` and `states` through a versioned adapter. Its source stores positional lists and reacts to molecule-list changes. Slot position alone provides insufficient identity evidence. Probe stored colors, notes and mapping in GUI. |
+| Mapping | Tk dialog only for ambiguous export mappings. Restore uses local IDs assigned during reconstruction and has no Tk dependency. |
+| Filesystem | Tcl UTF-8 paths, same-parent staging and rollback, validate behavior on each target OS. |
+
+On arm64 macOS 14.5, VMD 1.9.4a57 in text mode reported Tcl 8.6.12. A
+scratch two-atom molecule accepted direct allocation, frame duplication, atom
+field access, bond/order/type setters, reanalysis, and cell get/set. A real rep
+accepted and returned periodic flags `xX` and image count `2`. Projection query,
+material listing, and color category listing worked. The no-startup probe did
+not resolve ViewMaster through `package require`; the installed 2.6 source
+was inspected directly. These are command probes. Full field round trips,
+GUI behavior, rendering, other VMD versions, Linux and Windows are unverified.
+
+## Worked example
+
+See [example records](bundle-example.md) for two molecules, three frames each,
+and two views. They describe format and ordering for review.

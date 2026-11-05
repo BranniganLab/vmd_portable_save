@@ -14,6 +14,15 @@ Feature: Portable molecular state snapshots
     And the bundle declares its format version and relative data paths
     And VMD's built-in state saver is not called
 
+  @contract
+  Scenario: Describe a portable multi-view trajectory in the v1 schema
+    Given the worked example declares two molecules and three frames per molecule
+    When I resolve its manifest paths and read its Tcl data records
+    Then each view uses bundle-local molecule IDs
+    And the first view is the initial view
+    And each coordinate frame has a corresponding six-value cell record
+    And the example includes changing and unset cells without original file paths
+
   @capture
   Scenario: Include molecules based on visibility across selected views
     Given molecule A is displayed with an enabled representation in view one

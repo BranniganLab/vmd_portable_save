@@ -1,6 +1,6 @@
 # Portable VMD snapshots: behavior specification
 
-Status: proposed acceptance contract; no implementation or executable test harness yet.
+Status: checkpoint 1 contract; no snapshot implementation yet.
 
 Repository root: `/Users/grace/work/Research/Workshop/vmd_portable_save/vmd_portable_save`.
 All project-relative paths in these specifications are relative to this existing
@@ -42,10 +42,9 @@ data, thumbnails, and a GUI save macro are outside v1. If a selected representat
 requires excluded data, saving fails with an explanation rather than exporting a
 broken representation. Excluded independent annotations are reported as omitted.
 
-## Proposed public interface
+## Public interface
 
-These spellings are design proposals, not existing commands. Options are Tcl lists,
-not shell arguments.
+These commands are specified for later implementation. Options are Tcl words and lists.
 
 ```tcl
 source /path/to/portable_save.tcl
@@ -68,9 +67,9 @@ select saved views only. `portable_save_views` returns IDs and notes, with `curr
 listed separately. IDs are identifiers, not array positions. Duplicate requested
 IDs are collapsed while preserving order; unknown IDs fail before export.
 
-The restore entrypoint also supports a documented explicit best-effort setting.
-Its exact Tcl spelling and return-value schemas are to be fixed at checkpoint 1,
-before implementation depends on them. Restoring multiple bundles and switching
+The [v1 format and command contract](bundle-format-v1.md) defines best-effort
+restore, result dictionaries, file schemas, and capability checks. Restoring
+multiple bundles and switching
 between their independent view catalogs is outside v1; the latest successful
 restore owns `portable_view`, without deleting earlier molecules.
 
