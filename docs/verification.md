@@ -79,6 +79,22 @@ deletes the source molecules and the original PSF and DCD, and loads from the
 relocated directory before requesting shutdown. `export-molecules` compares
 all four user channels and the periodic cells, including an unset cell.
 
+### Check isolated trajectory validation
+
+The save runs a second VMD process using the current VMD executable. It rereads
+the staged trajectory in batches and compares coordinates to a temporary
+float32 reference in atom and frame order. Allow staging space for the
+reference, which uses 12 bytes per atom per frame and is removed after validation.
+
+The `save-safety` check covers an unavailable writer, a coordinate mismatch,
+a missing validator result, and a crash message after the validator's success
+marker. Each failed save must preserve the existing configuration. To run
+this check alone, use the **Linux system terminal** from the repository root.
+
+```bash
+python3 diagnostics/run-tests.py --vmd "$HOME/opt/vmd-2.0.0/bin/vmd" --test save-safety
+```
+
 ### Diagnose a loaded scene
 
 These small automated checks do not reproduce a large trajectory. To log the

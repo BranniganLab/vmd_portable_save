@@ -1,6 +1,7 @@
 # Scene capture and molecular record export for portable snapshots.
 namespace eval ::portable_snapshot {
     variable loadSource [file join [file dirname [file normalize [info script]]] load.tcl]
+    variable validatorSource [file join [file dirname $loadSource] validate-trajectory.tcl]
 }
 
 # Select a format from VMD's loaded-file types and return it with any fallback explanation.
@@ -203,8 +204,9 @@ proc ::portable_snapshot::capture_shared {} {
 }
 
 # Write molecular records into a private staging directory with no molecules entry.
-# Return manifest-ready molecule metadata. Remove the new subtree on export failure.
-proc ::portable_snapshot::export_molecules {stage molecules} {
+# Return manifest-ready metadata and optionally write reference coordinates to scratch.
+# Remove the new molecule subtree on export failure. The caller owns scratch cleanup.
+proc ::portable_snapshot::export_molecules {stage molecules {scratch {}}} {
     set root [file join $stage molecules]
     if {![file isdirectory $stage] || ![catch {file lstat $root info}]} {
         return -code error -errorcode {PORTABLE_SNAPSHOT DESTINATION} \
@@ -225,6 +227,9 @@ proc ::portable_snapshot::export_molecules {stage molecules} {
         dict for {id entry} $molecules {
             set folder [file join $root $id]
             file mkdir $folder
+            if {$scratch ne "" && [dict get $entry frameCount] > 0} {
+                capture_coordinates [file join $scratch $id.bin] $entry
+            }
             set trajectory [export_molecule $folder $entry]
             set record [dict remove $entry sourceMolid]
             foreach field {atoms bonds} {
@@ -261,6 +266,26 @@ proc ::portable_snapshot::with_record_file {path channelVar body {mode text}} {
         uplevel 1 $body
     } finally {
         close $channel
+    }
+}
+
+# Stream live coordinates in frame and atom order to a private float32 reference.
+# Leave the active frame unchanged and release the selection even on I/O failure.
+proc ::portable_snapshot::capture_coordinates {path entry} {
+    set molid [dict get $entry sourceMolid]
+    set selection [atomselect $molid all]
+    try {
+        with_record_file $path channel {
+            for {set frame 0} {$frame < [dict get $entry frameCount]} {incr frame} {
+                $selection frame $frame
+                foreach row [$selection get {x y z}] {
+                    ::portable_load::numbers $row 3 "molecule $molid coordinates, frame $frame"
+                    puts -nonewline $channel [binary format r3 $row]
+                }
+            }
+        } binary
+    } finally {
+        $selection delete
     }
 }
 
@@ -331,9 +356,25 @@ proc ::portable_snapshot::stage_current {stage snapshot {topologyPaths {}}} {
     stage_views $stage $snapshot $topologyPaths
 }
 
-# Write an ordered view catalog in an empty private stage. Optional topology paths are
-# keyed by configuration molecule ID. Return diagnostics. The caller owns cleanup and publication.
+# Write and validate a private stage, returning diagnostics after the validator exits.
+# Remove scratch coordinates and logs even on failure. The caller owns the stage.
 proc ::portable_snapshot::stage_views {stage snapshot {topologyPaths {}}} {
+    set channel [file tempfile scratch [file join [file dirname $stage] .portable-validation.XXXXXX]]
+    try {
+        close $channel
+        file delete -- $scratch
+        file mkdir $scratch
+        set diagnostics [write_stage $stage $snapshot $topologyPaths $scratch]
+        validate_trajectories $stage $scratch
+        return $diagnostics
+    } finally {
+        file delete -force -- $scratch
+    }
+}
+
+# Write a complete configuration in an empty private stage and capture validation
+# references in scratch. Optional topology paths are keyed by configuration molecule ID.
+proc ::portable_snapshot::write_stage {stage snapshot topologyPaths scratch} {
     variable loadSource
     if {![file isdirectory $stage] || [llength [lsearch -all -inline -not -regexp \
         [glob -nocomplain -tails -directory $stage * .*] {^\.\.?$}]]} {
@@ -357,7 +398,7 @@ proc ::portable_snapshot::stage_views {stage snapshot {topologyPaths {}}} {
             return -code error -errorcode {PORTABLE_SNAPSHOT DATA} "Invalid topology file for $id: $path"
         }
     }
-    set molecules [export_molecules $stage $included]
+    set molecules [export_molecules $stage $included $scratch]
     dict for {id path} $topologyPaths {
         set type [dict get $topologyTypes $id]
         set relative molecules/$id/structure.$type
@@ -396,6 +437,47 @@ proc ::portable_snapshot::stage_views {stage snapshot {topologyPaths {}}} {
     }
     file copy -- $loadSource [file join $stage load.tcl]
     return $diagnostics
+}
+
+# Run the isolated VMD reader and require a success marker, clean status, and no
+# crash text. Read the redirected log one line at a time and report the failure.
+proc ::portable_snapshot::validate_trajectories {stage scratch} {
+    variable loadSource
+    variable validatorSource
+    set logfile [file join $scratch validator.log]
+    set failed [catch {
+        exec [info nameofexecutable] -dispdev text -startup /dev/null -e $validatorSource \
+            -args $loadSource $stage $scratch > $logfile 2>@1
+    } message]
+    set passed 0
+    set detail {}
+    set crash {}
+    if {[file exists $logfile]} {
+        set channel [open $logfile r]
+        try {
+            while {[gets $channel line] >= 0} {
+                if {$line eq "PORTABLE_VALIDATOR_PASS"} {
+                    set passed 1
+                } elseif {[string match {PORTABLE_VALIDATOR_FAIL *} $line]} {
+                    set detail [string range $line 24 1047]
+                } elseif {![string match {Info)*} $line] &&
+                    [regexp -nocase {segmentation fault|core dumped|bus error|\maborted\M|max size for a Tcl value.*exceeded} $line]} {
+                    set crash [string range $line 0 1023]
+                }
+            }
+        } finally {
+            close $channel
+        }
+    }
+    if {$failed || !$passed || $detail ne "" || $crash ne ""} {
+        if {$crash ne ""} {
+            set detail $crash
+        } elseif {$detail eq ""} {
+            set detail [expr {$failed ? $message : "VMD exited without a validation result."}]
+        }
+        return -code error -errorcode {PORTABLE_SNAPSHOT VALIDATION} \
+            "Trajectory validation failed. $detail"
+    }
 }
 
 # Remember the exact VMD IDs for a view saved while this adapter is watching.
@@ -970,7 +1052,6 @@ proc ::portable_save {args} {
         file delete -- $stage
         file mkdir $stage
         set diagnostics [::portable_snapshot::stage_views $stage $snapshot $topology]
-        ::portable_snapshot::validate_stage $stage
         set exists [::portable_snapshot::check_destination $destination $overwrite]
         set diagnostics [concat $diagnostics \
             [::portable_snapshot::publish $stage $destination $exists]]

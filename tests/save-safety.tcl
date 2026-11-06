@@ -18,6 +18,75 @@ proc write_test_file {path data} {
     }
 }
 
+# Exercise writer and isolated-validator failures against an existing destination.
+# Verify the published files and the live frame survive each failed save.
+proc check_validation_failures {temp directory molid manifest} {
+    set manifestPath [file join $directory manifest.tcldata]
+    set path [file join $directory [dict get $manifest molecules m0 trajectory file]]
+    set trajectory [::portable_load::read_data $path]
+    set frame [molinfo $molid get frame]
+
+    rename ::portable_snapshot::trajectory_format ::portable_snapshot::fixture_format
+    # Select an unavailable writer while retaining the real VMD write path.
+    proc ::portable_snapshot::trajectory_format {molid} {
+        return [dict create format unavailable_fixture_writer fallback {}]
+    }
+    try {
+        set failed [catch {portable_save $directory -overwrite 1} message options]
+        assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT TRAJECTORY}}
+        assert {[string match "*molecule $molid as unavailable_fixture_writer*" $message]}
+    } finally {
+        rename ::portable_snapshot::trajectory_format {}
+        rename ::portable_snapshot::fixture_format ::portable_snapshot::trajectory_format
+    }
+    assert {[::portable_load::read_data $manifestPath] eq $manifest}
+    assert {[::portable_load::read_data $path] eq $trajectory}
+    assert {[molinfo $molid get frame] == $frame}
+
+    rename ::portable_snapshot::write_stage ::portable_snapshot::fixture_write_stage
+    # Replace the staged XYZ with a readable frame that has different coordinates.
+    proc ::portable_snapshot::write_stage {stage snapshot topology scratch} {
+        set diagnostics [fixture_write_stage $stage $snapshot $topology $scratch]
+        write_test_file [file join $stage molecules m0 trajectory.xyz] "2\nchanged frame\nC 9 0 0\nC 1 0 0"
+        return $diagnostics
+    }
+    try {
+        set failed [catch {portable_save $directory -overwrite 1} message options]
+        assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT VALIDATION}}
+        assert {[string match {*xyz trajectory differs at frame 0, atom 0*} $message]}
+    } finally {
+        rename ::portable_snapshot::write_stage {}
+        rename ::portable_snapshot::fixture_write_stage ::portable_snapshot::write_stage
+    }
+    assert {[::portable_load::read_data $manifestPath] eq $manifest}
+    assert {[::portable_load::read_data $path] eq $trajectory}
+    assert {[molinfo $molid get frame] == $frame}
+
+    set validator $::portable_snapshot::validatorSource
+    set script [file join $temp validator.tcl]
+    set ::portable_snapshot::validatorSource $script
+    try {
+        write_test_file $script {puts PORTABLE_VALIDATOR_PASS
+puts {Segmentation fault (core dumped)}
+quit}
+        set failed [catch {portable_save $directory -overwrite 1} message options]
+        assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT VALIDATION}}
+        assert {[string match {*Segmentation fault*} $message]}
+
+        write_test_file $script {quit}
+        set failed [catch {portable_save $directory -overwrite 1} message options]
+        assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT VALIDATION}}
+        assert {[string match {*without a validation result*} $message]}
+    } finally {
+        set ::portable_snapshot::validatorSource $validator
+        file delete -- $script
+    }
+    assert {[::portable_load::read_data $manifestPath] eq $manifest}
+    assert {[::portable_load::read_data $path] eq $trajectory}
+    assert {[molinfo $molid get frame] == $frame}
+    assert {[::portable_snapshot::directory_entries $temp] eq {bundle}}
+}
+
 # Check public save destination protection, staging failure, and load compatibility.
 proc check_safety {temp} {
     set molid [mol new atoms 2]
@@ -29,6 +98,7 @@ proc check_safety {temp} {
     assert {[dict get $result directory] eq [file normalize $bundle]}
     set manifestPath [file join $bundle manifest.tcldata]
     set original [::portable_load::read_data $manifestPath]
+    check_validation_failures $temp $bundle $molid $original
     set failed [catch {portable_save $bundle} message options]
     assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT DESTINATION}}
 
