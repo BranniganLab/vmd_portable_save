@@ -20,19 +20,32 @@ a directory created by `portable_save`.
 
 ### Save multiple views
 
-Open ViewMaster before sourcing `portable_save.tcl`. Run `portable_save_views`
-to list view IDs. Select all views or pass saved IDs in the desired order:
+1. Open ViewMaster, then source `portable_save.tcl` in the VMD Tk Console.
 
-```tcl
-portable_save {/path/to/all-views} -views all
-portable_save {/path/to/selected-views} -views {viewmaster:3 viewmaster:1}
-```
+   ```tcl
+   source {/path/to/vmd_portable_save/portable_save.tcl}
+   ```
 
-The first selected view opens on load. With `all`, the current view opens first.
+2. Run `portable_save_views` to list view IDs.
+3. Run one of the following commands.
 
-For unverified ViewMaster associations, the mapping dialog shows each slot’s
-saved frame, styles, and selections. Assign a loaded molecule to each slot.
-Cancel aborts the save.
+   **All views**
+
+   ```tcl
+   portable_save {/path/to/outputdir} -views all
+   ```
+
+   **Selected views**. Pass saved IDs in the order you want them to load.
+
+   ```tcl
+   portable_save {/path/to/outputdir} -views {viewmaster:3 viewmaster:1}
+   ```
+
+   The first selected view opens on load. With `all`, the current view opens first.
+
+4. If the mapping dialog opens, use each slot’s saved frame, styles, and
+   selections to match it to a loaded molecule. Click **Confirm** to continue
+   or **Cancel** to abort the save.
 
 ## Load
 
