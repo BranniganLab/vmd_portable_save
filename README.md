@@ -1,9 +1,9 @@
 # Portable VMD snapshots
 
 Save a VMD scene as a directory you can move and open in another VMD session.
-The bundle carries the atoms, bonds, loaded frames, per-frame periodic cells,
-four user channels, and the settings needed to display the saved views.
-Restore uses the files inside the bundle.
+The bundle carries the coordinates, 
+graphical representations, camera settings, and display settings needed to display the saved views.
+Run the restore script to load use the files inside the bundle.
 
 ## Save and reopen a scene
 
