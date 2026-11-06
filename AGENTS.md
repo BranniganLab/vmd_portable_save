@@ -19,5 +19,15 @@ operations. Document only tool-specific behavior and constraints.
 Identify where to run command examples. Distinguish the VMD Tk Console from
 the system terminal.
 
-Use “snapshot” or “snapshot directory” in user-facing documentation. Reserve
-“bundle” for internal implementation and format specifications.
+Use “full configuration” or “configuration directory” in user-facing messages
+and documentation. Avoid “snapshot” and “bundle” in user-facing text.
+
+## Public command consistency
+
+Keep changes to `portable_save` and `portable_load` consistent and parallel
+where possible, including syntax, option names, defaults, result formats,
+and user-facing messages. Review the corresponding command when changing either.
+
+Tcl functions should parse and format results into readable user-facing
+messages instead of echoing raw Tcl data to the console. Keep structured
+results available through an explicit option for programmatic callers.

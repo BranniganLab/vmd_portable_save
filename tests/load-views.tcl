@@ -184,7 +184,7 @@ proc check_views {temp} {
     set rejected [catch {portable_load $moved -view nonexistent} reason options]
     assert {$rejected && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT ARGUMENT}}
     assert {[molinfo list] eq $before}
-    set result [portable_load $moved]
+    set result [portable_load $moved -result dict]
     assert {[dict get $result view] eq "viewmaster:5"}
     assert {[portable_load -list] eq {{id viewmaster:5 note {Beta third frame}} {id viewmaster:3 note {Alpha first frame}}}}
     set beta [dict get $result molecules m0]
@@ -208,10 +208,12 @@ proc check_views {temp} {
     assert {![molinfo $beta get displayed]}
     assert {[colorinfo category Display Background] eq "black"}
     assert {[lindex [material settings Opaque] 5] == 0.75}
-    set result [portable_load $allBundle -view viewmaster:3 -compatibility best-effort]
+    set confirmation [portable_load $allBundle -view viewmaster:3 -compatibility best-effort]
+    assert {[string match "Loaded full configuration from *" $confirmation]}
+    set result [portable_load -view viewmaster:3 -result dict]
     assert {[dict get $result view] eq "viewmaster:3"}
     assert {[dict get $result views] eq {current viewmaster:3 viewmaster:5}}
-    portable_load -view current
+    assert {[portable_load -view current] eq "Switched to current"}
     assert {[colorinfo category Display Background] eq "blue"}
     foreach bad {{-list -view current} {-view} {-compatibility wrong} {-list -list}} {
         set rejected [catch {portable_load {*}$bad} reason options]

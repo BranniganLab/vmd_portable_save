@@ -33,7 +33,8 @@
 - `portable_load -view id` switches the active snapshot's view using its
   existing molecules and load policy. A directory is required to specify
   `-compatibility`. Only a successful load replaces the active catalog.
-- Successful loads and switches return `directory`, `views` (ordered IDs),
+- Successful `portable_load` calls and view switches return readable confirmations.
+  Use `-result dict` for structured results containing `directory`, `views` (ordered IDs),
   `view` (displayed ID), `molecules` (bundle ID to VMD molid dictionary),
   and `diagnostics`. Missing values, repeated options, unknown options and
   unknown views raise argument errors.

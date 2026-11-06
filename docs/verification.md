@@ -10,9 +10,9 @@ Windows, and other VMD versions remain unverified.
 | --- | --- |
 | `capture-current.tcl` | Passed. Checked inclusion, hidden reps, clipping, appearance queries, and unchanged live state after success and failure. |
 | `export-molecules.tcl` | Passed. Reloaded all atoms, bonds, frames, user channels, and changing and unset cells into scratch molecules. Checked cleanup and frame loading after a forced failure. |
-| `load-single.tcl` | Passed. Used public save with PSF autodiscovery, removed original PSF and DCD, relocated the snapshot, and loaded into an occupied workspace. Checked new molecule IDs, edited trajectory data, and preserved existing molecule state. |
-| `load-topology.tcl` | Passed with ParmEd's [AMBER test topology](https://github.com/ParmEd/ParmEd/blob/master/test/files/ala_ala_ala.parm7). Checked a relocated snapshot and rejection of a missing topology file or unavailable TPR reader. |
-| `load-views.tcl` | Passed. Used ViewMaster 2.6 save routines with GUI callbacks stubbed. Public save wrote both an ordered selection and all views. A snapshot moved to a path with spaces and a non-ASCII character loaded without ViewMaster. Switching reproduced visibility, frames, transforms, colors, and periodic settings. The check also exercised mapping validation and simulated confirmation and cancellation. |
+| `load-single.tcl` | Passed. Used public save with PSF autodiscovery, removed original PSF and DCD, relocated the full configuration, and loaded into an occupied workspace. Checked new molecule IDs, edited trajectory data, and preserved existing molecule state. |
+| `load-topology.tcl` | Passed with ParmEd's [AMBER test topology](https://github.com/ParmEd/ParmEd/blob/master/test/files/ala_ala_ala.parm7). Checked a relocated full configuration and rejection of a missing topology file or unavailable TPR reader. |
+| `load-views.tcl` | Passed. Used ViewMaster 2.6 save routines with GUI callbacks stubbed. Public save wrote both an ordered selection and all views. A full configuration moved to a path with spaces and a non-ASCII character loaded without ViewMaster. Switching reproduced visibility, frames, transforms, colors, and periodic settings. The check also exercised mapping validation and simulated confirmation and cancellation. |
 | `save-safety.tcl` | Passed. Checked destination protection, overwrite, rollback after forced staging and publication errors, and strict and best-effort load behavior. |
 
 ## Run the local checks

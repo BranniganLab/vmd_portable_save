@@ -53,7 +53,7 @@ proc ::portable_snapshot::capture_live {} {
 # Build an omission diagnostic from a code, affected subject, and description.
 proc ::portable_snapshot::omission {code subject description} {
     return [dict create code $code subject $subject action omit \
-        message "$description omitted from the snapshot."]
+        message "$description omitted from the full configuration."]
 }
 
 # Read one indexed rep using its known visibility and the available plane count.
@@ -764,7 +764,7 @@ proc ::portable_snapshot::check_inventory {directory bundle} {
     }
     if {[directory_entries $directory] ne [lsort $top] ||
         [file type [file join $directory $entrypoint]] ne "file"} {
-        error "Unexpected bundle contents or invalid load entrypoint."
+        error "Unexpected configuration contents or invalid load entrypoint."
     }
     set views {}
     foreach entry [dict get $manifest views] {
@@ -802,7 +802,7 @@ proc ::portable_snapshot::check_destination {path overwrite} {
             return 1
         }
     } else {
-        set reason "Existing contents require an explicitly authorized bundle replacement."
+        set reason "Existing contents require an explicitly authorized configuration replacement."
     }
     return -code error -errorcode {PORTABLE_SNAPSHOT DESTINATION} "Cannot replace $path. $reason"
 }
@@ -913,7 +913,7 @@ proc ::portable_save {directory args} {
     set parent [file normalize [file dirname $directory]]
     set tail [file tail $directory]
     if {$tail in {. .. {}} || ![file isdirectory $parent]} {
-        return -code error -errorcode {PORTABLE_SNAPSHOT DESTINATION} "Expected a bundle name in an existing parent directory."
+        return -code error -errorcode {PORTABLE_SNAPSHOT DESTINATION} "Expected a configuration directory name in an existing parent directory."
     }
     set destination [file join $parent $tail]
     ::portable_snapshot::check_destination $destination $overwrite

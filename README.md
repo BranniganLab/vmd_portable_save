@@ -1,4 +1,4 @@
-# Portable VMD snapshots
+# Portable VMD full configurations
 
 Save and load portable VMD scenes with molecular trajectories, periodic cells,
 representations, camera settings, custom colors, materials, and display settings.
@@ -7,14 +7,14 @@ representations, camera settings, custom colors, materials, and display settings
 
 Run these commands in the VMD Tk Console.
 
-1. Source the tool and create a snapshot directory from the current view.
+1. Source the tool and create a full configuration directory from the current view.
 
    ```tcl
    source {/path/to/vmd_portable_save/portable_save.tcl}
    portable_save {/path/to/outputdir}
    ```
 
-2. Load the saved directory as a snapshot in VMD.
+2. Load the saved directory as a full configuration in VMD.
 
    ```tcl
    portable_load {/path/to/inputdir}
@@ -23,7 +23,7 @@ Run these commands in the VMD Tk Console.
    Existing molecules are retained. Global appearance may change.
 
    Sourcing the tool registers both commands. On a machine without the tool,
-   source the snapshot's `load.tcl` to load it and register `portable_load`.
+   source the full configuration's `load.tcl` to load it and register `portable_load`.
 
 ## Command syntax
 
@@ -56,7 +56,7 @@ must have the corresponding topology reader.
 | `-list` | No value | — | Lists available view IDs and notes. Use alone, without an output directory. Creates no files. |
 | `-result` | `message` or `dict` | `message` | Returns a readable confirmation, or structured data for scripts. |
 | `-views` | `current`, `all`, or an ordered list of saved ViewMaster IDs | `current` | Selects views. `all` includes the current view first. |
-| `-overwrite` | `0` or `1` | `0` | Accepts new or empty directories. `1` also permits replacing a snapshot directory containing exactly the expected files. |
+| `-overwrite` | `0` or `1` | `0` | Accepts new or empty directories. `1` also permits replacing a full configuration directory containing exactly the expected files. |
 | `-psf` | Dictionary mapping live VMD molecule IDs to `auto` or absolute PSF paths | Empty dictionary | Includes PSF files as topology bases. |
 | `-topology` | Dictionary mapping live VMD molecule IDs to `auto` or absolute topology paths | Empty dictionary | Includes PSF, AMBER `.prmtop` or `.parm7`, or GROMACS `.tpr` files as topology bases. |
 
@@ -67,8 +67,9 @@ loaded file list. Graphical VMD can prompt for a file if autodiscovery fails.
 
 | Option | Values | Default | Effect |
 | --- | --- | --- | --- |
-| `-list` | No value | — | Lists views in `inputdir` without loading molecules. Without a directory, lists views in the active snapshot. Use alone. |
-| `-view` | One view ID | Snapshot's initial view | Chooses the view to open. Without a directory, switches the active snapshot's view using its existing molecules. |
+| `-list` | No value | — | Lists views in `inputdir` without loading molecules. Without a directory, lists views in the active full configuration. Use alone. |
+| `-view` | One view ID | Full configuration's initial view | Chooses the view to open. Without a directory, switches the active full configuration's view using its existing molecules. |
+| `-result` | `message` or `dict` | `message` | Returns a readable confirmation, or structured data for scripts. |
 | `-compatibility` | `strict` or `best-effort` | `strict` | Controls compatibility checks when loading a directory. Best effort reports visual omissions in `diagnostics`. |
 
 Required molecular data must pass validation under either policy.
@@ -122,7 +123,7 @@ Run these examples in the VMD Tk Console.
 
 ### Load and switch views
 
-1. Load the snapshot and list its view IDs.
+1. Load the full configuration and list its view IDs.
 
    ```tcl
    portable_load {/path/to/inputdir}
@@ -140,7 +141,7 @@ Run these examples in the VMD Tk Console.
 1. Set the load policy and capture the result.
 
    ```tcl
-   set result [portable_load {/path/to/inputdir} -compatibility best-effort]
+   set result [portable_load {/path/to/inputdir} -compatibility best-effort -result dict]
    ```
 
 2. Inspect the diagnostics for omissions.
@@ -151,4 +152,4 @@ Run these examples in the VMD Tk Console.
 
 See the [verification report](docs/verification.md) for tested versions,
 known gaps, and system-terminal test commands. The
-[snapshot file format](docs/bundle-format-v1.md) provides the full command reference.
+[full configuration file format](docs/bundle-format-v1.md) provides the full command reference.

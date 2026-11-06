@@ -184,7 +184,7 @@ proc ::portable_load::preflight {root} {
     set manifest [read_data [bundle_file $root manifest.tcldata manifest.tcldata]]
     require_keys $manifest {owner version initialView molecules views shared diagnostics} manifest
     if {[dict get $manifest owner] ne "portable-vmd-snapshot" || [dict get $manifest version] ne "1"} {
-        fail DATA "Unsupported snapshot owner or version in manifest.tcldata."
+        fail DATA "Unsupported full configuration owner or version in manifest.tcldata."
     }
     set catalog {}
     set views {}
@@ -538,7 +538,7 @@ proc ::portable_load::load {root policy {viewID {}}} {
         if {[lindex [dict get $options -errorcode] 0] eq "PORTABLE_SNAPSHOT"} {
             return -options $options $message
         }
-        fail DATA "Cannot read snapshot at $root: $message"
+        fail DATA "Cannot read full configuration at $root: $message"
     }
     set manifest [dict get $bundle manifest]
     if {$viewID eq ""} {
@@ -558,7 +558,7 @@ proc ::portable_load::load {root policy {viewID {}}} {
     set previousTop [molinfo top]
     if {[llength $existing]} {
         set message "Existing molecules are retained. Global appearance may change."
-        puts stderr "Portable snapshot warning: $message"
+        puts stderr "Portable configuration warning: $message"
         lappend diagnostics [dict create code OCCUPIED_WORKSPACE subject workspace action warn message $message]
     }
     set mapping {}
@@ -607,7 +607,7 @@ if {[info exists portable_load_preflight_only] && $portable_load_preflight_only}
 # List loaded views in catalog order or apply the requested view by ID.
 proc ::portable_view {command args} {
     if {![info exists ::portable_load::active]} {
-        ::portable_load::fail ARGUMENT "No snapshot has been loaded."
+        ::portable_load::fail ARGUMENT "No full configuration has been loaded."
     }
     set active $::portable_load::active
     if {$command eq "list" && [llength $args] == 0} {
@@ -629,13 +629,14 @@ proc ::portable_view {command args} {
 
 # Load a snapshot directory, inspect its catalog, or operate on the active snapshot.
 # Listing creates no molecules. Switching reuses the active snapshot's molecules.
+# Return a readable confirmation by default, or structured data with -result dict.
 proc ::portable_load {args} {
     set directory {}
     if {[llength $args] && ![string match -* [lindex $args 0]]} {
         set directory [file normalize [lindex $args 0]]
         set args [lrange $args 1 end]
     }
-    set options [dict create -list 0 -view {} -compatibility strict]
+    set options [dict create -list 0 -view {} -compatibility strict -result message]
     set seen {}
     while {[llength $args]} {
         set option [lindex $args 0]
@@ -654,6 +655,9 @@ proc ::portable_load {args} {
             set args [lrange $args 1 end]
         }
     }
+    if {[dict get $options -result] ni {message dict}} {
+        ::portable_load::fail ARGUMENT "Use -result message or dict."
+    }
     if {[dict get $options -compatibility] ni {strict best-effort}} {
         ::portable_load::fail ARGUMENT "Use -compatibility strict or best-effort."
     }
@@ -667,15 +671,28 @@ proc ::portable_load {args} {
         return [dict get [::portable_load::preflight $directory] catalog]
     }
     if {$directory eq ""} {
-        if {$seen ne "-view" || [dict get $options -view] eq ""} {
-            ::portable_load::fail ARGUMENT "Provide inputdir, or use -list or -view with an active snapshot."
+        if {"-view" ni $seen || "-compatibility" in $seen || [dict get $options -view] eq ""} {
+            ::portable_load::fail ARGUMENT "Provide inputdir, or use -list or -view with an active full configuration."
         }
-        return [portable_view show [dict get $options -view]]
+        set result [portable_view show [dict get $options -view]]
+        set message "Switched to [dict get $result view]"
+    } else {
+        if {"-view" in $seen && [dict get $options -view] eq ""} {
+            ::portable_load::fail ARGUMENT "Option -view requires a view ID."
+        }
+        set result [::portable_load::load $directory [dict get $options -compatibility] [dict get $options -view]]
+        set message "Loaded full configuration from [dict get $result directory]"
     }
-    if {"-view" in $seen && [dict get $options -view] eq ""} {
-        ::portable_load::fail ARGUMENT "Option -view requires a view ID."
+    if {[dict get $options -result] eq "dict"} {
+        return $result
     }
-    return [::portable_load::load $directory [dict get $options -compatibility] [dict get $options -view]]
+    foreach diagnostic [dict get $result diagnostics] {
+        # The occupied-workspace warning was already printed before loading.
+        if {[dict get $diagnostic code] ne "OCCUPIED_WORKSPACE"} {
+            append message "\n[dict get $diagnostic message]"
+        }
+    }
+    return $message
 }
 
 # Register commands without loading when sourced by portable_save.tcl.
