@@ -1,6 +1,6 @@
 # Portable VMD snapshots: behavior specification
 
-Status: staged export and restore of current and ViewMaster views implemented through checkpoint 8.
+Status: staged export and load of current and ViewMaster views implemented through checkpoint 8.
 
 Repository root: `/Users/grace/work/Research/Workshop/vmd_portable_save/vmd_portable_save`.
 All project-relative paths in these specifications are relative to this existing
@@ -9,7 +9,7 @@ Git repository, not its parent directory. The specifications live in `docs/`.
 ## Goal
 
 A researcher can save selected molecular views to a self-contained directory, move
-that directory, and restore the scene in a fresh VMD instance without original input
+that directory, and load the scene in a fresh VMD instance without original input
 files or VMD's built-in state saver. The bundle describes the captured state; it does
 not record or replay the user's command history.
 
@@ -26,7 +26,7 @@ checks. A target is not a claim of verified compatibility.
   in at least one selected view and containing atoms. An enabled representation with an empty atom
   selection still qualifies; inclusion does not depend on pixels or camera framing.
 - **Bundle:** a dedicated directory containing metadata, molecular data, view data,
-  shared appearance settings, and its restoration code.
+  shared appearance settings, and its loading code.
 
 Retain every atom, loaded frame, and representation of included molecules, including
 disabled representations. Preserve atom attributes and bond information required by
@@ -60,7 +60,7 @@ portable_save /path/to/bundle -psf {0 auto}
 portable_save_views
 
 # The entrypoint loads the bundle using strict compatibility by default.
-source /path/to/bundle/restore.tcl
+source /path/to/bundle/load.tcl
 portable_view list
 portable_view show viewmaster:2
 ```
@@ -71,10 +71,10 @@ listed separately. IDs are identifiers, not array positions. Duplicate requested
 IDs are collapsed while preserving order; unknown IDs fail before export.
 
 The [v1 format and command contract](bundle-format-v1.md) defines best-effort
-restore, result dictionaries, file schemas, and capability checks. Restoring
+load, result dictionaries, file schemas, and capability checks. Loading
 multiple bundles and switching
 between their independent view catalogs is outside v1; the latest successful
-restore owns `portable_view`, without deleting earlier molecules.
+load owns `portable_view`, without deleting earlier molecules.
 
 ## Bundle and execution contract
 
@@ -82,7 +82,7 @@ restore owns `portable_view`, without deleting earlier molecules.
   molecule IDs, ordered view IDs, and references to files relative to the bundle.
 - Store cell parameters explicitly per molecule and frame: `a b c alpha beta gamma`.
   Preserve unset values rather than inferring a cell. Record frame counts and
-  validate corresponding coordinate and cell records before restoration.
+  validate corresponding coordinate and cell records before loading.
 - Export molecular data as it exists in memory at save time. Historical views cannot
   recover coordinates or cell values subsequently changed in memory.
 - Never wrap, unwrap, align, or recenter exported coordinates. Temporary changes to
@@ -94,11 +94,11 @@ restore owns `portable_view`, without deleting earlier molecules.
   Confirm validates mappings and frame bounds; Cancel aborts. Selection checks do not
   prove molecular identity. Do not recreate views or guess replacements.
 - When topology-backed export is requested, bundle the selected topology and load it
-  automatically as the topology base on restore. Captured in-memory trajectory
+  automatically as the topology base on load. Captured in-memory trajectory
   and atom and bond data remain authoritative.
-- Restoration loads bundled molecular data and constructs its own ID mapping;
+- Loading loads bundled molecular data and constructs its own ID mapping;
   it never asks the user to remap molecule slots or locate original input files.
-- Restore cell values before periodic representations. Apply view switches only to
+- Load cell values before periodic representations. Apply view switches only to
   imported molecules. Shared colors/materials/display settings are global in VMD.
 - In an occupied workspace, warn before reconstruction and continue without deleting
   existing molecules. The warning states that global appearance may change.
@@ -125,7 +125,7 @@ state with visual inspection for rendering settings.
 Use small fixtures with two distinct molecules, at least three frames, multiple
 representations, distinct view cameras, hidden molecules/reps, and both orthogonal
 and non-orthogonal cells. Include a frame-varying cell fixture and an unset-cell
-fixture. Deliberately change molecule IDs during restore.
+fixture. Deliberately change molecule IDs during load.
 
 ## Commit and review checkpoints
 
@@ -134,8 +134,8 @@ fixture. Deliberately change molecule IDs during restore.
 | 1 | Finalize command contracts, bundle schema, examples, and capability inventory | `@contract`; examples represent multi-molecule, multi-view trajectories and cells without original paths |
 | 2 | Capture current scene and inclusion rules | `@capture`; field comparison and no live-state changes |
 | 3 | Export coordinates, atom attributes, bonds, and per-frame cells | `@data`; reload comparisons |
-| 4 | Restore a relocated single-view bundle | `@restore`; original files unavailable, new molecule IDs, occupied-workspace warning |
-| 5 | Import ViewMaster views and switch restored views | `@views`; correct union of molecules and independent view behavior |
+| 4 | Load a relocated single-view bundle | `@load`; original files unavailable, new molecule IDs, occupied-workspace warning |
+| 5 | Import ViewMaster views and switch loaded views | `@views`; correct union of molecules and independent view behavior |
 | 6 | Interactive ambiguous-mapping resolution | `@mapping`; confirmation, cancellation, missing Tk, validation |
 | 7 | Compatibility diagnostics and safe publication/overwrite | `@safety`; failure cases preserve prior data |
 | 8 | Integrated validation and user documentation | `@end_to_end`; record actual platform/version results and remaining gaps |
@@ -169,20 +169,20 @@ takes an existing private staging directory and the inclusion dictionary from
 `capture_current`. It writes atom, bond, frame, and cell files and returns
 relative references for the manifest. A structure with zero loaded frames
 has empty frame and cell files. Publication, the public save command, PSF
-discovery and copying, and the restore entrypoint are later work.
+discovery and copying, and the load entrypoint are later work.
 
 The `tests/export-molecules.tcl` integration check passed on arm64 macOS 14.5
 in VMD 1.9.4a57 text mode. It reloaded the records into scratch molecules
 with different VMD IDs and compared atom attributes, bond orders and types,
 coordinates and all four user channels, and orthogonal, non-orthogonal and
 unset cells. It checked a zero-frame structure, rejection of a second write
-to an occupied staging directory, and cleanup and frame restoration after a
+to an occupied staging directory, and cleanup and frame loading after a
 forced cell-query failure. The scratch loader is test code.
 
 VMD exposes the atom `insertion` field for export, but its atom selection
 setter rejects writes to that field. The test covers the default insertion
 value. Checkpoint 4 must find a loader path for non-default insertion codes
-or report the unsupported data explicitly. PSF-backed restore, GUI behavior,
+or report the unsupported data explicitly. PSF-backed load, GUI behavior,
 and other VMD versions and platforms remain unverified.
 
 ## Checkpoint 4 verification
@@ -191,14 +191,14 @@ In VMD, source the repository's `portable_save.tcl`, then call
 `::portable_snapshot::stage_current` with an empty private directory, the
 result of `capture_current`, and optionally a dictionary of bundle molecule
 IDs to explicit PSF paths. This is an internal staging interface. The caller
-owns staging cleanup. Source the staged bundle's `restore.tcl` to restore it.
+owns staging cleanup. Source the staged bundle's `load.tcl` to load it.
 The public save command, PSF discovery and save-time file selection,
 multi-view switching, and safe destination publication are later work.
 
-The `tests/restore-single.tcl` check passed in VMD 1.9.4a57 text mode on arm64
+The `tests/load-single.tcl` check passed in VMD 1.9.4a57 text mode on arm64
 macOS 14.5. It captured a PSF/DCD molecule with edited frames alongside a
 native molecule, moved the bundle to a path containing spaces and a non-ASCII
-character, deleted the original inputs, and restored both molecules with new
+character, deleted the original inputs, and loaded both molecules with new
 IDs into an occupied session. It checked the warning, preserved existing
 molecule state, selected frames, coordinates, user-channel values, changing
 cells, representation and clipping settings, and global appearance queries.
@@ -219,7 +219,7 @@ remain unverified.
 The internal `::portable_snapshot::capture_views` accepts `current`, `all`,
 or an ordered list of saved IDs. Pass its result to
 `::portable_snapshot::stage_views` to write the selected views. The staged
-restore program loads the first view and supports `portable_view list` and
+load program loads the first view and supports `portable_view list` and
 `portable_view show id` without ViewMaster.
 
 Load ViewMaster before sourcing `portable_save.tcl`, or call
@@ -230,7 +230,7 @@ changed molecule list, or rewritten positional records can require explicit
 mapping. The mapping dialog asks for explicit assignments in graphical VMD.
 Observation leaves ViewMaster's saved data and autosave settings untouched.
 
-The integration check `tests/restore-views.tcl` passed on arm64 macOS 14.5 in
+The integration check `tests/load-views.tcl` passed on arm64 macOS 14.5 in
 VMD 1.9.4a57 text mode. It ran ViewMaster 2.6's installed save and data routines
 with GUI callbacks stubbed. It checked selection order and deduplication,
 molecule union, rejection of unknown views and unverified slots, and view
@@ -267,15 +267,15 @@ and cancel. Capture should raise `PORTABLE_SNAPSHOT CANCELLED` on cancel.
 The public command `portable_save` stages and validates a bundle before
 publishing it. By default it accepts a new or empty directory. Use
 `-overwrite 1` to replace an existing recognized bundle with the exact
-expected contents. The prior bundle is moved aside and restored if the
-final rename fails. Saving does not execute the destination's restore script.
+expected contents. The prior bundle is moved aside and loaded if the
+final rename fails. Saving does not execute the destination's load script.
 A sibling lock coordinates concurrent calls to this saver.
 
-Restore checks display queries, light and clipping capacity, and VMD's
+Load checks display queries, light and clipping capacity, and VMD's
 style and color parsers across the catalog before adding molecules. Strict
 mode rejects an unsupported capability detected there. Best effort omits
 unsupported visual settings and representations and reports them in the
-restore result. Some setter and selection failures can only be detected
+load result. Some setter and selection failures can only be detected
 while applying the scene. Visual changes already applied can remain after
 a late strict failure. AMBER and TPR atom identity is verified after the
 reader loads the topology. PSF gets an additional atom-table check during
@@ -291,9 +291,9 @@ dialog copy and sizing were not visually checked after the layout changes.
 
 ## Checkpoint 8 verification
 
-The integrated multi-view check uses the public save command and restores a
+The integrated multi-view check uses the public save command and loads a
 relocated bundle with three-frame trajectories and changing cells. All six
 text-mode VMD checks passed on the local macOS build. The
 [verification report](verification.md) records the test procedure, actual
 coverage, and open gaps. The [quick start](../README.md) covers save,
-relocation, restore, view selection, and optional topology files.
+relocation, load, view selection, and optional topology files.

@@ -1,5 +1,5 @@
 # Set VMD_TEST_TOPOLOGY to a .prmtop, .parm7, or .tpr fixture path.
-# Run in fresh VMD text mode from the repository root with -e tests/restore-topology.tcl.
+# Run in fresh VMD text mode from the repository root with -e tests/load-topology.tcl.
 source portable_save.tcl
 
 # Raise an error when the caller's condition is false.
@@ -9,7 +9,7 @@ proc assert {condition} {
     }
 }
 
-# Stage a topology-backed fixture, remove its input copy, and compare restored data.
+# Stage a topology-backed fixture, remove its input copy, and compare loaded data.
 proc check_topology {temp input} {
     set extension [string tolower [file extension $input]]
     set type [expr {$extension eq ".tpr" ? "tpr" : "parm7"}]
@@ -38,7 +38,7 @@ proc check_topology {temp input} {
     file delete -- $original
     set moved [file join $temp {Moved bundle}]
     file rename -- $stage $moved
-    set result [source [file join $moved restore.tcl]]
+    set result [source [file join $moved load.tcl]]
     set imported [dict get $result molecules m0]
     assert {$imported != $source}
     assert {[file tail [lindex [molinfo $imported get filename] 0 0]] eq "structure.$type"}
@@ -53,7 +53,7 @@ proc check_topology {temp input} {
 
     set before [molinfo list]
     file delete -- [file join $moved molecules m0 structure.$type]
-    set failed [catch {source [file join $moved restore.tcl]} message options]
+    set failed [catch {source [file join $moved load.tcl]} message options]
     assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT DATA}}
     assert {[molinfo list] eq $before}
 
@@ -61,12 +61,12 @@ proc check_topology {temp input} {
         # Exercise reader preflight with an existing file. It must fail before opening it.
         file copy -- $input [file join $moved molecules m0 structure.tpr]
         set manifestPath [file join $moved manifest.tcldata]
-        set manifest [::portable_restore::read_data $manifestPath]
+        set manifest [::portable_load::read_data $manifestPath]
         dict set manifest molecules m0 topology {type tpr file molecules/m0/structure.tpr}
         set channel [open $manifestPath w]
         puts $channel $manifest
         close $channel
-        set failed [catch {source [file join $moved restore.tcl]} message options]
+        set failed [catch {source [file join $moved load.tcl]} message options]
         assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT CAPABILITY}}
         assert {[string match {*tpr topology reader*} $message]}
         assert {[molinfo list] eq $before}
@@ -87,5 +87,5 @@ if {[catch {
     puts stderr [dict get $options -errorinfo]
     exit 1
 }
-puts {PASS: relocated topology restore}
+puts {PASS: relocated topology load}
 quit

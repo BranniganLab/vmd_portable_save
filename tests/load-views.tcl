@@ -1,5 +1,5 @@
 # Set VMD_TEST_VIEWMASTER to the installed ViewMaster 2.6 viewmaster.tcl.
-# Run in fresh VMD text mode from the repository root with -e tests/restore-views.tcl.
+# Run in fresh VMD text mode from the repository root with -e tests/load-views.tcl.
 
 # Fail if a condition is false in the caller's scope.
 proc assert {condition} {
@@ -168,7 +168,7 @@ proc check_views {temp} {
     package forget ViewMaster
     mol delete all
 
-    set result [source [file join $moved restore.tcl]]
+    set result [source [file join $moved load.tcl]]
     assert {[dict get $result view] eq "viewmaster:5"}
     assert {[portable_view list] eq {{id viewmaster:5 note {Beta third frame}} {id viewmaster:3 note {Alpha first frame}}}}
     set beta [dict get $result molecules m0]
@@ -190,7 +190,7 @@ proc check_views {temp} {
     assert {![molinfo $beta get displayed]}
     assert {[colorinfo category Display Background] eq "black"}
     assert {[lindex [material settings Opaque] 5] == 0.75}
-    set result [source [file join $allBundle restore.tcl]]
+    set result [source [file join $allBundle load.tcl]]
     assert {[dict get $result view] eq "current"}
     assert {[colorinfo category Display Background] eq "blue"}
     assert {[llength [portable_view list]] == 3}
@@ -214,5 +214,5 @@ if {[catch {
     puts stderr [dict get $options -errorinfo]
     exit 1
 }
-puts {PASS: ViewMaster capture and restored view switching}
+puts {PASS: ViewMaster capture and loaded view switching}
 quit

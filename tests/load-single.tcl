@@ -1,4 +1,4 @@
-# Run from the repository root in fresh VMD text mode with -e tests/restore-single.tcl.
+# Run from the repository root in fresh VMD text mode with -e tests/load-single.tcl.
 source portable_save.tcl
 
 # Raise an error if a condition in the caller's scope is false.
@@ -46,7 +46,7 @@ proc write_fixture_psf {path} {
     }
 }
 
-# Return the state used to verify that restoration leaves a pre-existing molecule intact.
+# Return the state used to verify that loading leaves a pre-existing molecule intact.
 proc occupied_state {molid} {
     return [list [molinfo top] [molinfo $molid get {
         rotate_matrix center_matrix scale_matrix global_matrix frame numreps
@@ -54,8 +54,8 @@ proc occupied_state {molid} {
     }]]
 }
 
-# Stage, move and restore a snapshot containing PSF-backed and native molecules.
-proc run_restore_check {temp} {
+# Stage, move and load a snapshot containing PSF-backed and native molecules.
+proc run_load_check {temp} {
     set psf [file join $temp original.psf]
     write_fixture_psf $psf
     set dcd [file join $temp original.dcd]
@@ -118,13 +118,13 @@ proc run_restore_check {temp} {
     color Molecule {PSF fixture} green
     color Display Background black
     display projection Perspective
-    set restored [source [file join $relocated restore.tcl]]
+    set loaded [source [file join $relocated load.tcl]]
     assert {[occupied_state $existing] eq $before}
-    assert {[dict get [lindex [dict get $restored diagnostics] end] code] eq "OCCUPIED_WORKSPACE"}
-    assert {[dict get $restored directory] eq [file normalize $relocated]}
+    assert {[dict get [lindex [dict get $loaded diagnostics] end] code] eq "OCCUPIED_WORKSPACE"}
+    assert {[dict get $loaded directory] eq [file normalize $relocated]}
     assert {[portable_view list] eq {{id current note {}}}}
     foreach id {m0 m1} original [list $source $plain] {
-        set molid [dict get $restored molecules $id]
+        set molid [dict get $loaded molecules $id]
         assert {$molid != $original && $molid != $existing}
         assert {[molinfo $molid get frame] == 1}
         assert {[molinfo $molid get numframes] == 3}
@@ -159,7 +159,7 @@ proc run_restore_check {temp} {
     set channel [open $path w]
     puts $channel {0 0 0 90 90 90}
     close $channel
-    set failed [catch {source [file join $relocated restore.tcl]} message options]
+    set failed [catch {source [file join $relocated load.tcl]} message options]
     assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT DATA}}
     assert {[molinfo list] eq $beforeMolecules}
 }
@@ -170,7 +170,7 @@ if {[catch {
     file delete -- $temp
     file mkdir $temp
     try {
-        run_restore_check $temp
+        run_load_check $temp
     } finally {
         file delete -force -- $temp
     }
@@ -178,5 +178,5 @@ if {[catch {
     puts stderr [dict get $options -errorinfo]
     exit 1
 }
-puts {PASS: relocated single-view restore}
+puts {PASS: relocated single-view load}
 quit

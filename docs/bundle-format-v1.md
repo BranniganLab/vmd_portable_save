@@ -6,8 +6,8 @@
   defaults to `current` and `0`. Explicit lists must be nonempty and contain
   only saved IDs. Deduplicate in request order. For `all`, put `current` first,
   followed by saved views in catalog order. Reject repeated and unknown options.
-  The first selected view is the initial restored view.
-- `-psf moleculeMap` opts included molecules into PSF-backed restore.
+  The first selected view is the initial loaded view.
+- `-psf moleculeMap` opts included molecules into PSF-backed load.
   The Tcl dictionary maps live VMD molecule IDs to either `auto` or an
   absolute PSF path. An empty map is the default. Reject entries for
   molecules outside the resolved export set.
@@ -21,44 +21,44 @@
   unsupported schema, report the adapter error.
 - Successful save returns a dictionary with `directory` (normalized absolute
   destination), `views` (ordered IDs), and `diagnostics` (ordered list).
-- Sourcing `restore.tcl` immediately restores in strict mode. To opt in to
+- Sourcing `load.tcl` immediately loads in strict mode. To opt in to
   best effort, source it in a Tcl procedure with a local policy variable:
 
   ```tcl
-  proc restore_best_effort {entrypoint} {
-      set portable_restore_policy best-effort
+  proc load_best_effort {entrypoint} {
+      set portable_load_policy best-effort
       source $entrypoint
   }
-  restore_best_effort {/path/to/bundle/restore.tcl}
+  load_best_effort {/path/to/bundle/load.tcl}
   ```
 
-  The entrypoint reads `portable_restore_policy` in the sourcing scope. The only
+  The entrypoint reads `portable_load_policy` in the sourcing scope. The only
   values are `strict` and `best-effort`; absence means `strict`. The caller owns
   the variable. The script resolves its directory from `info script`.
-- Successful restore returns a dictionary with `directory`, `view` (initial
+- Successful load returns a dictionary with `directory`, `view` (initial
   ID), `molecules` (bundle ID to VMD molid dictionary), and `diagnostics`.
   `portable_view list` returns the same entry schema as `portable_save_views`,
   in bundle order. `portable_view show id` returns `view` and `diagnostics`.
-  The restored catalog retains the policy used during restore.
+  The loaded catalog retains the policy used during load.
 - Every diagnostic has `code`, `subject`, `action`, and `message`. Actions are
   `warn`, `omit`, or `substitute`. Emit the occupied-workspace warning before
-  adding molecules and include it in the restore result. Errors are Tcl errors
+  adding molecules and include it in the load result. Errors are Tcl errors
   with error-code prefix `PORTABLE_SNAPSHOT`, followed by one of `ARGUMENT`,
   `CANCELLED`, `MAPPING`, `CAPABILITY`, `DATA`, `DESTINATION`, or `IO`.
   Error text identifies the affected option, ID, capability, file, or operation.
-  Unknown IDs report available IDs. Only a successful restore replaces the
+  Unknown IDs report available IDs. Only a successful load replaces the
   active catalog.
 
 ## Files and validation
 
 Use UTF-8 Tcl list/dictionary data with LF line endings. Read records as data
-with list/dictionary operations. Only the supplied restore program is sourced.
+with list/dictionary operations. Only the supplied load program is sourced.
 A bundle should be treated as executable Tcl when sourcing its entrypoint.
 
 | File | Record |
 | --- | --- |
 | `manifest.tcldata` | Dict with `owner portable-vmd-snapshot`, `version 1`, `initialView`, `molecules`, `views`, `shared`, and `diagnostics` |
-| `restore.tcl` | Self-contained VMD Tcl entrypoint |
+| `load.tcl` | Self-contained VMD Tcl entrypoint |
 | `shared.tcldata` | Dict with `materials` (material name to property dict) `display` (setting to value dict), and `selectionMacros` (macro name to selection expression) |
 | `molecules/mN/atoms.tcldata` | Dict with `fields` and `rows`, one row per atom in index order |
 | `molecules/mN/bonds.tcldata` | List of per-atom adjacency lists of triples `{neighbor order type}` |
@@ -73,8 +73,8 @@ The last four fields are relative file references. A topology-backed molecule
 also has a `topology` dictionary with `type` and bundle-relative `file`. Earlier v1
 bundles can use a `psf` field referencing `structure.psf`. Manifest `views` is a list
 of dictionaries with `id note file`. `shared` is a relative file reference.
-Manifest diagnostics record capture-time omissions. Restore diagnostics include
-those omissions and any new restore warnings or differences.
+Manifest diagnostics record capture-time omissions. Load diagnostics include
+those omissions and any new load warnings or differences.
 
 Each view's `molecules` dictionary is keyed by bundle ID. Its entries have
 `displayed fixed active frame transforms reps`. `transforms` holds four 4×4
@@ -88,7 +88,7 @@ holding `center normal color status`. Capture all plane slots for each current
 representation, including disabled ones. Use the same representation-local
 layout for any clipping records explicitly available from a saved-view adapter.
 If historical records are unavailable, use the literal `unavailable`, report
-the omission for the affected view, and restore default planes for those
+the omission for the affected view, and load default planes for those
 representations. Reset their planes when switching views so clipping from a
 previous view does not carry over.
 
@@ -100,7 +100,7 @@ entry in full when it is next present. A zero-frame molecule uses frame `-1`.
 Atom fields in v1 are `name type element atomicnumber resname resid insertion
 chain segname altloc occupancy beta mass charge radius`, in that order.
 Each frame row contains `x y z user user2 user3 user4` in that order. Capture
-and restore all four user values per atom in every frame before applying
+and load all four user values per atom in every frame before applying
 selections and coloring. Coordinates and cells use VMD units (ångströms and
 degrees). Save the decimal
 strings returned by VMD. The unset-cell tuple is preserved as observed
@@ -139,11 +139,11 @@ before reconstruction.
 | --- | --- |
 | Molecule allocation | `mol new atoms N`, `animate dup`, `atomselect` field getters/setters, XYZ assignment, `mol reanalyze`, bonds, orders and types |
 | Optional PSF | Paired `molinfo` filename/type records, PSF molfile reader, ordered atom identity validation, and higher-order topology retention after applying captured state |
-| Frames and cells | `molinfo` frame selection and six cell fields, check per-frame reads/writes and restoration of live selection |
+| Frames and cells | `molinfo` frame selection and six cell fields, check per-frame reads/writes and loading of live selection |
 | View state | `molinfo` matrices and flags, `mol` styles, selection, coloring, material and rep controls, including visibility, updates, periodic flags/count, scale range, smoothing and draw frames |
-| Shared rendering | `material`, `color`/`colorinfo`, `display`, for shared appearance. Use `mol clipplane` to read and restore each representation’s plane slots. The inspected ViewMaster 2.6 representation record does not save clipping. |
+| Shared rendering | `material`, `color`/`colorinfo`, `display`, for shared appearance. Use `mol clipplane` to read and load each representation’s plane slots. The inspected ViewMaster 2.6 representation record does not save clipping. |
 | ViewMaster | Read initialized ViewMaster 2.6 `viewlist` and `states` through a versioned adapter. The adapter records live IDs when it observes a save and invalidates associations when positional records change. Unverified slots require explicit mapping through the Tk dialog. |
-| Mapping | Tk dialog only for ambiguous export mappings. Restore uses local IDs assigned during reconstruction and has no Tk dependency. |
+| Mapping | Tk dialog only for ambiguous export mappings. Load uses local IDs assigned during reconstruction and has no Tk dependency. |
 | Filesystem | Tcl UTF-8 paths, same-parent staging and rollback, validate behavior on each target OS. |
 
 On arm64 macOS 14.5, VMD 1.9.4a57 in text mode reported Tcl 8.6.12. A
@@ -159,7 +159,7 @@ not resolve ViewMaster through `package require`; the installed 2.6 source
 was inspected directly. These are command probes. Full field round trips,
 GUI behavior, rendering, other VMD versions, Linux and Windows are unverified.
 
-## Topology-backed automatic restore
+## Topology-backed automatic load
 
 At save time, `auto` looks for a readable PSF in the molecule’s paired
 `filename` and `filetype` records. If a unique compatible file cannot be
@@ -174,22 +174,22 @@ The current staging API accepts explicit paths to PSF, AMBER `.prmtop` or
 `.parm7`, and GROMACS binary `.tpr` files, keyed by bundle-local molecule ID.
 GROMACS text `.top` and `.itp` files are outside this path.
 
-Restore preflights the bundled path and the registered VMD reader under
+Load preflights the bundled path and the registered VMD reader under
 either compatibility policy. PSF also gets an atom-table check before loading.
 After loading any bundled topology, verify atom count and ordered atom
 identifiers against the captured rows before applying overrides. Discard
-any embedded coordinate frames and restore the captured atom and bond
-data, frames, cells, and user channels. Restore retains higher-order
+any embedded coordinate frames and load the captured atom and bond
+data, frames, cells, and user channels. Load retains higher-order
 topology that the reader actually imports. Force-field data and terms that
 the VMD reader does not expose remain in the verbatim bundled file.
 An unavailable reader or incompatible topology is fatal. Original DCD
 archiving remains a separate open option.
 
-AMBER restore was verified on VMD 1.9.4a57 arm64 macOS with the ParmEd
+AMBER load was verified on VMD 1.9.4a57 arm64 macOS with the ParmEd
 `ala_ala_ala.parm7` fixture. The local reader imported bonds and reported zero
 angles and dihedrals. The local build lacks the TPR reader. Missing-reader
 preflight was tested, and a TPR round trip remains unverified. The optional
-`tests/restore-topology.tcl` check takes a fixture path in `VMD_TEST_TOPOLOGY`.
+`tests/load-topology.tcl` check takes a fixture path in `VMD_TEST_TOPOLOGY`.
 
 ## Worked example
 

@@ -3,7 +3,7 @@
 Feature: Portable molecular state snapshots
   As a researcher using VMD
   I want to save selected views with their molecular data
-  So that I can restore the state independently of my original session and files
+  So that I can load the state independently of my original session and files
 
   @contract @capture
   Scenario: Save the current view by default
@@ -61,10 +61,10 @@ Feature: Portable molecular state snapshots
     And user, user2, user3, and user4 values match for every atom and frame
     And coordinates are not wrapped, unwrapped, aligned, or recentered
 
-  @data @restore
+  @data @load
   Scenario Outline: Preserve unit cells across every frame
     Given an included trajectory has <cell_kind> unit-cell information
-    When I save and restore the bundle
+    When I save and load the bundle
     Then every frame has the original a, b, c, alpha, beta, and gamma values
     And no cell values are inferred from coordinates
 
@@ -75,49 +75,49 @@ Feature: Portable molecular state snapshots
       | frame-dependent lengths and angles |
       | unset                             |
 
-  @data @restore
-  Scenario: Restore periodic representations
+  @data @load
+  Scenario: Load periodic representations
     Given a representation uses periodic replication directions and image counts
-    When I save and restore its view
-    Then cell parameters are restored before that representation is applied
+    When I save and load its view
+    Then cell parameters are loaded before that representation is applied
     And its periodic replication directions and image counts match the saved values
 
-  @capture @restore
+  @capture @load
   Scenario: Preserve representation-local clipping
     Given two current representations have different clipping plane settings
-    When I save and restore the current view
+    When I save and load the current view
     Then each representation has its original clipping plane settings
     When I switch to a saved view with unavailable historical clipping
     Then those representations use default clipping planes
     And the bundle reports that the historical clipping settings were unavailable
 
-  @restore @end_to_end
-  Scenario: Restore after moving the bundle
+  @load @end_to_end
+  Scenario: Load after moving the bundle
     Given I have saved a bundle
     And its original molecular input files are unavailable
     And I have moved the bundle to a path containing spaces and non-ASCII characters
-    When I source its restore entrypoint in an empty VMD workspace
+    When I source its load entrypoint in an empty VMD workspace
     Then molecular data is loaded entirely from the bundle
-    And the initial view and shared appearance are restored
+    And the initial view and shared appearance are loaded
     And no file-location or molecule-mapping dialog is shown
 
-  @data @restore
-  Scenario: Restore automatically from a bundled PSF and captured trajectory
+  @data @load
+  Scenario: Load automatically from a bundled PSF and captured trajectory
     Given a molecule was loaded from a PSF and a DCD
     And its in-memory trajectory differs from the original DCD
-    When I save with PSF-backed restore enabled for that molecule
-    And I restore the relocated bundle with the original PSF and DCD unavailable
+    When I save with PSF-backed load enabled for that molecule
+    And I load the relocated bundle with the original PSF and DCD unavailable
     Then VMD loads the bundled PSF automatically as the topology base
-    And the restored frames, cells, and user channels match the captured data
-    And no file-selection dialog appears during restore
+    And the loaded frames, cells, and user channels match the captured data
+    And no file-selection dialog appears during load
 
-  @restore
-  Scenario: Restore alongside existing molecules
+  @load
+  Scenario: Load alongside existing molecules
     Given the workspace already contains a molecule
-    When I restore a valid bundle
+    When I load a valid bundle
     Then a warning appears before reconstruction begins
     And it explains that global appearance may affect existing molecules
-    And restoration continues without deleting the existing molecule
+    And loading continues without deleting the existing molecule
     And imported molecules are mapped to their newly assigned VMD IDs
     And switching bundle views does not change the existing molecule's representations or transforms
 
@@ -127,19 +127,19 @@ Feature: Portable molecular state snapshots
     And the current scene differs from both
     When I save with the all-views option
     Then the bundle contains both saved views and the current view
-    And restoration initially displays the current view
+    And loading initially displays the current view
 
   @views
   Scenario: Select specific saved views
     Given ViewMaster contains views one, two, and three
     When I request views three and one in that order
     Then the bundle contains only those views in that order
-    And restoration initially displays view three
+    And loading initially displays view three
     And view listing reports their stable IDs and notes
 
   @views
   Scenario: Switch views without ViewMaster installed
-    Given a multi-view bundle has been restored without the ViewMaster plugin
+    Given a multi-view bundle has been loaded without the ViewMaster plugin
     When I select another bundled view using portable_view
     Then its representations, visibility, camera transforms, colors, and frames are applied
     And shared materials and display settings remain those captured at export
@@ -211,23 +211,23 @@ Feature: Portable molecular state snapshots
     And staged output is not presented as a completed bundle
 
   @safety
-  Scenario: Strict restore rejects an unsupported visual capability
+  Scenario: Strict load rejects an unsupported visual capability
     Given the destination VMD lacks a capability used by the saved scene
-    When I restore with the default compatibility policy
+    When I load with the default compatibility policy
     Then preflight reports the unsupported capability
     And reconstruction does not begin
 
   @safety
-  Scenario: Best-effort restore reports visual differences
+  Scenario: Best-effort load reports visual differences
     Given the destination VMD lacks a nonessential visual capability
-    When I explicitly request best-effort restoration
-    Then supported state is restored
+    When I explicitly request best-effort loading
+    Then supported state is loaded
     And every omitted or substituted feature is reported
 
   @safety
   Scenario Outline: Invalid required data is fatal under either compatibility policy
     Given the bundle contains <problem>
-    When I restore under either strict or best-effort policy
+    When I load under either strict or best-effort policy
     Then validation fails before reconstruction
     And the diagnostic identifies the affected data
 
@@ -248,7 +248,7 @@ Feature: Portable molecular state snapshots
   @end_to_end
   Scenario: Validate the supported workflow and report actual coverage
     Given a fixture contains multiple molecules, frames, views, and changing periodic cells
-    When it is exported, relocated, restored, and switched between views
+    When it is exported, relocated, loaded, and switched between views
     Then queried molecular and scene state matches the captured state within documented tolerances
     And visual inspection confirms supported rendering settings
     And the validation report names the tested VMD version and operating system

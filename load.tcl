@@ -1,13 +1,13 @@
-# Standalone restore entrypoint copied verbatim into a staged snapshot.
-namespace eval ::portable_restore {}
+# Standalone load entrypoint copied verbatim into a staged snapshot.
+namespace eval ::portable_load {}
 
-# Raise a restore error with a portable snapshot error code.
-proc ::portable_restore::fail {code message} {
+# Raise a load error with a portable snapshot error code.
+proc ::portable_load::fail {code message} {
     return -code error -errorcode [list PORTABLE_SNAPSHOT $code] $message
 }
 
 # Check a record's dictionary shape and required keys.
-proc ::portable_restore::require_keys {value keys subject} {
+proc ::portable_load::require_keys {value keys subject} {
     if {[catch {dict size $value} count] || 2 * $count != [llength $value]} {
         fail DATA "Invalid or duplicate dictionary keys in $subject."
     }
@@ -19,7 +19,7 @@ proc ::portable_restore::require_keys {value keys subject} {
 }
 
 # Resolve an exact layout reference and reject missing files and symlinks.
-proc ::portable_restore::bundle_file {root path expected} {
+proc ::portable_load::bundle_file {root path expected} {
     if {$path ne $expected} {
         fail DATA "Unexpected file reference '$path'; expected $expected."
     }
@@ -37,7 +37,7 @@ proc ::portable_restore::bundle_file {root path expected} {
 }
 
 # Read a UTF-8 record without evaluating it.
-proc ::portable_restore::read_data {path} {
+proc ::portable_load::read_data {path} {
     set channel [open $path r]
     try {
         fconfigure $channel -encoding utf-8 -translation lf
@@ -48,7 +48,7 @@ proc ::portable_restore::read_data {path} {
 }
 
 # Require a fixed-width list of finite numbers.
-proc ::portable_restore::numbers {values width subject} {
+proc ::portable_load::numbers {values width subject} {
     if {[llength $values] != $width} {
         fail DATA "Wrong record width in $subject."
     }
@@ -60,7 +60,7 @@ proc ::portable_restore::numbers {values width subject} {
 }
 
 # Check the PSF atom table against the captured atom order before VMD loads it.
-proc ::portable_restore::check_psf {path atoms count} {
+proc ::portable_load::check_psf {path atoms count} {
     set data [read_data $path]
     if {![regexp -line {^\s*PSF(?:\s|$)} $data] ||
         ![regexp -line -indices {^[ \t]*([0-9]+)[ \t]+!NATOM[^\n]*} $data header size] ||
@@ -83,7 +83,7 @@ proc ::portable_restore::check_psf {path atoms count} {
 }
 
 # Preflight and load molecular records as data, including bonds and every frame.
-proc ::portable_restore::read_molecule {root id entry} {
+proc ::portable_load::read_molecule {root id entry} {
     require_keys $entry {name atomCount frameCount atoms bonds frames cells} $id
     set count [dict get $entry atomCount]
     set frameCount [dict get $entry frameCount]
@@ -112,7 +112,7 @@ proc ::portable_restore::read_molecule {root id entry} {
             fail DATA "Invalid atomic number or residue ID for $id."
         }
         if {[string trim [lindex $row 6]] ne ""} {
-            fail CAPABILITY "Non-default insertion codes cannot be restored for $id."
+            fail CAPABILITY "Non-default insertion codes cannot be loaded for $id."
         }
     }
     set edges {}
@@ -180,7 +180,7 @@ proc ::portable_restore::read_molecule {root id entry} {
 }
 
 # Preflight the ordered view catalog, molecule files, and all frame references.
-proc ::portable_restore::preflight {root} {
+proc ::portable_load::preflight {root} {
     set manifest [read_data [bundle_file $root manifest.tcldata manifest.tcldata]]
     require_keys $manifest {owner version initialView molecules views shared diagnostics} manifest
     if {[dict get $manifest owner] ne "portable-vmd-snapshot" || [dict get $manifest version] ne "1"} {
@@ -220,7 +220,7 @@ proc ::portable_restore::preflight {root} {
 }
 
 # Validate a view's molecule references, frames, transforms, and rep records.
-proc ::portable_restore::validate_view {view molecules} {
+proc ::portable_load::validate_view {view molecules} {
     require_keys $view {molecules colors} view
     require_keys [dict get $view molecules] {} view-molecules
     dict for {id state} [dict get $view molecules] {
@@ -253,7 +253,7 @@ proc ::portable_restore::validate_view {view molecules} {
 }
 
 # Validate the topology reader's atom order and discard any embedded coordinates.
-proc ::portable_restore::prepare_topology {molid data} {
+proc ::portable_load::prepare_topology {molid data} {
     set selection [atomselect $molid all]
     try {
         set expected {}
@@ -280,7 +280,7 @@ proc ::portable_restore::prepare_topology {molid data} {
 
 # Check VMD's queryable visual capabilities before creating any molecules.
 # In best effort, remove unsupported settings and reps and record the omissions.
-proc ::portable_restore::preflight_visual {bundle policy diagnosticsVar} {
+proc ::portable_load::preflight_visual {bundle policy diagnosticsVar} {
     upvar 1 $diagnosticsVar diagnostics
     set displaySettings [dict get $bundle shared display]
     dict for {setting value} $displaySettings {
@@ -349,7 +349,7 @@ proc ::portable_restore::preflight_visual {bundle policy diagnosticsVar} {
 }
 
 # Populate a newly allocated molecule from validated molecular records.
-proc ::portable_restore::populate {molid data} {
+proc ::portable_load::populate {molid data} {
     set atoms [dict get $data atoms]
     set rows [dict get $atoms rows]
     set selection [atomselect $molid all]
@@ -391,18 +391,18 @@ proc ::portable_restore::populate {molid data} {
 }
 
 # Apply a visual operation or record its failure under best-effort policy.
-proc ::portable_restore::visual {policy diagnosticsVar subject script} {
+proc ::portable_load::visual {policy diagnosticsVar subject script} {
     upvar 1 $diagnosticsVar diagnostics
     if {[catch {uplevel 1 $script} message]} {
         if {$policy eq "strict"} {
-            fail CAPABILITY "Cannot restore $subject: $message"
+            fail CAPABILITY "Cannot load $subject: $message"
         }
         lappend diagnostics [dict create code UNSUPPORTED_VISUAL subject $subject action omit message $message]
     }
 }
 
-# Restore global materials, display settings, lighting and selection macros.
-proc ::portable_restore::apply_shared {shared policy diagnosticsVar} {
+# Load global materials, display settings, lighting and selection macros.
+proc ::portable_load::apply_shared {shared policy diagnosticsVar} {
     upvar 1 $diagnosticsVar diagnostics
     dict for {name properties} [dict get $shared materials] {
         visual $policy diagnostics "material $name" {
@@ -434,8 +434,8 @@ proc ::portable_restore::apply_shared {shared policy diagnosticsVar} {
     }
 }
 
-# Restore the global palette, limiting molecule-name assignments to imported molecules.
-proc ::portable_restore::apply_colors {colors mapping policy diagnosticsVar} {
+# Load the global palette, limiting molecule-name assignments to imported molecules.
+proc ::portable_load::apply_colors {colors mapping policy diagnosticsVar} {
     upvar 1 $diagnosticsVar diagnostics
     dict for {name rgb} [dict get $colors rgb] {
         visual $policy diagnostics "color $name" {color change rgb $name {*}$rgb}
@@ -459,7 +459,7 @@ proc ::portable_restore::apply_colors {colors mapping policy diagnosticsVar} {
 }
 
 # Add one representation, including its frame-dependent and clipping controls.
-proc ::portable_restore::add_rep {molid rep state} {
+proc ::portable_load::add_rep {molid rep state} {
     mol addrep $molid
     mol modstyle $rep $molid {*}[dict get $state style]
     mol modselect $rep $molid [dict get $state selection]
@@ -492,7 +492,7 @@ proc ::portable_restore::add_rep {molid rep state} {
 }
 
 # Apply a view only to its imported molecules and the shared global palette.
-proc ::portable_restore::apply_view {view mapping policy diagnosticsVar} {
+proc ::portable_load::apply_view {view mapping policy diagnosticsVar} {
     upvar 1 $diagnosticsVar diagnostics
     apply_colors [dict get $view colors] $mapping $policy diagnostics
     dict for {id molid} $mapping {
@@ -527,10 +527,10 @@ proc ::portable_restore::apply_view {view mapping policy diagnosticsVar} {
     }
 }
 
-# Restore the bundle. On reconstruction failure remove newly created molecules.
-proc ::portable_restore::restore {root policy} {
+# Load the bundle. On reconstruction failure remove newly created molecules.
+proc ::portable_load::load {root policy} {
     if {$policy ni {strict best-effort}} {
-        fail ARGUMENT "Unknown restore policy '$policy'."
+        fail ARGUMENT "Unknown load policy '$policy'."
     }
     try {
         set bundle [preflight $root]
@@ -594,16 +594,16 @@ proc ::portable_restore::restore {root policy} {
 }
 
 # Return preflight data when called by the saver, without reconstructing anything.
-if {[info exists portable_restore_preflight_only] && $portable_restore_preflight_only} {
-    return [::portable_restore::preflight $portable_restore_validation_root]
+if {[info exists portable_load_preflight_only] && $portable_load_preflight_only} {
+    return [::portable_load::preflight $portable_load_validation_root]
 }
 
-# List restored views in catalog order or apply the requested view by ID.
+# List loaded views in catalog order or apply the requested view by ID.
 proc ::portable_view {command args} {
-    if {![info exists ::portable_restore::active]} {
-        ::portable_restore::fail ARGUMENT "No snapshot has been restored."
+    if {![info exists ::portable_load::active]} {
+        ::portable_load::fail ARGUMENT "No snapshot has been loaded."
     }
-    set active $::portable_restore::active
+    set active $::portable_load::active
     if {$command eq "list" && [llength $args] == 0} {
         return [dict get $active catalog]
     }
@@ -611,14 +611,14 @@ proc ::portable_view {command args} {
         set id [lindex $args 0]
         if {[dict exists $active views $id]} {
             set diagnostics {}
-            ::portable_restore::apply_view [dict get $active views $id] [dict get $active mapping] \
+            ::portable_load::apply_view [dict get $active views $id] [dict get $active mapping] \
                 [dict get $active policy] diagnostics
             return [dict create view $id diagnostics $diagnostics]
         }
-        ::portable_restore::fail ARGUMENT "Unknown view '$id'. Available views: [dict keys [dict get $active views]]."
+        ::portable_load::fail ARGUMENT "Unknown view '$id'. Available views: [dict keys [dict get $active views]]."
     }
-    ::portable_restore::fail ARGUMENT "Use portable_view list or portable_view show id."
+    ::portable_load::fail ARGUMENT "Use portable_view list or portable_view show id."
 }
 
-return [::portable_restore::restore [file dirname [file normalize [info script]]] \
-    [expr {[info exists portable_restore_policy] ? $portable_restore_policy : "strict"}]]
+return [::portable_load::load [file dirname [file normalize [info script]]] \
+    [expr {[info exists portable_load_policy] ? $portable_load_policy : "strict"}]]

@@ -18,7 +18,7 @@ proc write_test_file {path data} {
     }
 }
 
-# Check public save destination protection, staging failure, and restore compatibility.
+# Check public save destination protection, staging failure, and load compatibility.
 proc check_safety {temp} {
     set molid [mol new atoms 2]
     animate dup $molid
@@ -28,7 +28,7 @@ proc check_safety {temp} {
     assert {[dict get $result views] eq "current"}
     assert {[dict get $result directory] eq [file normalize $bundle]}
     set manifestPath [file join $bundle manifest.tcldata]
-    set original [::portable_restore::read_data $manifestPath]
+    set original [::portable_load::read_data $manifestPath]
     set failed [catch {portable_save $bundle} message options]
     assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT DESTINATION}}
 
@@ -40,13 +40,13 @@ proc check_safety {temp} {
     write_test_file [file join $unrelated .important] keep
     set failed [catch {portable_save $unrelated -overwrite 1} message options]
     assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT DESTINATION}}
-    assert {[::portable_restore::read_data [file join $unrelated .important]] eq "keep"}
+    assert {[::portable_load::read_data [file join $unrelated .important]] eq "keep"}
 
     set extra [file join $bundle molecules m0 .unrelated]
     write_test_file $extra keep
     set failed [catch {portable_save $bundle -overwrite 1} message options]
     assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT DESTINATION}}
-    assert {[::portable_restore::read_data $extra] eq "keep"}
+    assert {[::portable_load::read_data $extra] eq "keep"}
     file delete -- $extra
 
     rename ::portable_snapshot::stage_views ::portable_snapshot::fixture_stage
@@ -62,7 +62,7 @@ proc check_safety {temp} {
         rename ::portable_snapshot::stage_views {}
         rename ::portable_snapshot::fixture_stage ::portable_snapshot::stage_views
     }
-    assert {[::portable_restore::read_data $manifestPath] eq $original}
+    assert {[::portable_load::read_data $manifestPath] eq $original}
     assert {[lsort [::portable_snapshot::directory_entries $temp]] eq {bundle empty unrelated}}
 
     set ::fixture_destination [file normalize $bundle]
@@ -83,38 +83,41 @@ proc check_safety {temp} {
         rename ::fixture_file ::file
         unset ::fixture_destination
     }
-    assert {[::portable_restore::read_data $manifestPath] eq $original}
+    assert {[::portable_load::read_data $manifestPath] eq $original}
     assert {[::portable_snapshot::directory_entries $temp] eq {bundle empty unrelated}}
 
+    # Simulate an existing bundle that uses the original entrypoint name.
+    file rename -- [file join $bundle load.tcl] [file join $bundle restore.tcl]
     mol rename $molid Replacement
     portable_save $bundle -overwrite 1
-    assert {[dict get [::portable_restore::read_data $manifestPath] molecules m0 name] eq "Replacement"}
+    assert {[dict get [::portable_load::read_data $manifestPath] molecules m0 name] eq "Replacement"}
+    assert {[file isfile [file join $bundle load.tcl]]}
     set sharedPath [file join $bundle shared.tcldata]
-    set shared [::portable_restore::read_data $sharedPath]
+    set shared [::portable_load::read_data $sharedPath]
     dict set shared display unsupported_test_setting on
     write_test_file $sharedPath $shared
     set viewPath [file join $bundle views v0.tcldata]
-    set view [::portable_restore::read_data $viewPath]
+    set view [::portable_load::read_data $viewPath]
     set reps [dict get $view molecules m0 reps]
     lappend reps [dict replace [lindex $reps 0] style UnsupportedTestStyle]
     dict set view molecules m0 reps $reps
     write_test_file $viewPath $view
 
     set before [molinfo list]
-    set failed [catch {source [file join $bundle restore.tcl]} message options]
+    set failed [catch {source [file join $bundle load.tcl]} message options]
     assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT CAPABILITY}}
     assert {[string match {*unsupported_test_setting*} $message]}
     assert {[molinfo list] eq $before}
     dict unset shared display unsupported_test_setting
     write_test_file $sharedPath $shared
-    set failed [catch {source [file join $bundle restore.tcl]} message options]
+    set failed [catch {source [file join $bundle load.tcl]} message options]
     assert {$failed && [string match {*representation 1*} $message]}
     assert {[molinfo list] eq $before}
     dict set shared display unsupported_test_setting on
     write_test_file $sharedPath $shared
 
-    set portable_restore_policy best-effort
-    set result [source [file join $bundle restore.tcl]]
+    set portable_load_policy best-effort
+    set result [source [file join $bundle load.tcl]]
     set subjects [lmap diagnostic [dict get $result diagnostics] {dict get $diagnostic subject}]
     assert {"display unsupported_test_setting" in $subjects}
     assert {"current m0 representation 1" in $subjects}
@@ -122,8 +125,8 @@ proc check_safety {temp} {
 
     write_test_file [file join $bundle molecules m0 frames.tcldata] {{NaN 0 0 0 0 0 0} {0 0 0 0 0 0 0}}
     set before [molinfo list]
-    foreach portable_restore_policy {strict best-effort} {
-        set failed [catch {source [file join $bundle restore.tcl]} message options]
+    foreach portable_load_policy {strict best-effort} {
+        set failed [catch {source [file join $bundle load.tcl]} message options]
         assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT DATA}}
         assert {[molinfo list] eq $before}
     }
@@ -143,5 +146,5 @@ if {[catch {
     puts stderr [dict get $options -errorinfo]
     exit 1
 }
-puts {PASS: save publication and restore safety}
+puts {PASS: save publication and load safety}
 quit

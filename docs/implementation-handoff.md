@@ -36,7 +36,7 @@ Key requirements:
 - Preserve per-frame periodic-cell parameters and representation replication settings.
 - Support current and selected ViewMaster views.
 - Resolve ambiguous molecule associations during saving through a Tk dialog.
-- Restore bundled molecules automatically without mapping prompts.
+- Load bundled molecules automatically without mapping prompts.
 - Preserve the live scene during saving and protect existing output directories.
 - Target VMD 1.9.4a54 and later on macOS, Linux, and Windows; report only compatibility actually verified.
 

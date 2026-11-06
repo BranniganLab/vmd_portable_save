@@ -1,6 +1,6 @@
 # Scene capture and molecular record export for portable snapshots.
 namespace eval ::portable_snapshot {
-    variable restoreSource [file join [file dirname [file normalize [info script]]] restore.tcl]
+    variable loadsource [file join [file dirname [file normalize [info script]]] load.tcl]
 }
 
 # Return inclusion metadata, current view, shared settings, and omission diagnostics.
@@ -194,7 +194,7 @@ proc ::portable_snapshot::with_record_file {path channelVar body} {
 }
 
 # Export one captured molecule in atom and frame order. Always release the selection
-# and restore the original active frame after querying frame-local cell values.
+# and reset the original active frame after querying frame-local cell values.
 proc ::portable_snapshot::export_molecule {folder entry} {
     set molid [dict get $entry sourceMolid]
     set atomCount [dict get $entry atomCount]
@@ -256,7 +256,7 @@ proc ::portable_snapshot::stage_current {stage snapshot {topologyPaths {}}} {
 # Write an ordered view catalog in an empty private stage. Optional topology paths are
 # keyed by bundle-local molecule ID. The caller owns cleanup and publication.
 proc ::portable_snapshot::stage_views {stage snapshot {topologyPaths {}}} {
-    variable restoreSource
+    variable loadsource
     if {![file isdirectory $stage] || [llength [lsearch -all -inline -not -regexp \
         [glob -nocomplain -tails -directory $stage * .*] {^\.\.?$}]]} {
         return -code error -errorcode {PORTABLE_SNAPSHOT DESTINATION} \
@@ -307,7 +307,7 @@ proc ::portable_snapshot::stage_views {stage snapshot {topologyPaths {}}} {
             molecules $molecules views $catalog \
             shared shared.tcldata diagnostics [dict get $snapshot diagnostics]]
     }
-    file copy -- $restoreSource [file join $stage restore.tcl]
+    file copy -- $loadsource [file join $stage load.tcl]
 }
 
 # Remember the exact VMD IDs for a view saved while this adapter is watching.
@@ -734,17 +734,22 @@ proc ::portable_snapshot::directory_entries {path} {
 
 # Read a bundle through the repository validator without executing destination code.
 proc ::portable_snapshot::validate_stage {directory} {
-    variable restoreSource
+    variable loadsource
     # Evaluate the trusted repository code with the staged location passed separately.
-    set portable_restore_preflight_only 1
-    set portable_restore_validation_root $directory
-    return [source $restoreSource]
+    set portable_load_preflight_only 1
+    set portable_load_validation_root $directory
+    return [source $loadsource]
 }
 
 # Check a directory against the exact layout declared by validated manifest data.
 proc ::portable_snapshot::check_inventory {directory bundle} {
     set manifest [dict get $bundle manifest]
-    set top {manifest.tcldata restore.tcl shared.tcldata views}
+    set entrypoint load.tcl
+    # Recognize the entrypoint name used by bundles saved before the rename.
+    if {"load.tcl" ni [directory_entries $directory]} {
+        set entrypoint restore.tcl
+    }
+    set top [list manifest.tcldata $entrypoint shared.tcldata views]
     set molecules [dict get $manifest molecules]
     if {[dict size $molecules]} {
         lappend top molecules
@@ -753,8 +758,8 @@ proc ::portable_snapshot::check_inventory {directory bundle} {
         }
     }
     if {[directory_entries $directory] ne [lsort $top] ||
-        [file type [file join $directory restore.tcl]] ne "file"} {
-        error "Unexpected bundle contents or invalid restore entrypoint."
+        [file type [file join $directory $entrypoint]] ne "file"} {
+        error "Unexpected bundle contents or invalid load entrypoint."
     }
     set views {}
     foreach entry [dict get $manifest views] {

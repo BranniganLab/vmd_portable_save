@@ -1,6 +1,6 @@
 # Worked v1 bundle
 
-These are all data files for a two-view bundle. The generated `restore.tcl`
+These are all data files for a two-view bundle. The generated `load.tcl`
 program is a later checkpoint. The initial view shows m0 and hides m1.
 Switching to the saved view hides m0 and shows m1 at its third frame.
 
