@@ -1,6 +1,6 @@
 # Portable VMD snapshots: behavior specification
 
-Status: staged export and restore of current and ViewMaster views implemented through checkpoint 5.
+Status: staged export and restore of current and ViewMaster views implemented through checkpoint 6.
 
 Repository root: `/Users/grace/work/Research/Workshop/vmd_portable_save/vmd_portable_save`.
 All project-relative paths in these specifications are relative to this existing
@@ -227,7 +227,7 @@ Load ViewMaster before sourcing `portable_save.tcl`, or call
 ViewMaster saves and remembers their live molecule IDs. A catalog created
 before observation, imported or duplicated views without recorded IDs, a
 changed molecule list, or rewritten positional records can require explicit
-mapping. Checkpoint 5 rejects these cases. Checkpoint 6 adds the dialog.
+mapping. The mapping dialog asks for explicit assignments in graphical VMD.
 Observation leaves ViewMaster's saved data and autosave settings untouched.
 
 The integration check `tests/restore-views.tcl` passed on arm64 macOS 14.5 in
@@ -237,3 +237,27 @@ molecule union, rejection of unknown views and unverified slots, and view
 switches with ViewMaster removed. It compared visibility, frames, camera
 transforms, per-view colors, shared material settings, and preserved source
 state. Interactive GUI behavior and rendered appearance remain unverified.
+
+## Checkpoint 6 verification
+
+When a saved view lacks verified molecule IDs, capture opens a Tk dialog.
+Choose a saved slot to see its frame, representation styles, and selections.
+Assign a distinct loaded molecule to each slot using the ID-and-name menu.
+Confirm checks the current molecule list, frame bounds, and selection
+validity. Invalid assignments leave the dialog open with a diagnostic.
+Cancel, Escape, or closing the dialog aborts capture. Choices are scoped to
+that capture. The adapter neither rewrites saved views nor infers identity
+from selection validity.
+
+The text-mode VMD 1.9.4a57 check exercised the real selection and frame
+validation, missing-Tk reporting, and confirm/cancel outcomes using an
+injected window driver. It verified the chosen IDs reach the captured view
+and that queried frames and selection handles are unchanged. The graphical
+window and its controls remain unverified. The local arm64 text-mode process
+could not load the installed x86_64 Tk framework.
+
+To check the dialog manually, create a ViewMaster view before sourcing
+`portable_save.tcl`, then call
+`::portable_snapshot::capture_views {viewmaster:ID}` with that saved ID.
+Try an incompatible frame, correct the assignment, and confirm. Repeat
+and cancel. Capture should raise `PORTABLE_SNAPSHOT CANCELLED` on cancel.

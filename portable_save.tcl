@@ -384,25 +384,37 @@ proc ::portable_snapshot::viewmaster_dict {pairs} {
     return $result
 }
 
-# Convert a saved view's colors, molecule state and reps into VMD-ID keyed state.
-# Refuse to guess the association when the saved slots lack recorded IDs.
+# Convert saved colors, molecule state and reps using verified or confirmed molecule IDs.
 proc ::portable_snapshot::capture_saved {id} {
     variable viewSlots
     set saved [string range $id [string length viewmaster:] end]
     upvar #0 ::ViewMaster::states states
-    if {![dict exists $viewSlots $saved] || [dict get $viewSlots $saved] ne [molinfo list]} {
-        return -code error -errorcode {PORTABLE_SNAPSHOT MAPPING} \
-            "Molecule associations for $id are unverified. Interactive mapping is pending."
-    }
-    set slots [dict get $viewSlots $saved]
     foreach field {mols reps frames} {
-        if {![info exists states($saved,$field)] || [llength $states($saved,$field)] != [llength $slots]} {
-            return -code error -errorcode {PORTABLE_SNAPSHOT MAPPING} "Inconsistent molecule slots in $id."
+        if {![info exists states($saved,$field)]} {
+            return -code error -errorcode {PORTABLE_SNAPSHOT MAPPING} "Missing $field slots in $id."
         }
+        set records($field) $states($saved,$field)
+    }
+    set count [llength $records(mols)]
+    if {[llength $records(reps)] != $count || [llength $records(frames)] != $count} {
+        return -code error -errorcode {PORTABLE_SNAPSHOT MAPPING} "Inconsistent molecule slots in $id."
+    }
+    set live [molinfo list]
+    if {[dict exists $viewSlots $saved] && [dict get $viewSlots $saved] eq $live && [llength $live] == $count} {
+        set slots $live
+    } elseif {$count > 0} {
+        set slots [resolve_mapping $id $records(reps) $records(frames) $live]
+        foreach field {mols reps frames} {
+            if {![info exists states($saved,$field)] || $states($saved,$field) ne $records($field)} {
+                return -code error -errorcode {PORTABLE_SNAPSHOT MAPPING} "Saved slots changed while mapping $id. Retry the capture."
+            }
+        }
+    } else {
+        set slots {}
     }
     set diagnostics {}
     set molecules {}
-    foreach molid $slots mol $states($saved,mols) reps $states($saved,reps) frame $states($saved,frames) {
+    foreach molid $slots mol $records(mols) reps $records(reps) frame $records(frames) {
         set state [viewmaster_dict $mol]
         set outputReps {}
         foreach rep $reps {
@@ -522,6 +534,183 @@ proc ::portable_snapshot::capture_views {{request current}} {
     }
     return [dict create molecules $molecules views $views catalog [dict values $selected] \
         shared [capture_shared] diagnostics $diagnostics]
+}
+
+
+# Resolve unverified slots interactively, then verify the accepted mapping against live data.
+proc ::portable_snapshot::resolve_mapping {id reps frames live} {
+    foreach command {toplevel ttk::combobox grab tkwait} {
+        if {![llength [info commands ::$command]]} {
+            return -code error -errorcode {PORTABLE_SNAPSHOT MAPPING} \
+                "Molecule associations for $id are unverified. The mapping dialog requires graphical VMD with Tk."
+        }
+    }
+    set slots [mapping_dialog $id $reps $frames $live]
+    if {$slots eq ""} {
+        return -code error -errorcode {PORTABLE_SNAPSHOT CANCELLED} "Molecule mapping cancelled for $id."
+    }
+    validate_mapping $id $reps $frames $live $slots
+    return $slots
+}
+
+# Check one-to-one molecule assignments, saved frames, and every saved selection.
+# Empty atom selections are valid. Selection checks do not establish identity.
+proc ::portable_snapshot::validate_mapping {id reps frames live slots} {
+    if {$live ne [molinfo list]} {
+        return -code error -errorcode {PORTABLE_SNAPSHOT MAPPING} \
+            "The loaded molecule list changed while mapping $id. Cancel and retry."
+    }
+    if {[llength $slots] != [llength $frames]} {
+        return -code error -errorcode {PORTABLE_SNAPSHOT MAPPING} "Choose a molecule for every slot in $id."
+    }
+    set seen {}
+    set index 0
+    foreach molid $slots frame $frames slotReps $reps {
+        incr index
+        if {$molid eq "" || $molid ni $live} {
+            return -code error -errorcode {PORTABLE_SNAPSHOT MAPPING} "Choose a loaded molecule for slot $index in $id."
+        }
+        if {$molid in $seen} {
+            return -code error -errorcode {PORTABLE_SNAPSHOT MAPPING} "Molecule $molid is assigned more than once in $id."
+        }
+        lappend seen $molid
+        set count [molinfo $molid get numframes]
+        if {![string is integer -strict $frame] ||
+            ($count == 0 && $frame ni {-1 0}) || ($count > 0 && ($frame < 0 || $frame >= $count))} {
+            return -code error -errorcode {PORTABLE_SNAPSHOT MAPPING} \
+                "Slot $index in $id requires frame $frame, which molecule $molid does not have."
+        }
+        foreach rep $slotReps {
+            set expression [dict get [viewmaster_dict $rep] selection]
+            if {[catch {atomselect $molid $expression frame [expr {max(0, $frame)}]} selection]} {
+                return -code error -errorcode {PORTABLE_SNAPSHOT MAPPING} \
+                    "Slot $index in $id has an invalid selection for molecule $molid: $expression ($selection)"
+            }
+            $selection delete
+        }
+    }
+}
+
+# Show one slot's saved style and selection details, and load its current choice.
+proc ::portable_snapshot::show_mapping_slot {window reps frames} {
+    variable mappingChoices
+    set index [lindex [$window.slots curselection] 0]
+    if {$index eq ""} {
+        return
+    }
+    set details "Slot [expr {$index + 1}], saved frame [lindex $frames $index]"
+    foreach record [lindex $reps $index] {
+        set rep [viewmaster_dict $record]
+        append details "\n\n[dict get $rep rep]\nSelection: [dict get $rep selection]"
+    }
+    $window.details configure -state normal
+    $window.details delete 1.0 end
+    $window.details insert end $details
+    $window.details configure -state disabled
+    $window.choice set [lindex $mappingChoices $index]
+}
+
+# Store the user's choice for the selected slot and show its assignment in the list.
+proc ::portable_snapshot::choose_mapping_slot {window} {
+    variable mappingChoices
+    set index [lindex [$window.slots curselection] 0]
+    if {$index eq ""} {
+        return
+    }
+    set choice [$window.choice get]
+    lset mappingChoices $index $choice
+    $window.slots delete $index
+    $window.slots insert $index "Slot [expr {$index + 1}] → $choice"
+    $window.slots selection set $index
+    $window.error configure -text {}
+}
+
+# Validate the proposed assignments. Keep the dialog open on error.
+proc ::portable_snapshot::confirm_mapping {window id reps frames live labels} {
+    variable mappingChoices
+    variable mappingResult
+    set slots {}
+    foreach choice $mappingChoices {
+        lappend slots [lindex $live [lsearch -exact $labels $choice]]
+    }
+    if {[catch {validate_mapping $id $reps $frames $live $slots} message]} {
+        $window.error configure -text $message
+        return
+    }
+    set mappingResult $slots
+    destroy $window
+}
+
+# Prompt for explicit mappings and return the accepted IDs, or an empty list on cancel.
+proc ::portable_snapshot::mapping_dialog {id reps frames live} {
+    variable mappingChoices
+    variable mappingResult
+    set window .portableSnapshotMapping
+    if {[info exists mappingResult] || [winfo exists $window]} {
+        return -code error -errorcode {PORTABLE_SNAPSHOT MAPPING} "A molecule mapping dialog is already open."
+    }
+    set mappingChoices [lrepeat [llength $frames] {}]
+    set mappingResult {}
+    set labels {}
+    foreach molid $live {
+        lappend labels "$molid: [lindex [molinfo $molid get name] 0]"
+    }
+    try {
+        toplevel $window
+        wm title $window "Map molecules for $id"
+        ttk::label $window.help -text "Choose a loaded molecule for each saved slot in $id."
+        listbox $window.slots -height 8 -width 28 -exportselection 0 \
+            -yscrollcommand [list $window.scroll set]
+        ttk::scrollbar $window.scroll -orient vertical -command [list $window.slots yview]
+        text $window.details -height 10 -width 50 -wrap word -state disabled \
+            -yscrollcommand [list $window.detailScroll set]
+        ttk::scrollbar $window.detailScroll -orient vertical -command [list $window.details yview]
+        ttk::combobox $window.choice -state readonly -values $labels
+        ttk::label $window.error -wraplength 560
+        ttk::button $window.confirm -text Confirm -command \
+            [list [namespace current]::confirm_mapping $window $id $reps $frames $live $labels]
+        ttk::button $window.cancel -text Cancel -command [list destroy $window]
+        grid $window.help -row 0 -column 0 -columnspan 4 -sticky w -padx 8 -pady 8
+        grid $window.slots -row 1 -column 0 -sticky nsew -padx {8 0}
+        grid $window.scroll -row 1 -column 1 -sticky ns
+        grid $window.details -row 1 -column 2 -sticky nsew -padx {8 0}
+        grid $window.detailScroll -row 1 -column 3 -sticky ns
+        grid $window.choice -row 2 -column 2 -columnspan 2 -sticky ew -padx 8 -pady 6
+        grid $window.error -row 3 -column 0 -columnspan 4 -sticky w -padx 8
+        grid $window.cancel -row 4 -column 0 -sticky w -padx 8 -pady 8
+        grid $window.confirm -row 4 -column 2 -sticky e -padx 8 -pady 8
+        grid columnconfigure $window 2 -weight 1
+        grid rowconfigure $window 1 -weight 1
+        for {set index 1} {$index <= [llength $frames]} {incr index} {
+            $window.slots insert end "Slot $index"
+        }
+        bind $window.slots <<ListboxSelect>> [list [namespace current]::show_mapping_slot $window $reps $frames]
+        bind $window.choice <<ComboboxSelected>> [list [namespace current]::choose_mapping_slot $window]
+        bind $window <Escape> [list destroy $window]
+        $window.slots selection set 0
+        show_mapping_slot $window $reps $frames
+        set previousGrab [grab current $window]
+        if {$previousGrab ne ""} {
+            set grabStatus [grab status $previousGrab]
+        }
+        update idletasks
+        grab $window
+        focus $window.slots
+        tkwait window $window
+        return $mappingResult
+    } finally {
+        if {[winfo exists $window]} {
+            destroy $window
+        }
+        if {[info exists grabStatus] && [winfo exists $previousGrab]} {
+            if {$grabStatus eq "global"} {
+                grab -global $previousGrab
+            } else {
+                grab $previousGrab
+            }
+        }
+        unset mappingChoices mappingResult
+    }
 }
 
 ::portable_snapshot::watch_viewmaster

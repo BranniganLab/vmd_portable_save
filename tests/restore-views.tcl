@@ -33,6 +33,59 @@ proc fixture_molecule {name} {
     return $molid
 }
 
+# Verify selection and frame validation with VMD, and inject confirm/cancel outcomes.
+proc check_mapping {a b c} {
+    set live [molinfo list]
+    set reps $::ViewMaster::states(2,reps)
+    set frames $::ViewMaster::states(2,frames)
+    set before [list [atomselect list] [molinfo $a get frame] [molinfo $b get frame]]
+    ::portable_snapshot::validate_mapping viewmaster:2 $reps $frames $live [list $b $a $c]
+    set failed [catch {
+        ::portable_snapshot::validate_mapping viewmaster:2 $reps {5 0 0} $live [list $b $a $c]
+    } reason options]
+    assert {$failed && [string match {*Slot 1*frame 5*} $reason]}
+    set failed [catch {
+        ::portable_snapshot::validate_mapping viewmaster:2 $reps $frames $live [list $a $a $c]
+    } reason]
+    assert {$failed && [string match {*assigned more than once*} $reason]}
+    set invalid [lreplace $reps 0 0 {{{rep Lines} {selection {invalid_selection_keyword}}}}]
+    set failed [catch {
+        ::portable_snapshot::validate_mapping viewmaster:2 $invalid $frames $live [list $a $b $c]
+    } reason]
+    assert {$failed && [string match {*Slot 1*invalid selection*} $reason]}
+    assert {[list [atomselect list] [molinfo $a get frame] [molinfo $b get frame]] eq $before}
+
+    # Advertise Tk command names while substituting only the window driver.
+    # Provide a placeholder Tk toplevel command for capability detection.
+    proc ::toplevel {args} {}
+    namespace eval ::ttk {}
+    # Provide a placeholder Tk combobox command for capability detection.
+    proc ::ttk::combobox {args} {}
+    # Provide a placeholder Tk grab command for capability detection.
+    proc ::grab {args} {}
+    # Provide a placeholder Tk wait command for capability detection.
+    proc ::tkwait {args} {}
+    rename ::portable_snapshot::mapping_dialog ::portable_snapshot::fixture_original_dialog
+    # Return the injected mapping exactly as a completed dialog would.
+    proc ::portable_snapshot::mapping_dialog {id reps frames live} {return $::fixture_mapping}
+    try {
+        set ::fixture_mapping {}
+        set failed [catch {::portable_snapshot::capture_views {viewmaster:2}} reason options]
+        assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT CANCELLED}}
+        set ::fixture_mapping [list $b $a $c]
+        set mapped [::portable_snapshot::capture_views {viewmaster:2}]
+        assert {[dict get $mapped molecules m0 sourceMolid] == $b}
+    } finally {
+        rename ::portable_snapshot::mapping_dialog {}
+        rename ::portable_snapshot::fixture_original_dialog ::portable_snapshot::mapping_dialog
+        foreach command {::toplevel ::ttk::combobox ::grab ::tkwait} {
+            rename $command {}
+        }
+        unset ::fixture_mapping
+    }
+    assert {[list [atomselect list] [molinfo $a get frame] [molinfo $b get frame]] eq $before}
+}
+
 # Save two distinct ViewMaster states, export their union, and switch without the plugin.
 proc check_views {temp} {
     set a [fixture_molecule Alpha]
@@ -45,6 +98,8 @@ proc check_views {temp} {
     set ::ViewMaster::states(2,note) {Alpha first frame}
     set rejected [catch {::portable_snapshot::capture_views {viewmaster:2}} reason options]
     assert {$rejected && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT MAPPING}}
+    assert {[string match {*requires graphical VMD with Tk*} $reason]}
+    check_mapping $a $b $c
 
     # Capture identity for subsequent saves.
     source portable_save.tcl

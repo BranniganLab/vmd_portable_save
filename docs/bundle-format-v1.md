@@ -137,7 +137,7 @@ before reconstruction.
 | Frames and cells | `molinfo` frame selection and six cell fields, check per-frame reads/writes and restoration of live selection |
 | View state | `molinfo` matrices and flags, `mol` styles, selection, coloring, material and rep controls, including visibility, updates, periodic flags/count, scale range, smoothing and draw frames |
 | Shared rendering | `material`, `color`/`colorinfo`, `display`, for shared appearance. Use `mol clipplane` to read and restore each representation’s plane slots. The inspected ViewMaster 2.6 representation record does not save clipping. |
-| ViewMaster | Read initialized ViewMaster 2.6 `viewlist` and `states` through a versioned adapter. The adapter records live IDs when it observes a save and invalidates associations when positional records change. Unverified slots require explicit mapping. GUI mapping is a later checkpoint. |
+| ViewMaster | Read initialized ViewMaster 2.6 `viewlist` and `states` through a versioned adapter. The adapter records live IDs when it observes a save and invalidates associations when positional records change. Unverified slots require explicit mapping through the Tk dialog. |
 | Mapping | Tk dialog only for ambiguous export mappings. Restore uses local IDs assigned during reconstruction and has no Tk dependency. |
 | Filesystem | Tcl UTF-8 paths, same-parent staging and rollback, validate behavior on each target OS. |
 
