@@ -46,7 +46,9 @@ portable_load -view viewID
 The first selected view opens on load. Any included topology is loaded
 automatically, followed by the exported live trajectory. The loading VMD build
 must have the corresponding readers. Version 2 stores the four user channels
-and periodic cells in separate binary files.
+and periodic cells in separate binary files. Missing or mixed source
+trajectory formats select DCD and report the fallback. A separate VMD process
+validates the staged trajectory before publication.
 
 To migrate a version 1 full configuration, open it with its included loader
 and save it with the updated tool to a new configuration directory.
@@ -156,7 +158,7 @@ Run these examples in the VMD Tk Console.
 
 See the [verification report](docs/verification.md) for tested versions,
 known gaps, and system-terminal test commands. The
-[version 1 file format](docs/bundle-format-v1.md) documents the historical layout.
+[version 2 file format](docs/configuration-format-v2.md) describes the directory and binary records.
 
 ## Diagnostics
 

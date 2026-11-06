@@ -2,16 +2,18 @@
 
 ## Tested environment
 
-VMD 1.9.4a57, Tcl 8.6.12, arm64 macOS 14.5. The automated tests ran in
-separate VMD text-mode processes with startup preferences disabled. Linux,
-Windows, and other VMD versions remain unverified.
+The standard suite passed on arm64 macOS with VMD 1.9.4a57 and Tcl 8.6.12.
+It also passed on x86-64 Linux with stable VMD 2.0.0 and Tcl 8.6.17 at the
+step 4 checkpoint (`f0f8f0a`). The checks ran in fresh VMD text-mode
+processes with startup preferences disabled. The full-size acceptance run
+and Windows remain unverified.
 
 | Check | Result |
 | --- | --- |
 | `capture-current.tcl` | Passed. Checked inclusion, hidden reps, clipping, appearance queries, and unchanged live state after success and failure. |
 | `export-molecules.tcl` | Passed. Reloaded all atoms, bonds, frames, user channels, and changing and unset cells into scratch molecules. Checked cleanup and frame loading after a forced failure. |
-| `load-single.tcl` | Passed. Used public save with PSF autodiscovery, removed original PSF and DCD, relocated the full configuration, and loaded into an occupied workspace. Checked new molecule IDs, edited trajectory data, and preserved existing molecule state. |
-| `load-topology.tcl` | Passed with ParmEd's [AMBER test topology](https://github.com/ParmEd/ParmEd/blob/master/test/files/ala_ala_ala.parm7). Checked a relocated full configuration and rejection of a missing topology file or unavailable TPR reader. |
+| `load-single.tcl` | Passed. Used public save with PSF autodiscovery, removed original PSF and DCD, relocated the full configuration, and loaded into an occupied workspace. Checked DCD and XYZ formats, edited trajectory data, new molecule IDs, and preserved existing molecule state. |
+| `load-topology.tcl` | Passed with the checked-in AMBER topology. Checked a relocated full configuration and rejection of a missing topology file or unavailable TPR reader. |
 | `load-views.tcl` | Passed. Used ViewMaster 2.6 save routines with GUI callbacks stubbed. Public save wrote both an ordered selection and all views. A full configuration moved to a path with spaces and a non-ASCII character loaded without ViewMaster. Switching reproduced visibility, frames, transforms, colors, and periodic settings. The check also exercised mapping validation and simulated confirmation and cancellation. |
 | `save-safety.tcl` | Passed. Checked destination protection, overwrite, rollback after forced staging and publication errors, and strict and best-effort load behavior. |
 
@@ -45,8 +47,9 @@ execution tracing. Flushed markers show whether deletion returned
 and whether shutdown began. These checks narrow the failure conditions; they
 do not by themselves establish the cause of a VMD crash.
 
-Tcl older than 8.6 is reported as unsupported for checks using the tool. Missing ViewMaster prevents only
-its check. No downloads or manual fixture preparation are required.
+Tcl older than 8.6 is reported as unsupported for checks using the tool.
+Missing ViewMaster prevents only its check. The standard suite needs no
+downloads or manual fixture preparation.
 
 The historical [standalone crash reproducer](../diagnostics/reproduce-psf-dcd-delete.tcl)
 uses `animate dup` and runs separately from these checks.
@@ -95,10 +98,28 @@ this check alone, use the **Linux system terminal** from the repository root.
 python3 diagnostics/run-tests.py --vmd "$HOME/opt/vmd-2.0.0/bin/vmd" --test save-safety
 ```
 
+### Check a trajectory over 2 GiB
+
+Run this opt-in check from the repository root in the **Linux system terminal**
+with stable VMD 2.0.0.
+
+```bash
+python3 diagnostics/run-tests.py --vmd "$HOME/opt/vmd-2.0.0/bin/vmd" --test load-large --timeout 14400
+```
+
+The runner generates a 200,000-atom, 900-frame DCD in its temporary
+directory. Both the source and exported DCD must exceed 2 GiB. The check
+edits the middle frame, saves and validates the trajectory, deletes the
+source molecule and DCD, relocates the configuration, and reloads it.
+It checks sample frames in order, all four user channels, a changed cell,
+and an unset cell before deleting the loaded molecule and shutting down.
+The temporary filesystem needs about 10 GB free. Set `TMPDIR` for the run
+if a different filesystem has the required space. The diagnostic archive
+contains logs and a summary.
+
 ### Diagnose a loaded scene
 
-These small automated checks do not reproduce a large trajectory. To log the
-actual failing scene, run in the **VMD Tk Console**:
+To log the actual failing scene, run in the **VMD Tk Console**.
 
 1. Register the diagnostic commands.
 

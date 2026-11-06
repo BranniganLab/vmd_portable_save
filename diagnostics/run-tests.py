@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run isolated VMD checks with checked-in fixtures and archive diagnostic logs."""
 import argparse
+from array import array
 import datetime
 import os
 from pathlib import Path
@@ -8,9 +9,46 @@ import platform
 import re
 import shutil
 import signal
+import struct
 import subprocess
+import sys
 import tarfile
 import tempfile
+
+
+# 2,160,000,000 coordinate bytes before the DCD record markers and header.
+LARGE_ATOMS, LARGE_FRAMES, LARGE_MINIMUM = 200_000, 900, 2**31 - 1
+
+
+def write_large_dcd(path, fixture, atoms, frames):
+    """Write an opt-in DCD fixture with a distinct first coordinate in each frame."""
+    # Source DCD, staged DCD, float32 reference, user channels, and metadata.
+    required = atoms * frames * 52 + 512 * 1024**2
+    if shutil.disk_usage(path.parent).free < required:
+        raise OSError(f'Large check requires {required:,} free bytes in {path.parent}')
+    # Reuse the checked-in little-endian, cell-free DCD header and patch its counts.
+    with fixture.open('rb') as source:
+        header = bytearray(source.read(196))
+    struct.pack_into('<i', header, 8, frames)
+    struct.pack_into('<i', header, 188, atoms)
+    axes = [array('f', (3 * ((atom // stride) % 64) for atom in range(atoms)))
+            for stride in (1, 64, 4096)]
+    if sys.byteorder != 'little':
+        for axis in axes:
+            axis.byteswap()
+    marker = struct.pack('<i', 4 * atoms)
+    x, y, z = (axis.tobytes() for axis in axes)
+    with path.open('wb') as output:
+        output.write(header)
+        for frame in range(frames):
+            output.write(marker)
+            output.write(struct.pack('<f', frame / 8))
+            output.write(memoryview(x)[4:])
+            output.write(marker)
+            for axis in (y, z):
+                output.write(marker)
+                output.write(axis)
+                output.write(marker)
 
 
 def run_check(command, env, root, log, timeout):
@@ -56,7 +94,8 @@ def main():
              'capture-current', 'export-molecules', 'export-trajectory', 'load-single',
              'load-topology', 'load-views', 'save-safety']
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--test', choices=tests, help='run only the selected check')
+    parser.add_argument('--test', choices=[*tests, 'load-large'],
+                        help='run one check (load-large is opt-in)')
     parser.add_argument('--vmd', default=os.environ.get('VMD', 'vmd'),
                         help='VMD executable (default: VMD environment variable or vmd on PATH)')
     parser.add_argument('--timeout', type=int, default=180,
@@ -83,9 +122,23 @@ def main():
         for test in [args.test] if args.test else tests:
             env['PORTABLE_TEST'] = test
             driver = 'crash-probe.tcl' if test.startswith('probe-') else 'test-driver.tcl'
-            status = run_check([executable or args.vmd, '-dispdev', 'text', '-startup',
-                                '/dev/null', '-e', str(root / 'diagnostics' / driver)],
-                               env, root, results / f'{test}.log', args.timeout)
+            log = results / f'{test}.log'
+            try:
+                if test == 'load-large' and executable:
+                    print('Preparing the large DCD fixture...', flush=True)
+                    write_large_dcd(Path(temporary) / 'large.dcd',
+                                    root / 'tests' / 'fixtures' / 'three-atom.dcd',
+                                    LARGE_ATOMS, LARGE_FRAMES)
+                    env['PORTABLE_LARGE_ATOMS'] = str(LARGE_ATOMS)
+                    env['PORTABLE_LARGE_FRAMES'] = str(LARGE_FRAMES)
+                    env['PORTABLE_LARGE_MINIMUM'] = str(LARGE_MINIMUM)
+            except OSError as error:
+                log.write_text(f'Could not prepare the large DCD fixture: {error}\n')
+                status = 'FAIL (could not prepare fixture; see log)'
+            else:
+                status = run_check([executable or args.vmd, '-dispdev', 'text', '-startup',
+                                    '/dev/null', '-e', str(root / 'diagnostics' / driver)],
+                                   env, root, log, args.timeout)
             line = f'{test}: {status}'
             print(line, flush=True)
             summary.append(line)
