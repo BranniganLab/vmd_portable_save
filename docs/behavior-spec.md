@@ -1,6 +1,6 @@
 # Portable VMD snapshots: behavior specification
 
-Status: current-scene capture implemented at checkpoint 2.
+Status: current-scene capture and staged molecular export implemented through checkpoint 3.
 
 Repository root: `/Users/grace/work/Research/Workshop/vmd_portable_save/vmd_portable_save`.
 All project-relative paths in these specifications are relative to this existing
@@ -161,3 +161,26 @@ hidden reps, selected frames and transforms, periodic settings, distinct
 clipping records, shared settings, omission diagnostics, and unchanged
 queried state on success and failure. The ViewMaster catalog and save hooks
 were sentinels. No GUI or rendered scene comparison was performed.
+
+## Checkpoint 3 verification
+
+The internal `::portable_snapshot::export_molecules stage molecules` command
+takes an existing private staging directory and the inclusion dictionary from
+`capture_current`. It writes atom, bond, frame, and cell files and returns
+relative references for the manifest. A structure with zero loaded frames
+has empty frame and cell files. Publication, the public save command, PSF
+discovery and copying, and the restore entrypoint are later work.
+
+The `tests/export-molecules.tcl` integration check passed on arm64 macOS 14.5
+in VMD 1.9.4a57 text mode. It reloaded the records into scratch molecules
+with different VMD IDs and compared atom attributes, bond orders and types,
+coordinates and all four user channels, and orthogonal, non-orthogonal and
+unset cells. It checked a zero-frame structure, rejection of a second write
+to an occupied staging directory, and cleanup and frame restoration after a
+forced cell-query failure. The scratch loader is test code.
+
+VMD exposes the atom `insertion` field for export, but its atom selection
+setter rejects writes to that field. The test covers the default insertion
+value. Checkpoint 4 must find a loader path for non-default insertion codes
+or report the unsupported data explicitly. PSF-backed restore, GUI behavior,
+and other VMD versions and platforms remain unverified.

@@ -1,4 +1,4 @@
-# Read-only scene capture. Bundle publication is added in later checkpoints.
+# Scene capture and molecular record export for portable snapshots.
 namespace eval ::portable_snapshot {}
 
 # Return inclusion metadata, current view, shared settings, and omission diagnostics.
@@ -146,4 +146,108 @@ proc ::portable_snapshot::capture_shared {} {
         dict set selectionMacros $name [atomselect macro $name]
     }
     return [dict create materials $materials display $display selectionMacros $selectionMacros]
+}
+
+# Write molecular records into a private staging directory with no molecules entry.
+# Return manifest-ready molecule metadata. Remove the new subtree on export failure.
+proc ::portable_snapshot::export_molecules {stage molecules} {
+    set root [file join $stage molecules]
+    if {![file isdirectory $stage] || ![catch {file lstat $root info}]} {
+        return -code error -errorcode {PORTABLE_SNAPSHOT DESTINATION} \
+            "Export requires an existing private staging directory without a molecules entry: $stage"
+    }
+    dict for {id entry} $molecules {
+        if {![regexp {^m(0|[1-9][0-9]*)$} $id]} {
+            return -code error -errorcode {PORTABLE_SNAPSHOT DATA} "Invalid molecule ID: $id"
+        }
+    }
+
+    set manifest {}
+    if {[dict size $molecules] == 0} {
+        return $manifest
+    }
+    try {
+        file mkdir $root
+        dict for {id entry} $molecules {
+            set folder [file join $root $id]
+            file mkdir $folder
+            export_molecule $folder $entry
+            set record [dict remove $entry sourceMolid]
+            foreach field {atoms bonds frames cells} {
+                dict set record $field molecules/$id/$field.tcldata
+            }
+            dict set manifest $id $record
+        }
+    } on error {message options} {
+        if {[catch {file delete -force -- $root} cleanup]} {
+            append message "\nCould not remove staged molecular data: $cleanup"
+        }
+        return -options $options $message
+    }
+    return $manifest
+}
+
+# Open a new UTF-8 record file, run the caller's writer with its channel, then close it.
+proc ::portable_snapshot::with_record_file {path channelVar body} {
+    upvar 1 $channelVar channel
+    set channel [open $path {WRONLY CREAT EXCL}]
+    try {
+        fconfigure $channel -encoding utf-8 -translation lf
+        uplevel 1 $body
+    } finally {
+        close $channel
+    }
+}
+
+# Export one captured molecule in atom and frame order. Always release the selection
+# and restore the original active frame after querying frame-local cell values.
+proc ::portable_snapshot::export_molecule {folder entry} {
+    set molid [dict get $entry sourceMolid]
+    set atomCount [dict get $entry atomCount]
+    set frameCount [dict get $entry frameCount]
+    lassign [molinfo $molid get {numatoms numframes frame}] liveAtoms liveFrames originalFrame
+    if {$liveAtoms != $atomCount || $liveFrames != $frameCount} {
+        return -code error -errorcode {PORTABLE_SNAPSHOT DATA} \
+            "Atom or frame count changed for molecule $molid since scene capture."
+    }
+    set atomFields {name type element atomicnumber resname resid insertion chain segname altloc occupancy beta mass charge radius}
+    set cellFields {a b c alpha beta gamma}
+    set selection [atomselect $molid all]
+    try {
+        with_record_file [file join $folder atoms.tcldata] atoms {
+            puts $atoms [dict create fields $atomFields rows [$selection get $atomFields]]
+        }
+        with_record_file [file join $folder bonds.tcldata] bonds {
+            set rows {}
+            foreach neighbors [$selection getbonds] orders [$selection getbondorders] \
+                types [$selection getbondtypes] {
+                set row {}
+                foreach neighbor $neighbors order $orders type $types {
+                    lappend row [list $neighbor $order $type]
+                }
+                lappend rows $row
+            }
+            puts $bonds $rows
+        }
+        with_record_file [file join $folder frames.tcldata] frames {
+            with_record_file [file join $folder cells.tcldata] cells {
+                for {set frame 0} {$frame < $frameCount} {incr frame} {
+                    $selection frame $frame
+                    puts $frames [$selection get {x y z user user2 user3 user4}]
+                    if {$frame != [molinfo $molid get frame]} {
+                        molinfo $molid set frame $frame
+                    }
+                    puts $cells [molinfo $molid get $cellFields]
+                }
+            }
+        }
+    } finally {
+        try {
+            if {[molinfo $molid get frame] != $originalFrame} {
+                molinfo $molid set frame $originalFrame
+            }
+        } finally {
+            $selection delete
+        }
+    }
 }
