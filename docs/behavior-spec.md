@@ -1,6 +1,6 @@
 # Portable VMD snapshots: behavior specification
 
-Status: current-scene capture and staged molecular export implemented through checkpoint 3.
+Status: single-view staged export and restore implemented through checkpoint 4.
 
 Repository root: `/Users/grace/work/Research/Workshop/vmd_portable_save/vmd_portable_save`.
 All project-relative paths in these specifications are relative to this existing
@@ -184,3 +184,31 @@ setter rejects writes to that field. The test covers the default insertion
 value. Checkpoint 4 must find a loader path for non-default insertion codes
 or report the unsupported data explicitly. PSF-backed restore, GUI behavior,
 and other VMD versions and platforms remain unverified.
+
+## Checkpoint 4 verification
+
+In VMD, source the repository's `portable_save.tcl`, then call
+`::portable_snapshot::stage_current` with an empty private directory, the
+result of `capture_current`, and optionally a dictionary of bundle molecule
+IDs to explicit PSF paths. This is an internal staging interface. The caller
+owns staging cleanup. Source the staged bundle's `restore.tcl` to restore it.
+The public save command, PSF discovery and save-time file selection,
+multi-view switching, and safe destination publication are later work.
+
+The `tests/restore-single.tcl` check passed in VMD 1.9.4a57 text mode on arm64
+macOS 14.5. It captured a PSF/DCD molecule with edited frames alongside a
+native molecule, moved the bundle to a path containing spaces and a non-ASCII
+character, deleted the original inputs, and restored both molecules with new
+IDs into an occupied session. It checked the warning, preserved existing
+molecule state, selected frames, coordinates, user-channel values, changing
+cells, representation and clipping settings, and global appearance queries.
+It also checked that a wrong cell count fails before adding molecules. The
+VMD loader reported retaining the fixture's angle after reanalysis.
+
+The current loader rejects non-default insertion codes during preflight.
+PSF preflight checks the loader, atom table, and atom order. VMD reads the
+remaining topology sections during reconstruction. Full visual capability
+preflight, additional malformed data checks, and compatibility diagnostics
+remain checkpoint 7 work. Global appearance can change if a visual command
+fails after shared settings begin applying. GUI rendering and other platforms
+remain unverified.

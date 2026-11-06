@@ -1,5 +1,7 @@
 # Scene capture and molecular record export for portable snapshots.
-namespace eval ::portable_snapshot {}
+namespace eval ::portable_snapshot {
+    variable restoreSource [file join [file dirname [file normalize [info script]]] restore.tcl]
+}
 
 # Return inclusion metadata, current view, shared settings, and omission diagnostics.
 # Read the live VMD scene without changing it. Unsupported rep dependencies raise an error.
@@ -250,4 +252,40 @@ proc ::portable_snapshot::export_molecule {folder entry} {
             $selection delete
         }
     }
+}
+
+# Write a single-view bundle in an empty private stage. Optional PSF paths are
+# keyed by bundle-local molecule ID. The caller owns cleanup and publication.
+proc ::portable_snapshot::stage_current {stage snapshot {psfPaths {}}} {
+    variable restoreSource
+    if {![file isdirectory $stage] || [llength [lsearch -all -inline -not -regexp \
+        [glob -nocomplain -tails -directory $stage * .*] {^\.\.?$}]]} {
+        return -code error -errorcode {PORTABLE_SNAPSHOT DESTINATION} \
+            "Expected an empty private staging directory: $stage"
+    }
+    set included [dict get $snapshot molecules]
+    dict for {id path} $psfPaths {
+        if {![dict exists $included $id] || ![file isfile $path] || ![file readable $path]} {
+            return -code error -errorcode {PORTABLE_SNAPSHOT DATA} "Invalid PSF for $id: $path"
+        }
+    }
+    set molecules [export_molecules $stage $included]
+    dict for {id path} $psfPaths {
+        set relative molecules/$id/structure.psf
+        file copy -- $path [file join $stage $relative]
+        dict set molecules $id psf $relative
+    }
+    file mkdir [file join $stage views]
+    with_record_file [file join $stage views v0.tcldata] channel {
+        puts $channel [dict get $snapshot view]
+    }
+    with_record_file [file join $stage shared.tcldata] channel {
+        puts $channel [dict get $snapshot shared]
+    }
+    with_record_file [file join $stage manifest.tcldata] channel {
+        puts $channel [dict create owner portable-vmd-snapshot version 1 initialView current \
+            molecules $molecules views {{id current note {} file views/v0.tcldata}} \
+            shared shared.tcldata diagnostics [dict get $snapshot diagnostics]]
+    }
+    file copy -- $restoreSource [file join $stage restore.tcl]
 }
