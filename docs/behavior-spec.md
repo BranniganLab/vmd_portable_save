@@ -56,6 +56,7 @@ portable_save /path/to/bundle -views current
 portable_save /path/to/bundle -views all
 portable_save /path/to/bundle -views {viewmaster:2 viewmaster:5}
 portable_save /path/to/bundle -overwrite 1
+portable_save /path/to/bundle -psf {0 auto}
 portable_save_views
 
 # The entrypoint loads the bundle using strict compatibility by default.
@@ -92,6 +93,9 @@ restore owns `portable_view`, without deleting earlier molecules.
   representations/selections, and choices labeled with current molecule IDs/names.
   Confirm validates mappings and frame bounds; Cancel aborts. Selection checks do not
   prove molecular identity. Do not recreate views or guess replacements.
+- When PSF-backed export is requested, bundle the selected PSF and load it
+  automatically as the topology base on restore. Captured in-memory trajectory
+  and atom and bond data remain authoritative.
 - Restoration loads bundled molecular data and constructs its own ID mapping;
   it never asks the user to remap molecule slots or locate original input files.
 - Restore cell values before periodic representations. Apply view switches only to

@@ -101,6 +101,16 @@ Feature: Portable molecular state snapshots
     And the initial view and shared appearance are restored
     And no file-location or molecule-mapping dialog is shown
 
+  @data @restore
+  Scenario: Restore automatically from a bundled PSF and captured trajectory
+    Given a molecule was loaded from a PSF and a DCD
+    And its in-memory trajectory differs from the original DCD
+    When I save with PSF-backed restore enabled for that molecule
+    And I restore the relocated bundle with the original PSF and DCD unavailable
+    Then VMD loads the bundled PSF automatically as the topology base
+    And the restored frames, cells, and user channels match the captured data
+    And no file-selection dialog appears during restore
+
   @restore
   Scenario: Restore alongside existing molecules
     Given the workspace already contains a molecule

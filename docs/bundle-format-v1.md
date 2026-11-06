@@ -2,11 +2,15 @@
 
 ## Tcl commands
 
-- `portable_save directory ?-views current|all|idList? ?-overwrite 0|1?`
+- `portable_save directory ?-views current|all|idList? ?-overwrite 0|1? ?-psf moleculeMap?`
   defaults to `current` and `0`. Explicit lists must be nonempty and contain
   only saved IDs. Deduplicate in request order. For `all`, put `current` first,
   followed by saved views in catalog order. Reject repeated and unknown options.
   The first selected view is the initial restored view.
+- `-psf moleculeMap` opts included molecules into PSF-backed restore.
+  The Tcl dictionary maps live VMD molecule IDs to either `auto` or an
+  absolute PSF path. An empty map is the default. Reject entries for
+  molecules outside the resolved export set.
 - `portable_save_views` returns an ordered Tcl list of dictionaries with keys
   `id` and `note`. The first entry is `{id current note {}}`. With no available
   ViewMaster catalog, return that entry alone. If an initialized catalog uses an
@@ -56,11 +60,13 @@ A bundle should be treated as executable Tcl when sourcing its entrypoint.
 | `molecules/mN/bonds.tcldata` | List of per-atom adjacency lists of triples `{neighbor order type}` |
 | `molecules/mN/frames.tcldata` | One Tcl list of seven-value atom rows per line, one line per frame, in atom order |
 | `molecules/mN/cells.tcldata` | One six-number list per line per frame, in `a b c alpha beta gamma` order |
+| `molecules/mN/structure.psf` | Optional verbatim PSF used as the topology base on restore |
 | `views/vN.tcldata` | Dict with `molecules` and `colors` |
 
 Manifest `molecules` is a dictionary keyed by bundle IDs `m0`, `m1`, etc.
 Values are dictionaries with `name atomCount frameCount atoms bonds frames cells`.
-The last four fields are relative file references. Manifest `views` is a list
+The last four fields are relative file references. A PSF-backed molecule
+also has a `psf` field referencing its bundled `structure.psf`. Manifest `views` is a list
 of dictionaries with `id note file`. `shared` is a relative file reference.
 Manifest diagnostics record capture-time omissions. Restore diagnostics include
 those omissions and any new restore warnings or differences.
@@ -126,6 +132,7 @@ before reconstruction.
 | Area | VMD surface and validation needed |
 | --- | --- |
 | Molecule allocation | `mol new atoms N`, `animate dup`, `atomselect` field getters/setters, XYZ assignment, `mol reanalyze`, bonds, orders and types |
+| Optional PSF | Paired `molinfo` filename/type records, PSF molfile reader, ordered atom identity validation, and higher-order topology retention after applying captured state |
 | Frames and cells | `molinfo` frame selection and six cell fields, check per-frame reads/writes and restoration of live selection |
 | View state | `molinfo` matrices and flags, `mol` styles, selection, coloring, material and rep controls, including visibility, updates, periodic flags/count, scale range, smoothing and draw frames |
 | Shared rendering | `material`, `color`/`colorinfo`, `display`, for shared appearance. Use `mol clipplane` to read and restore each representation’s plane slots. The inspected ViewMaster 2.6 representation record does not save clipping. |
@@ -146,21 +153,25 @@ not resolve ViewMaster through `package require`; the installed 2.6 source
 was inspected directly. These are command probes. Full field round trips,
 GUI behavior, rendering, other VMD versions, Linux and Windows are unverified.
 
-## Open proposal for optional source files
+## PSF-backed automatic restore
 
-An opt-in PSF-backed restore could copy the selected PSF into the bundle,
-load it as the topology base, and apply the captured atom and bond values
-and frames. This would preserve PSF topology beyond the core schema while
-keeping in-memory data authoritative. Check the PSF's atom count and order
-before using it as the base. VMD's filename/type lists can suggest a source,
-but relative paths, moved files, and ambiguous candidates require a save-time
-selection or explicit path. Restore should use only the bundled copy.
+At save time, `auto` looks for a readable PSF in the molecule’s paired
+`filename` and `filetype` records. If a unique compatible file cannot be
+resolved, graphical VMD asks the user to select a PSF. Cancellation aborts
+the save. In text mode, report the affected molecule and the explicit path
+syntax. Validate atom count and ordered atom identifiers against the live
+molecule before accepting a candidate. Export fails if the PSF cannot be
+validated. Copy the PSF bytes into the staged bundle and retain its
+bundle-relative reference.
 
-A separate option could archive the original DCD alongside the PSF for manual
-reload. Replaying the original DCD as the snapshot trajectory would require
-proving it matches the current frame sequence, coordinates, and cells. The
-snapshot must also restore the captured user channels, which are in the frame
-records. The original-file options remain open for review.
+Restore preflights the declared PSF and its loader under either compatibility
+policy. For each PSF-backed molecule, load the bundled PSF as the topology
+base, retain its higher-order topology, then apply the captured atom and bond
+state and all captured frames, cells, and user channels. Validate atom order
+against the bundled atom rows. A missing, invalid, or incompatible required
+PSF is fatal. Restoration uses the bundled copy automatically. Original DCD
+archiving remains a separate open option. The snapshot trajectory comes from
+the captured in-memory frame records.
 
 ## Worked example
 
