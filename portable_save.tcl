@@ -601,13 +601,17 @@ proc ::portable_snapshot::show_mapping_slot {window reps frames} {
     set details "Slot [expr {$index + 1}], saved frame [lindex $frames $index]"
     foreach record [lindex $reps $index] {
         set rep [viewmaster_dict $record]
-        append details "\n\n[dict get $rep rep]\nSelection: [dict get $rep selection]"
+        append details "\n[dict get $rep rep]\nSelection: [dict get $rep selection]"
     }
     $window.details configure -state normal
     $window.details delete 1.0 end
     $window.details insert end $details
     $window.details configure -state disabled
-    $window.choice set [lindex $mappingChoices $index]
+    set choice [lindex $mappingChoices $index]
+    if {$choice eq ""} {
+        set choice "Select a loaded molecule…"
+    }
+    $window.choice set $choice
 }
 
 # Store the user's choice for the selected slot and show its assignment in the list.
@@ -657,32 +661,39 @@ proc ::portable_snapshot::mapping_dialog {id reps frames live} {
     }
     try {
         toplevel $window
-        wm title $window "Map molecules for $id"
-        ttk::label $window.help -text "Choose a loaded molecule for each saved slot in $id."
-        listbox $window.slots -height 8 -width 28 -exportselection 0 \
+        wm title $window "Match molecules for saved view"
+        ttk::label $window.help -wraplength 420 -justify left -text \
+            "To export $id, match each saved molecule to the corresponding molecule loaded in VMD. The original matches could not be verified."
+        ttk::label $window.savedLabel -text "Saved molecules"
+        ttk::label $window.detailsLabel -text "Selected molecule in the saved view"
+        ttk::label $window.choiceLabel -text "Match to a loaded molecule (ID and name)"
+        listbox $window.slots -height [expr {min(6, [llength $frames])}] -width 20 -exportselection 0 \
             -yscrollcommand [list $window.scroll set]
         ttk::scrollbar $window.scroll -orient vertical -command [list $window.slots yview]
-        text $window.details -height 10 -width 50 -wrap word -state disabled \
+        text $window.details -height 3 -width 34 -wrap word -state disabled \
             -yscrollcommand [list $window.detailScroll set]
         ttk::scrollbar $window.detailScroll -orient vertical -command [list $window.details yview]
-        ttk::combobox $window.choice -state readonly -values $labels
+        ttk::combobox $window.choice -state readonly -width 30 -values $labels
         ttk::label $window.error -wraplength 560
         ttk::button $window.confirm -text Confirm -command \
             [list [namespace current]::confirm_mapping $window $id $reps $frames $live $labels]
         ttk::button $window.cancel -text Cancel -command [list destroy $window]
         grid $window.help -row 0 -column 0 -columnspan 4 -sticky w -padx 8 -pady 8
-        grid $window.slots -row 1 -column 0 -sticky nsew -padx {8 0}
-        grid $window.scroll -row 1 -column 1 -sticky ns
-        grid $window.details -row 1 -column 2 -sticky nsew -padx {8 0}
-        grid $window.detailScroll -row 1 -column 3 -sticky ns
-        grid $window.choice -row 2 -column 2 -columnspan 2 -sticky ew -padx 8 -pady 6
-        grid $window.error -row 3 -column 0 -columnspan 4 -sticky w -padx 8
-        grid $window.cancel -row 4 -column 0 -sticky w -padx 8 -pady 8
-        grid $window.confirm -row 4 -column 2 -sticky e -padx 8 -pady 8
+        grid $window.savedLabel -row 1 -column 0 -sticky w -padx 8
+        grid $window.detailsLabel -row 1 -column 2 -columnspan 2 -sticky w -padx 8
+        grid $window.slots -row 2 -column 0 -rowspan 3 -sticky nsew -padx {8 0}
+        grid $window.scroll -row 2 -column 1 -rowspan 3 -sticky ns
+        grid $window.details -row 2 -column 2 -sticky nsew -padx {8 0}
+        grid $window.detailScroll -row 2 -column 3 -sticky ns
+        grid $window.choiceLabel -row 3 -column 2 -columnspan 2 -sticky w -padx 8 -pady {6 0}
+        grid $window.choice -row 4 -column 2 -columnspan 2 -sticky ew -padx 8
+        grid $window.error -row 5 -column 0 -columnspan 4 -sticky w -padx 8
+        grid $window.cancel -row 6 -column 0 -sticky w -padx 8 -pady 8
+        grid $window.confirm -row 6 -column 2 -columnspan 2 -sticky e -padx 8 -pady 8
         grid columnconfigure $window 2 -weight 1
-        grid rowconfigure $window 1 -weight 1
+        grid rowconfigure $window 2 -weight 1
         for {set index 1} {$index <= [llength $frames]} {incr index} {
-            $window.slots insert end "Slot $index"
+            $window.slots insert end "Slot $index (unmatched)"
         }
         bind $window.slots <<ListboxSelect>> [list [namespace current]::show_mapping_slot $window $reps $frames]
         bind $window.choice <<ComboboxSelected>> [list [namespace current]::choose_mapping_slot $window]
@@ -714,3 +725,205 @@ proc ::portable_snapshot::mapping_dialog {id reps frames live} {
 }
 
 ::portable_snapshot::watch_viewmaster
+
+# List real entries including dotfiles, excluding the directory navigation entries.
+proc ::portable_snapshot::directory_entries {path} {
+    return [lsort -unique [lsearch -all -inline -not -regexp \
+        [glob -nocomplain -tails -directory $path * .*] {^\.\.?$}]]
+}
+
+# Read a bundle through the repository validator without executing destination code.
+proc ::portable_snapshot::validate_stage {directory} {
+    variable restoreSource
+    # Evaluate the trusted repository code with the staged location passed separately.
+    set portable_restore_preflight_only 1
+    set portable_restore_validation_root $directory
+    return [source $restoreSource]
+}
+
+# Check a directory against the exact layout declared by validated manifest data.
+proc ::portable_snapshot::check_inventory {directory bundle} {
+    set manifest [dict get $bundle manifest]
+    set top {manifest.tcldata restore.tcl shared.tcldata views}
+    set molecules [dict get $manifest molecules]
+    if {[dict size $molecules]} {
+        lappend top molecules
+        if {[directory_entries [file join $directory molecules]] ne [lsort [dict keys $molecules]]} {
+            error "Unexpected entries in the molecules directory."
+        }
+    }
+    if {[directory_entries $directory] ne [lsort $top] ||
+        [file type [file join $directory restore.tcl]] ne "file"} {
+        error "Unexpected bundle contents or invalid restore entrypoint."
+    }
+    set views {}
+    foreach entry [dict get $manifest views] {
+        lappend views [file tail [dict get $entry file]]
+    }
+    if {[directory_entries [file join $directory views]] ne [lsort $views]} {
+        error "Unexpected entries in the views directory."
+    }
+    dict for {id entry} $molecules {
+        set files {atoms.tcldata bonds.tcldata cells.tcldata frames.tcldata}
+        if {[dict exists $entry topology]} {
+            lappend files [file tail [dict get $entry topology file]]
+        } elseif {[dict exists $entry psf]} {
+            lappend files structure.psf
+        }
+        if {[directory_entries [file join $directory molecules $id]] ne [lsort $files]} {
+            error "Unexpected files for molecule $id."
+        }
+    }
+}
+
+# Accept absent or empty destinations, or an exact recognized bundle with overwrite enabled.
+proc ::portable_snapshot::check_destination {path overwrite} {
+    if {[catch {file type $path} type options]} {
+        if {[lrange [dict get $options -errorcode] 0 1] eq {POSIX ENOENT}} {
+            return 0
+        }
+        return -code error -errorcode {PORTABLE_SNAPSHOT DESTINATION} "Cannot inspect $path: $type"
+    }
+    if {$type eq "directory" && ![llength [directory_entries $path]]} {
+        return 1
+    }
+    if {$type eq "directory" && $overwrite} {
+        if {![catch {check_inventory $path [validate_stage $path]} reason]} {
+            return 1
+        }
+    } else {
+        set reason "Existing contents require an explicitly authorized bundle replacement."
+    }
+    return -code error -errorcode {PORTABLE_SNAPSHOT DESTINATION} "Cannot replace $path. $reason"
+}
+
+# Resolve requested topology sources to bundle-local IDs before writing any files.
+proc ::portable_snapshot::resolve_topology_paths {snapshot psfs topology} {
+    set ids {}
+    dict for {id entry} [dict get $snapshot molecules] {
+        dict set ids [dict get $entry sourceMolid] $id
+    }
+    set result {}
+    foreach {mapping allowed} [list $psfs {psf} $topology {psf parm7 tpr}] {
+        dict for {molid path} $mapping {
+            if {![dict exists $ids $molid] || [dict exists $result [dict get $ids $molid]]} {
+                return -code error -errorcode {PORTABLE_SNAPSHOT ARGUMENT} \
+                    "Topology assignment for molecule $molid is repeated or outside the export set."
+            }
+            if {$path eq "auto"} {
+                set candidates {}
+                lassign [molinfo $molid get {filename filetype}] paths types
+                foreach candidate $paths type $types {
+                    if {$type in $allowed && [file isfile $candidate] && [file readable $candidate]} {
+                        lappend candidates [file normalize $candidate]
+                    }
+                }
+                set candidates [lsort -unique $candidates]
+                if {[llength $candidates] == 1} {
+                    set path [lindex $candidates 0]
+                } elseif {[llength [info commands ::tk_getOpenFile]]} {
+                    set path [tk_getOpenFile -title "Choose topology for molecule $molid" \
+                        -filetypes [list [list {Topology files} {.psf .parm7 .prmtop .tpr}]]]
+                    if {$path eq ""} {
+                        return -code error -errorcode {PORTABLE_SNAPSHOT CANCELLED} "Topology selection cancelled."
+                    }
+                } else {
+                    return -code error -errorcode {PORTABLE_SNAPSHOT ARGUMENT} \
+                        "Cannot identify a topology for molecule $molid. Supply an explicit absolute path."
+                }
+            }
+            if {[file pathtype $path] ne "absolute" ||
+                ($allowed eq "psf" && [string tolower [file extension $path]] ne ".psf")} {
+                return -code error -errorcode {PORTABLE_SNAPSHOT ARGUMENT} "Invalid topology path for molecule $molid: $path"
+            }
+            dict set result [dict get $ids $molid] $path
+        }
+    }
+    return $result
+}
+
+# Publish a validated stage using same-parent renames, rolling back a displaced destination.
+proc ::portable_snapshot::publish {stage destination exists} {
+    set backup {}
+    if {$exists} {
+        set backup ${stage}.previous
+        file rename -- $destination $backup
+    }
+    try {
+        if {![catch {file type $destination}]} {
+            error "The destination appeared during publication: $destination"
+        }
+        file rename -- $stage $destination
+    } on error {message options} {
+        if {$backup ne ""} {
+            if {![catch {file type $destination}]} {
+                append message "\nPrevious bundle is at $backup. The destination is occupied."
+            } elseif {[catch {file rename -- $backup $destination} rollback]} {
+                append message "\nPrevious bundle is at $backup. Rollback failed: $rollback"
+            }
+        }
+        return -options $options $message
+    }
+    if {$backup ne "" && [catch {file delete -force -- $backup} message]} {
+        return [list [dict create code BACKUP_RETAINED subject $backup action warn message $message]]
+    }
+    return {}
+}
+
+# Capture and publish a portable bundle. Reject unknown or repeated options and unsafe destinations.
+proc ::portable_save {directory args} {
+    set options [dict create -views current -overwrite 0 -psf {} -topology {}]
+    set seen {}
+    if {[llength $args] % 2} {
+        return -code error -errorcode {PORTABLE_SNAPSHOT ARGUMENT} "Save options require values."
+    }
+    foreach {option value} $args {
+        if {![dict exists $options $option] || $option in $seen} {
+            return -code error -errorcode {PORTABLE_SNAPSHOT ARGUMENT} "Unknown or repeated option $option."
+        }
+        lappend seen $option
+        dict set options $option $value
+    }
+    set overwrite [dict get $options -overwrite]
+    if {$overwrite ni {0 1} || $directory eq ""} {
+        return -code error -errorcode {PORTABLE_SNAPSHOT ARGUMENT} "Provide a destination and use -overwrite 0 or 1."
+    }
+    # Normalize the parent without following a final destination symlink.
+    set parent [file normalize [file dirname $directory]]
+    set tail [file tail $directory]
+    if {$tail in {. .. {}} || ![file isdirectory $parent]} {
+        return -code error -errorcode {PORTABLE_SNAPSHOT DESTINATION} "Expected a bundle name in an existing parent directory."
+    }
+    set destination [file join $parent $tail]
+    ::portable_snapshot::check_destination $destination $overwrite
+    set snapshot [::portable_snapshot::capture_views [dict get $options -views]]
+    set topology [::portable_snapshot::resolve_topology_paths $snapshot \
+        [dict get $options -psf] [dict get $options -topology]]
+    set lock [file join $parent .$tail.portable-save.lock]
+    if {[catch {open $lock {WRONLY CREAT EXCL}} channel]} {
+        return -code error -errorcode {PORTABLE_SNAPSHOT DESTINATION} "Cannot acquire destination lock $lock: $channel"
+    }
+    try {
+        close $channel
+        set channel [file tempfile stage [file join $parent .$tail.stage.XXXXXX]]
+        close $channel
+        file delete -- $stage
+        file mkdir $stage
+        ::portable_snapshot::stage_views $stage $snapshot $topology
+        ::portable_snapshot::check_inventory $stage [::portable_snapshot::validate_stage $stage]
+        set exists [::portable_snapshot::check_destination $destination $overwrite]
+        set diagnostics [concat [dict get $snapshot diagnostics] \
+            [::portable_snapshot::publish $stage $destination $exists]]
+    } on error {message options} {
+        if {[lindex [dict get $options -errorcode] 0] eq "PORTABLE_SNAPSHOT"} {
+            return -options $options $message
+        }
+        return -code error -errorcode {PORTABLE_SNAPSHOT IO} "Cannot save $destination: $message"
+    } finally {
+        if {[info exists stage]} {
+            file delete -force -- $stage
+        }
+        file delete -- $lock
+    }
+    return [dict create directory $destination views [dict keys [dict get $snapshot views]] diagnostics $diagnostics]
+}

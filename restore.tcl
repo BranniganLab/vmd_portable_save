@@ -278,6 +278,76 @@ proc ::portable_restore::prepare_topology {molid data} {
     }
 }
 
+# Check VMD's queryable visual capabilities before creating any molecules.
+# In best effort, remove unsupported settings and reps and record the omissions.
+proc ::portable_restore::preflight_visual {bundle policy diagnosticsVar} {
+    upvar 1 $diagnosticsVar diagnostics
+    set displaySettings [dict get $bundle shared display]
+    dict for {setting value} $displaySettings {
+        if {$setting eq "lights"} {
+            if {![catch {light num} count]} {
+                dict for {index light} $value {
+                    if {$index >= $count} {
+                        visual $policy diagnostics "light $index" {error "Light index is unavailable."}
+                        dict unset bundle shared display lights $index
+                    }
+                }
+                continue
+            }
+            set reason $count
+        } elseif {![catch {display get $setting} reason]} {
+            continue
+        }
+        visual $policy diagnostics "display $setting" {error $reason}
+        dict unset bundle shared display $setting
+    }
+
+    set defaults {}
+    foreach property {style color} {
+        dict set defaults $property [mol default $property]
+    }
+    try {
+        dict for {viewID view} [dict get $bundle views] {
+            dict for {id state} [dict get $view molecules] {
+                set reps {}
+                set index -1
+                foreach rep [dict get $state reps] {
+                    incr index
+                    set subject "$viewID $id representation $index"
+                    set before [llength $diagnostics]
+                    visual $policy diagnostics $subject {
+                        foreach property {style color} {
+                            mol default $property [dict get $rep $property]
+                        }
+                        set name [dict get $rep material]
+                        if {$name ni [material list] && ![dict exists $bundle shared materials $name]} {
+                            error "Material '$name' is unavailable."
+                        }
+                        set planes [dict get $rep clipPlanes]
+                        if {$planes ne "unavailable" && [dict size $planes]} {
+                            set count [mol clipplane num]
+                            foreach plane [dict keys $planes] {
+                                if {$plane >= $count} {
+                                    error "Clip plane $plane is unavailable."
+                                }
+                            }
+                        }
+                    }
+                    if {[llength $diagnostics] == $before} {
+                        lappend reps $rep
+                    }
+                }
+                dict set bundle views $viewID molecules $id reps $reps
+            }
+        }
+    } finally {
+        dict for {property value} $defaults {
+            mol default $property $value
+        }
+    }
+    return $bundle
+}
+
 # Populate a newly allocated molecule from validated molecular records.
 proc ::portable_restore::populate {molid data} {
     set atoms [dict get $data atoms]
@@ -472,6 +542,7 @@ proc ::portable_restore::restore {root policy} {
     }
     set manifest [dict get $bundle manifest]
     set diagnostics [dict get $manifest diagnostics]
+    set bundle [preflight_visual $bundle $policy diagnostics]
     set existing [molinfo list]
     set transforms {rotate_matrix center_matrix scale_matrix global_matrix}
     set previous {}
@@ -520,6 +591,11 @@ proc ::portable_restore::restore {root policy} {
         views [dict get $bundle views] mapping $mapping policy $policy]
     return [dict create directory $root view [dict get $manifest initialView] \
         molecules $mapping diagnostics $diagnostics]
+}
+
+# Return preflight data when called by the saver, without reconstructing anything.
+if {[info exists portable_restore_preflight_only] && $portable_restore_preflight_only} {
+    return [::portable_restore::preflight $portable_restore_validation_root]
 }
 
 # List restored views in catalog order or apply the requested view by ID.

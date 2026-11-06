@@ -103,8 +103,7 @@ proc run_restore_check {temp} {
     display projection Orthographic
     set snapshot [::portable_snapshot::capture_current]
     set stage [file join $temp stage]
-    file mkdir $stage
-    ::portable_snapshot::stage_current $stage $snapshot [dict create m0 $psf]
+    portable_save $stage -psf [dict create $source auto]
     mol delete $source
     mol delete $plain
     file delete -- $psf $dcd

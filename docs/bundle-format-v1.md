@@ -2,7 +2,7 @@
 
 ## Tcl commands
 
-- `portable_save directory ?-views current|all|idList? ?-overwrite 0|1? ?-psf moleculeMap?`
+- `portable_save directory ?-views current|all|idList? ?-overwrite 0|1? ?-psf moleculeMap? ?-topology moleculeMap?`
   defaults to `current` and `0`. Explicit lists must be nonempty and contain
   only saved IDs. Deduplicate in request order. For `all`, put `current` first,
   followed by saved views in catalog order. Reject repeated and unknown options.
@@ -11,6 +11,10 @@
   The Tcl dictionary maps live VMD molecule IDs to either `auto` or an
   absolute PSF path. An empty map is the default. Reject entries for
   molecules outside the resolved export set.
+- `-topology moleculeMap` uses the same live-ID dictionary syntax and accepts
+  PSF, AMBER `.prmtop`/`.parm7`, and GROMACS `.tpr`. Use `auto` to select a
+  readable topology reported by VMD or provide an absolute path. An ID may
+  appear in only one topology option.
 - `portable_save_views` returns an ordered Tcl list of dictionaries with keys
   `id` and `note`. The first entry is `{id current note {}}`. With no available
   ViewMaster catalog, return that entry alone. If an initialized catalog uses an
@@ -118,7 +122,8 @@ absolute paths, traversal components, or symlinks. For overwrite, validate the
 ownership marker, version, and exact set of expected files and directories,
 including hidden entries. Stage in a sibling directory, validate, then publish.
 Protect a previous bundle if publication fails and report its recovery path if
-rollback itself fails.
+rollback itself fails. A sibling lock serializes cooperating saves to the same
+destination. Avoid external edits to the destination during publication.
 
 ## Capability inventory
 
@@ -167,7 +172,6 @@ bundle-relative reference.
 
 The current staging API accepts explicit paths to PSF, AMBER `.prmtop` or
 `.parm7`, and GROMACS binary `.tpr` files, keyed by bundle-local molecule ID.
-The public save option for non-PSF topology selection remains to be wired.
 GROMACS text `.top` and `.itp` files are outside this path.
 
 Restore preflights the bundled path and the registered VMD reader under

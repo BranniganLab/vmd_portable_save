@@ -32,10 +32,8 @@ proc check_topology {temp input} {
     if {[molinfo $source get numreps] == 0} {
         mol addrep $source
     }
-    set snapshot [::portable_snapshot::capture_current]
     set stage [file join $temp stage]
-    file mkdir $stage
-    ::portable_snapshot::stage_current $stage $snapshot [dict create m0 $original]
+    portable_save $stage -topology [dict create $source $original]
     mol delete $source
     file delete -- $original
     set moved [file join $temp {Moved bundle}]

@@ -1,6 +1,6 @@
 # Portable VMD snapshots: behavior specification
 
-Status: staged export and restore of current and ViewMaster views implemented through checkpoint 6.
+Status: staged export and restore of current and ViewMaster views implemented through checkpoint 7.
 
 Repository root: `/Users/grace/work/Research/Workshop/vmd_portable_save/vmd_portable_save`.
 All project-relative paths in these specifications are relative to this existing
@@ -261,3 +261,30 @@ To check the dialog manually, create a ViewMaster view before sourcing
 `::portable_snapshot::capture_views {viewmaster:ID}` with that saved ID.
 Try an incompatible frame, correct the assignment, and confirm. Repeat
 and cancel. Capture should raise `PORTABLE_SNAPSHOT CANCELLED` on cancel.
+
+## Checkpoint 7 verification
+
+The public command `portable_save` stages and validates a bundle before
+publishing it. By default it accepts a new or empty directory. Use
+`-overwrite 1` to replace an existing recognized bundle with the exact
+expected contents. The prior bundle is moved aside and restored if the
+final rename fails. Saving does not execute the destination's restore script.
+A sibling lock coordinates concurrent calls to this saver.
+
+Restore checks display queries, light and clipping capacity, and VMD's
+style and color parsers across the catalog before adding molecules. Strict
+mode rejects an unsupported capability detected there. Best effort omits
+unsupported visual settings and representations and reports them in the
+restore result. Some setter and selection failures can only be detected
+while applying the scene. Visual changes already applied can remain after
+a late strict failure. AMBER and TPR atom identity is verified after the
+reader loads the topology. PSF gets an additional atom-table check during
+file preflight.
+
+All six VMD 1.9.4a57 text-mode integration checks passed on arm64 macOS 14.5.
+`tests/save-safety.tcl` covered new and empty destinations, overwrite,
+unrelated hidden files, forced staging failure, rollback after a forced
+publication failure, strict rejection before reconstruction, best-effort
+omissions, and invalid frame data under both policies. The relocated PSF
+and AMBER tests exercised the public topology options. The revised Tk
+dialog copy and sizing were not visually checked after the layout changes.
