@@ -82,6 +82,15 @@ Feature: Portable molecular state snapshots
     Then cell parameters are restored before that representation is applied
     And its periodic replication directions and image counts match the saved values
 
+  @capture @restore
+  Scenario: Preserve representation-local clipping
+    Given two current representations have different clipping plane settings
+    When I save and restore the current view
+    Then each representation has its original clipping plane settings
+    When I switch to a saved view with unavailable historical clipping
+    Then those representations use default clipping planes
+    And the bundle reports that the historical clipping settings were unavailable
+
   @restore @end_to_end
   Scenario: Restore after moving the bundle
     Given I have saved a bundle

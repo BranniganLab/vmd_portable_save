@@ -21,7 +21,8 @@ molecules {
 views {{id current note {} file views/v0.tcldata}
        {id viewmaster:5 note {Third frame} file views/v1.tcldata}}
 shared shared.tcldata
-diagnostics {}
+diagnostics {{code CLIPPING_UNAVAILABLE subject viewmaster:5 action omit
+              message {ViewMaster did not record clipping planes for this view.}}}
 ```
 
 ## `shared.tcldata`
@@ -102,7 +103,14 @@ molecules {
       reps {{style {Lines 1} selection all color Name material Opaque
               enabled 1 periodicDirections xX periodicImages 2
               selectionUpdate 0 colorUpdate 0 scaleRange {0 1}
-              smoothing 0 drawFrames now}}}
+              smoothing 0 drawFrames now clipPlanes {
+                  0 {center {1 2 3} normal {0 0 1} color {0.5 0.5 0.5} status 1}
+                  1 {center {0 0 0} normal {0 0 1} color {0.5 0.5 0.5} status 0}
+                  2 {center {0 0 0} normal {0 0 1} color {0.5 0.5 0.5} status 0}
+                  3 {center {0 0 0} normal {0 0 1} color {0.5 0.5 0.5} status 0}
+                  4 {center {0 0 0} normal {0 0 1} color {0.5 0.5 0.5} status 0}
+                  5 {center {0 0 0} normal {0 0 1} color {0.5 0.5 0.5} status 0}
+              }}}}
 }
 colors {assignments {Display {Background black}}
         rgb {} scale {}}
@@ -120,7 +128,7 @@ molecules {
       reps {{style {Lines 1} selection all color Name material Opaque
               enabled 1 periodicDirections {} periodicImages 1
               selectionUpdate 0 colorUpdate 0 scaleRange {0 1}
-              smoothing 0 drawFrames now}}}
+              smoothing 0 drawFrames now clipPlanes unavailable}}}
 }
 colors {assignments {Display {Background white}}
         rgb {} scale {}}

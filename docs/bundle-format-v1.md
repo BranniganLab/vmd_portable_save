@@ -70,8 +70,17 @@ Each view's `molecules` dictionary is keyed by bundle ID. Its entries have
 matrices in `rotate_matrix center_matrix scale_matrix global_matrix` order.
 `reps` is an ordered list of dictionaries with `style selection color material
 enabled periodicDirections periodicImages selectionUpdate colorUpdate scaleRange
-smoothing drawFrames`. Style and color are VMD parameter strings. Periodic
+smoothing drawFrames clipPlanes`. Style and color are VMD parameter strings. Periodic
 directions are the VMD flag string, and image count is the VMD integer setting.
+The `clipPlanes` value is a dictionary keyed by plane index, with each plane
+holding `center normal color status`. Capture all plane slots for each current
+representation, including disabled ones. Use the same representation-local
+layout for any clipping records explicitly available from a saved-view adapter.
+If historical records are unavailable, use the literal `unavailable`, report
+the omission for the affected view, and restore default planes for those
+representations. Reset their planes when switching views so clipping from a
+previous view does not carry over.
+
 A missing molecule entry means hide that imported molecule. Apply the view's
 entry in full when it is next present. A zero-frame molecule uses frame `-1`.
 `colors` contains `assignments` (category to item-to-color dict), `rgb`
@@ -119,7 +128,7 @@ before reconstruction.
 | Molecule allocation | `mol new atoms N`, `animate dup`, `atomselect` field getters/setters, XYZ assignment, `mol reanalyze`, bonds, orders and types |
 | Frames and cells | `molinfo` frame selection and six cell fields, check per-frame reads/writes and restoration of live selection |
 | View state | `molinfo` matrices and flags, `mol` styles, selection, coloring, material and rep controls, including visibility, updates, periodic flags/count, scale range, smoothing and draw frames |
-| Shared rendering | `material`, `color`/`colorinfo`, `display`, and `mol clipplane` for supported clipping. Store clipping as a shared display setting keyed by bundle molecule and rep index for the captured live representation. Clipping semantics across differing saved rep layouts require review before capture. |
+| Shared rendering | `material`, `color`/`colorinfo`, `display`, for shared appearance. Use `mol clipplane` to read and restore each representation’s plane slots. The inspected ViewMaster 2.6 representation record does not save clipping. |
 | ViewMaster | Read initialized ViewMaster 2.6 `viewlist` and `states` through a versioned adapter. Its source stores positional lists and reacts to molecule-list changes. Slot position alone provides insufficient identity evidence. Probe stored colors, notes and mapping in GUI. |
 | Mapping | Tk dialog only for ambiguous export mappings. Restore uses local IDs assigned during reconstruction and has no Tk dependency. |
 | Filesystem | Tcl UTF-8 paths, same-parent staging and rollback, validate behavior on each target OS. |
@@ -151,8 +160,7 @@ A separate option could archive the original DCD alongside the PSF for manual
 reload. Replaying the original DCD as the snapshot trajectory would require
 proving it matches the current frame sequence, coordinates, and cells. The
 snapshot must also restore the captured user channels, which are in the frame
-records. The original-file options and the historical clipping policy remain
-open for review.
+records. The original-file options remain open for review.
 
 ## Worked example
 

@@ -35,8 +35,9 @@ loaded frame. Preserve cell lengths and angles for every frame and
 periodic replication settings for each representation.
 
 Materials and display settings are shared across views and captured at export time.
-These include supported projection, lighting, ambient occlusion, shadows, clipping,
-and depth-cueing settings. Per-view colors remain per-view.
+These include supported projection, lighting, ambient occlusion, shadows, and depth-cueing settings. Per-view
+colors remain per-view. Preserve clipping planes on the representations where
+VMD stores them. Report unavailable historical clipping data.
 
 Measurement labels, custom drawn graphics (including cell-box outlines), volumetric
 data, thumbnails, and a GUI save macro are outside v1. If a selected representation
