@@ -5,6 +5,7 @@ import datetime
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import signal
 import subprocess
@@ -66,8 +67,21 @@ def run_check(command, env, root, log, timeout):
             os.killpg(process.pid, signal.SIGKILL)
             process.wait()
             return 'TIMEOUT'
-    lines = log.read_text(errors='replace').splitlines()
-    if code == 0 and any(line.startswith('PASS: ') for line in lines):
+    return classify_result(code, log.read_text(errors='replace'))
+
+
+def classify_result(code, output):
+    """Reject crash text even when a launcher masks the child process exit status."""
+    lines = output.splitlines()
+    passed = any(line.startswith('PASS: ') for line in lines)
+    crash = re.search(r'segmentation fault|core dumped|bus error|\baborted\b|'
+                      r'max size for a Tcl value.*exceeded', output, re.IGNORECASE)
+    if crash or code < 0 or code in (134, 135, 139):
+        phase = 'after assertions passed' if passed else 'before completion'
+        return f'CRASH ({phase}; exit {code}; see log)'
+    if any(line.startswith('FAIL: ') for line in lines):
+        return f'FAIL (exit {code}; see log)'
+    if code == 0 and passed:
         return 'PASS'
     if any(line.startswith('UNSUPPORTED: ') for line in lines):
         return 'UNSUPPORTED (see log)'
@@ -100,11 +114,14 @@ def main():
         write_topology(fixture)
         env = os.environ.copy()
         env['VMD_TEST_TOPOLOGY'] = str(fixture)
-        for test in ['capture-current', 'export-molecules', 'load-single',
+        env['PORTABLE_PROBE_ROOT'] = temporary
+        for test in ['probe-empty-shutdown', 'probe-native-delete', 'probe-native-shutdown',
+                     'probe-save-delete', 'probe-save-shutdown', 'capture-current', 'export-molecules', 'load-single',
                      'load-topology', 'load-views', 'save-safety']:
             env['PORTABLE_TEST'] = test
+            driver = 'crash-probe.tcl' if test.startswith('probe-') else 'test-driver.tcl'
             status = run_check([executable or args.vmd, '-dispdev', 'text', '-startup',
-                                '/dev/null', '-e', str(root / 'diagnostics/test-driver.tcl')],
+                                '/dev/null', '-e', str(root / 'diagnostics' / driver)],
                                env, root, results / f'{test}.log', args.timeout)
             line = f'{test}: {status}'
             print(line, flush=True)

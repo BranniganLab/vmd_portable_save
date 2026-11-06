@@ -21,9 +21,21 @@ if {$test eq "load-views" && ![info exists ::env(VMD_TEST_VIEWMASTER)]} {
 source diagnostics/trace.tcl
 # Report command names only, never large molecular arguments or return values.
 proc test_operation {command operation} {
-    puts "STEP: [lindex $command 0] [lindex $command 1]"
+    set label "[lindex $command 0] [lindex $command 1]"
+    if {[lrange $command 0 1] eq {mol delete}} {
+        append label " molecule [lindex $command 2]"
+    }
+    puts "STEP: $label"
     flush stdout
 }
+# Mark completed deletions without logging molecular data or large return values.
+proc test_operation_done {command code result operation} {
+    if {[lrange $command 0 1] eq {mol delete}} {
+        puts "STEP: mol delete molecule [lindex $command 2] returned (Tcl code $code)"
+        flush stdout
+    }
+}
+trace add execution mol leave test_operation_done
 foreach command {mol animate} {
     trace add execution $command enter test_operation
 }
