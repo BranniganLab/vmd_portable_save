@@ -18,3 +18,6 @@ operations. Document only tool-specific behavior and constraints.
 
 Identify where to run command examples. Distinguish the VMD Tk Console from
 the system terminal.
+
+Use “snapshot” or “snapshot directory” in user-facing documentation. Reserve
+“bundle” for internal implementation and format specifications.
