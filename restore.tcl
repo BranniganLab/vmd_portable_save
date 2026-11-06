@@ -179,24 +179,30 @@ proc ::portable_restore::read_molecule {root id entry} {
     return $data
 }
 
-# Preflight the single-view manifest, molecule files, and frame references.
+# Preflight the ordered view catalog, molecule files, and all frame references.
 proc ::portable_restore::preflight {root} {
     set manifest [read_data [bundle_file $root manifest.tcldata manifest.tcldata]]
     require_keys $manifest {owner version initialView molecules views shared diagnostics} manifest
     if {[dict get $manifest owner] ne "portable-vmd-snapshot" || [dict get $manifest version] ne "1"} {
         fail DATA "Unsupported snapshot owner or version in manifest.tcldata."
     }
-    set views [dict get $manifest views]
-    if {[llength $views] != 1} {
-        fail CAPABILITY "This restore entrypoint requires exactly one view."
+    set catalog {}
+    set views {}
+    set index 0
+    foreach entry [dict get $manifest views] {
+        require_keys $entry {id note file} manifest-view
+        set id [dict get $entry id]
+        if {$id eq "" || [dict exists $views $id]} {
+            fail DATA "Empty or duplicate view ID '$id'."
+        }
+        set view [read_data [bundle_file $root [dict get $entry file] views/v$index.tcldata]]
+        dict set views $id $view
+        lappend catalog [dict remove $entry file]
+        incr index
     }
-    set catalog [lindex $views 0]
-    require_keys $catalog {id note file} manifest-view
-    if {[dict get $catalog id] ne [dict get $manifest initialView]} {
+    if {![llength $catalog] || [dict get [lindex $catalog 0] id] ne [dict get $manifest initialView]} {
         fail DATA "The first catalog view must be the initial view."
     }
-    set view [read_data [bundle_file $root [dict get $catalog file] views/v0.tcldata]]
-    require_keys $view {molecules colors} view
     set shared [read_data [bundle_file $root [dict get $manifest shared] shared.tcldata]]
     require_keys $shared {materials display selectionMacros} shared
     set molecules {}
@@ -207,6 +213,15 @@ proc ::portable_restore::preflight {root} {
         }
         dict set molecules $id [read_molecule $root $id $entry]
     }
+    dict for {id view} $views {
+        validate_view $view $molecules
+    }
+    return [dict create manifest $manifest catalog $catalog molecules $molecules views $views shared $shared]
+}
+
+# Validate a view's molecule references, frames, transforms, and rep records.
+proc ::portable_restore::validate_view {view molecules} {
+    require_keys $view {molecules colors} view
     require_keys [dict get $view molecules] {} view-molecules
     dict for {id state} [dict get $view molecules] {
         require_keys $state {frame displayed fixed active transforms reps} "$id view"
@@ -235,7 +250,6 @@ proc ::portable_restore::preflight {root} {
                 selectionUpdate colorUpdate scaleRange smoothing drawFrames clipPlanes} "$id representation"
         }
     }
-    return [dict create manifest $manifest catalog $catalog molecules $molecules view $view shared $shared]
 }
 
 # Validate the topology reader's atom order and discard any embedded coordinates.
@@ -485,7 +499,7 @@ proc ::portable_restore::restore {root policy} {
             populate $molid $data
         }
         apply_shared [dict get $bundle shared] $policy diagnostics
-        apply_view [dict get $bundle view] $mapping $policy diagnostics
+        apply_view [dict get $bundle views [dict get $manifest initialView]] $mapping $policy diagnostics
     } on error {message options} {
         foreach molid [molinfo list] {
             if {$molid ni $existing} {
@@ -502,27 +516,32 @@ proc ::portable_restore::restore {root policy} {
         }
     }
     variable active
-    set active [dict create catalog [dict remove [dict get $bundle catalog] file] \
-        view [dict get $bundle view] mapping $mapping policy $policy]
+    set active [dict create catalog [dict get $bundle catalog] \
+        views [dict get $bundle views] mapping $mapping policy $policy]
     return [dict create directory $root view [dict get $manifest initialView] \
         molecules $mapping diagnostics $diagnostics]
 }
 
-# List the restored view or reapply it by its ID.
+# List restored views in catalog order or apply the requested view by ID.
 proc ::portable_view {command args} {
+    if {![info exists ::portable_restore::active]} {
+        ::portable_restore::fail ARGUMENT "No snapshot has been restored."
+    }
     set active $::portable_restore::active
-    set catalog [dict get $active catalog]
-    set id [dict get $catalog id]
     if {$command eq "list" && [llength $args] == 0} {
-        return [list $catalog]
+        return [dict get $active catalog]
     }
-    if {$command eq "show" && [llength $args] == 1 && [lindex $args 0] eq $id} {
-        set diagnostics {}
-        ::portable_restore::apply_view [dict get $active view] [dict get $active mapping] \
-            [dict get $active policy] diagnostics
-        return [dict create view $id diagnostics $diagnostics]
+    if {$command eq "show" && [llength $args] == 1} {
+        set id [lindex $args 0]
+        if {[dict exists $active views $id]} {
+            set diagnostics {}
+            ::portable_restore::apply_view [dict get $active views $id] [dict get $active mapping] \
+                [dict get $active policy] diagnostics
+            return [dict create view $id diagnostics $diagnostics]
+        }
+        ::portable_restore::fail ARGUMENT "Unknown view '$id'. Available views: [dict keys [dict get $active views]]."
     }
-    ::portable_restore::fail ARGUMENT "Use portable_view list or portable_view show $id."
+    ::portable_restore::fail ARGUMENT "Use portable_view list or portable_view show id."
 }
 
 return [::portable_restore::restore [file dirname [file normalize [info script]]] \

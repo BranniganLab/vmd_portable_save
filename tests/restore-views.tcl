@@ -1,0 +1,142 @@
+# Set VMD_TEST_VIEWMASTER to the installed ViewMaster 2.6 viewmaster.tcl.
+# Run in fresh VMD text mode from the repository root with -e tests/restore-views.tcl.
+
+# Fail if a condition is false in the caller's scope.
+proc assert {condition} {
+    if {![uplevel 1 [list expr $condition]]} {
+        error "Assertion failed: $condition"
+    }
+}
+
+# Load the actual ViewMaster data routines and replace its GUI-only callbacks.
+proc prepare_viewmaster {} {
+    source $::env(VMD_TEST_VIEWMASTER)
+    # Return a placeholder thumbnail in text mode.
+    proc ::ViewMaster::save_screenshot {} {return fixture-thumbnail}
+    # Discard the thumbnail because this test has no widgets.
+    proc ::ViewMaster::add_widgets {id thumbnail} {}
+    # Skip updating GUI button state in text mode.
+    proc ::ViewMaster::update_buttons {} {}
+    # Fail if snapshot capture accidentally invokes ViewMaster autosave.
+    proc ::ViewMaster::save_session {} {error "Unexpected ViewMaster autosave"}
+    set ::ViewMaster::autosave 0
+}
+
+# Create a molecule with three frames and one representation.
+proc fixture_molecule {name} {
+    set molid [mol new atoms 2]
+    mol rename $molid $name
+    for {set i 0} {$i < 3} {incr i} {
+        animate dup $molid
+    }
+    mol addrep $molid
+    return $molid
+}
+
+# Save two distinct ViewMaster states, export their union, and switch without the plugin.
+proc check_views {temp} {
+    set a [fixture_molecule Alpha]
+    set b [fixture_molecule Beta]
+    set c [fixture_molecule Gamma]
+    mol off $c
+    mol off $b
+    molinfo $a set frame 0
+    ::ViewMaster::do_save 2
+    set ::ViewMaster::states(2,note) {Alpha first frame}
+    set rejected [catch {::portable_snapshot::capture_views {viewmaster:2}} reason options]
+    assert {$rejected && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT MAPPING}}
+
+    # Capture identity for subsequent saves.
+    source portable_save.tcl
+    ::ViewMaster::do_save 3
+    set ::ViewMaster::states(3,note) {Alpha first frame}
+    mol off $a
+    mol on $b
+    molinfo $b set frame 2
+    molinfo $b set global_matrix {{{1 0 0 2} {0 1 0 3} {0 0 1 4} {0 0 0 1}}}
+    mol modstyle 0 $b VDW
+    color Display Background white
+    ::ViewMaster::do_save 5
+    set ::ViewMaster::states(5,note) {Beta third frame}
+    mol off $b
+    mol on $a
+    molinfo $a set frame 1
+    color Display Background blue
+    material change opacity Opaque 0.75
+    set ::ViewMaster::autosave 1
+    set pluginState [lsort -stride 2 -index 0 [array get ::ViewMaster::states]]
+    set scene [list [molinfo list] [molinfo $a get frame] [colorinfo category Display Background]]
+
+    set catalog [portable_save_views]
+    assert {[lmap entry $catalog {dict get $entry id}] eq {current viewmaster:2 viewmaster:3 viewmaster:5}}
+    set rejected [catch {::portable_snapshot::capture_views {viewmaster:99}} reason options]
+    assert {$rejected && [string match {*viewmaster:99*Available views*} $reason]}
+    set chosen [::portable_snapshot::capture_views {viewmaster:5 viewmaster:3 viewmaster:5}]
+    assert {[dict keys [dict get $chosen views]] eq {viewmaster:5 viewmaster:3}}
+    assert {[dict size [dict get $chosen molecules]] == 2}
+
+    # Remove the intentionally untracked view from the fixture catalog for all-view capture.
+    set ::ViewMaster::viewlist {3 5}
+    set snapshot [::portable_snapshot::capture_views all]
+    assert {[dict keys [dict get $snapshot views]] eq {current viewmaster:3 viewmaster:5}}
+    assert {[dict size [dict get $snapshot molecules]] == 2}
+    assert {![dict get $snapshot views current molecules m1 displayed]}
+    assert {[dict get $snapshot views viewmaster:5 molecules m1 frame] == 2}
+    assert {[lsort -stride 2 -index 0 [array get ::ViewMaster::states]] eq $pluginState}
+    assert {[list [molinfo list] [molinfo $a get frame] [colorinfo category Display Background]] eq $scene}
+
+    set stage [file join $temp saved]
+    set stageAll [file join $temp all]
+    file mkdir $stage $stageAll
+    ::portable_snapshot::stage_views $stage $chosen
+    ::portable_snapshot::stage_views $stageAll $snapshot
+
+    # A positional record rewrite invalidates identity even if it has the same length.
+    set ::ViewMaster::states(5,frames) $::ViewMaster::states(5,frames)
+    set rejected [catch {::portable_snapshot::capture_views {viewmaster:5}} reason options]
+    assert {$rejected && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT MAPPING}}
+    namespace delete ::ViewMaster
+    package forget ViewMaster
+    mol delete all
+
+    set result [source [file join $stage restore.tcl]]
+    assert {[dict get $result view] eq "viewmaster:5"}
+    assert {[portable_view list] eq {{id viewmaster:5 note {Beta third frame}} {id viewmaster:3 note {Alpha first frame}}}}
+    set beta [dict get $result molecules m0]
+    set alpha [dict get $result molecules m1]
+    assert {[molinfo $beta get {displayed frame}] eq {1 2}}
+    assert {![molinfo $alpha get displayed]}
+    assert {[colorinfo category Display Background] eq "white"}
+    assert {[lindex [molinfo $beta get global_matrix] 0] eq
+        [lindex [dict get $chosen views viewmaster:5 molecules m0 transforms] 3]}
+    portable_view show viewmaster:3
+    assert {[molinfo $alpha get {displayed frame}] eq {1 0}}
+    assert {![molinfo $beta get displayed]}
+    assert {[colorinfo category Display Background] eq "black"}
+    assert {[lindex [material settings Opaque] 5] == 0.75}
+    set result [source [file join $stageAll restore.tcl]]
+    assert {[dict get $result view] eq "current"}
+    assert {[colorinfo category Display Background] eq "blue"}
+    assert {[llength [portable_view list]] == 3}
+}
+
+if {[catch {
+    prepare_viewmaster
+    source portable_save.tcl
+    # Detach the adapter temporarily to model a view created before setup.
+    trace remove execution ::ViewMaster::do_save leave ::portable_snapshot::remember_view_slots
+    set channel [file tempfile temp]
+    close $channel
+    file delete -- $temp
+    file mkdir $temp
+    try {
+        check_views $temp
+    } finally {
+        file delete -force -- $temp
+    }
+} reason options]} {
+    puts stderr [dict get $options -errorinfo]
+    exit 1
+}
+puts {PASS: ViewMaster capture and restored view switching}
+quit

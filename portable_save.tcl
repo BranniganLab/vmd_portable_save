@@ -6,14 +6,20 @@ namespace eval ::portable_snapshot {
 # Return inclusion metadata, current view, shared settings, and omission diagnostics.
 # Read the live VMD scene without changing it. Unsupported rep dependencies raise an error.
 proc ::portable_snapshot::capture_current {} {
-    set molecules {}
+    set snapshot [capture_views current]
+    dict set snapshot view [dict get $snapshot views current]
+    return [dict remove $snapshot catalog views]
+}
+
+# Read live molecule state keyed by VMD ID, including hidden states needed for a view union.
+proc ::portable_snapshot::capture_live {} {
     set viewMolecules {}
     set diagnostics {}
     set planeCount [mol clipplane num]
     foreach molid [molinfo list] {
         lassign [molinfo $molid get {
-            name numatoms numframes displayed fixed active frame numreps numvolumedata
-        }] name atomCount frameCount displayed fixed active frame repCount volumeCount
+            numatoms displayed fixed active frame numreps numvolumedata
+        }] atomCount displayed fixed active frame repCount volumeCount
 
         if {[llength [graphics $molid list]]} {
             lappend diagnostics [omission GRAPHICS $molid "Custom graphics on molecule $molid"]
@@ -21,32 +27,17 @@ proc ::portable_snapshot::capture_current {} {
         if {$volumeCount > 0} {
             lappend diagnostics [omission VOLUME $molid "Volumetric data on molecule $molid"]
         }
-        if {!$displayed} {
+        if {$atomCount == 0 && $volumeCount == 0} {
             continue
         }
-        set visibility {}
-        for {set rep 0} {$rep < $repCount} {incr rep} {
-            lappend visibility [mol showrep $molid $rep]
-        }
-        if {1 ni $visibility} {
-            continue
-        }
-
-        # Check all reps on an included molecule, even hidden ones.
         set reps {}
         for {set rep 0} {$rep < $repCount} {incr rep} {
-            lappend reps [capture_rep $molid $rep [lindex $visibility $rep] $planeCount]
+            lappend reps [capture_rep $molid $rep [mol showrep $molid $rep] $planeCount]
         }
-        if {$atomCount == 0} {
-            continue
-        }
-        set id m[dict size $molecules]
-        dict set molecules $id [dict create sourceMolid $molid name $name \
-            atomCount $atomCount frameCount $frameCount]
         set transforms [molinfo $molid get {
             rotate_matrix center_matrix scale_matrix global_matrix
         }]
-        dict set viewMolecules $id [dict create displayed $displayed fixed $fixed \
+        dict set viewMolecules $molid [dict create displayed $displayed fixed $fixed \
             active $active frame $frame transforms $transforms reps $reps]
     }
 
@@ -56,9 +47,7 @@ proc ::portable_snapshot::capture_current {} {
         }
     }
 
-    return [dict create molecules $molecules \
-        view [dict create molecules $viewMolecules colors [capture_colors]] \
-        shared [capture_shared] diagnostics $diagnostics]
+    return [dict create molecules $viewMolecules colors [capture_colors] diagnostics $diagnostics]
 }
 
 # Build an omission diagnostic from a code, affected subject, and description.
@@ -68,15 +57,9 @@ proc ::portable_snapshot::omission {code subject description} {
 }
 
 # Read one indexed rep using its known visibility and the available plane count.
-# Raise a capability error if the rep depends on excluded volumetric or orbital data.
 proc ::portable_snapshot::capture_rep {molid rep enabled planeCount} {
     lassign [molinfo $molid get [list [list rep $rep] [list selection $rep] \
         [list color $rep] [list material $rep]]] style selection coloring material
-    if {[string tolower [lindex $style 0]] in {isosurface volumeslice volumesurface fieldlines orbital} ||
-        [string tolower [lindex $coloring 0]] eq "volume"} {
-        return -code error -errorcode {PORTABLE_SNAPSHOT CAPABILITY} \
-            "Molecule $molid representation $rep ($style, $coloring) requires excluded volumetric or orbital data."
-    }
 
     set planes {}
     for {set plane 0} {$plane < $planeCount} {incr plane} {
@@ -90,6 +73,15 @@ proc ::portable_snapshot::capture_rep {molid rep enabled planeCount} {
         colorUpdate [mol colupdate $rep $molid] scaleRange [mol scaleminmax $molid $rep] \
         smoothing [mol smoothrep $molid $rep] drawFrames [mol drawframes $molid $rep] \
         clipPlanes $planes]
+}
+
+# Reject a retained representation that needs excluded molecular data.
+proc ::portable_snapshot::check_rep_dependency {molid rep style coloring} {
+    if {[string tolower [lindex $style 0]] in {isosurface volumeslice volumesurface fieldlines orbital} ||
+        [string tolower [lindex $coloring 0]] eq "volume"} {
+        return -code error -errorcode {PORTABLE_SNAPSHOT CAPABILITY} \
+            "Molecule $molid representation $rep ($style, $coloring) requires excluded volumetric or orbital data."
+    }
 }
 
 # Return current color assignments, named RGB values, and color scale settings.
@@ -254,9 +246,16 @@ proc ::portable_snapshot::export_molecule {folder entry} {
     }
 }
 
-# Write a single-view bundle in an empty private stage. Optional topology paths are
-# keyed by bundle-local molecule ID. The caller owns cleanup and publication.
+# Stage a current-only capture using the same writer as multi-view exports.
 proc ::portable_snapshot::stage_current {stage snapshot {topologyPaths {}}} {
+    dict set snapshot catalog {{id current note {}}}
+    dict set snapshot views current [dict get $snapshot view]
+    stage_views $stage $snapshot $topologyPaths
+}
+
+# Write an ordered view catalog in an empty private stage. Optional topology paths are
+# keyed by bundle-local molecule ID. The caller owns cleanup and publication.
+proc ::portable_snapshot::stage_views {stage snapshot {topologyPaths {}}} {
     variable restoreSource
     if {![file isdirectory $stage] || [llength [lsearch -all -inline -not -regexp \
         [glob -nocomplain -tails -directory $stage * .*] {^\.\.?$}]]} {
@@ -288,16 +287,241 @@ proc ::portable_snapshot::stage_current {stage snapshot {topologyPaths {}}} {
         dict set molecules $id topology [dict create type $type file $relative]
     }
     file mkdir [file join $stage views]
-    with_record_file [file join $stage views v0.tcldata] channel {
-        puts $channel [dict get $snapshot view]
+    set catalog {}
+    set index 0
+    foreach entry [dict get $snapshot catalog] {
+        set id [dict get $entry id]
+        set relative views/v$index.tcldata
+        with_record_file [file join $stage $relative] channel {
+            puts $channel [dict get $snapshot views $id]
+        }
+        dict set entry file $relative
+        lappend catalog $entry
+        incr index
     }
     with_record_file [file join $stage shared.tcldata] channel {
         puts $channel [dict get $snapshot shared]
     }
     with_record_file [file join $stage manifest.tcldata] channel {
-        puts $channel [dict create owner portable-vmd-snapshot version 1 initialView current \
-            molecules $molecules views {{id current note {} file views/v0.tcldata}} \
+        puts $channel [dict create owner portable-vmd-snapshot version 1 initialView [dict get [lindex $catalog 0] id] \
+            molecules $molecules views $catalog \
             shared shared.tcldata diagnostics [dict get $snapshot diagnostics]]
     }
     file copy -- $restoreSource [file join $stage restore.tcl]
 }
+
+# Remember the exact VMD IDs for a view saved while this adapter is watching.
+proc ::portable_snapshot::remember_view_slots {command code result operation} {
+    variable viewSlots
+    if {$code == 0 && [info exists ::ViewMaster::current_view]} {
+        set id $::ViewMaster::current_view
+        if {[info exists ::ViewMaster::states($id,frames)]} {
+            dict set viewSlots $id [molinfo list]
+        }
+    }
+}
+
+# Drop identity evidence when positional records are replaced or removed.
+proc ::portable_snapshot::invalidate_view_slots {arrayName key operation} {
+    variable viewSlots
+    if {$key eq ""} {
+        set viewSlots {}
+    } elseif {[regexp {^([^,]+),(mols|reps|frames)$} $key -> id]} {
+        dict unset viewSlots $id
+    }
+}
+
+# Observe saves and positional record changes without modifying ViewMaster data.
+proc ::portable_snapshot::watch_viewmaster {} {
+    variable viewSlots
+    if {![info exists viewSlots]} {
+        set viewSlots {}
+    }
+    if {[package provide ViewMaster] ne "2.6" ||
+        ![llength [info commands ::ViewMaster::do_save]]} {
+        return
+    }
+    set saveHook ::portable_snapshot::remember_view_slots
+    if {[list leave $saveHook] ni [trace info execution ::ViewMaster::do_save]} {
+        trace add execution ::ViewMaster::do_save leave $saveHook
+    }
+    set invalidationHook ::portable_snapshot::invalidate_view_slots
+    if {[list {write unset} $invalidationHook] ni [trace info variable ::ViewMaster::states]} {
+        trace add variable ::ViewMaster::states {write unset} $invalidationHook
+    }
+}
+
+# Return the live view and the initialized ViewMaster catalog, in display order.
+proc ::portable_save_views {} {
+    ::portable_snapshot::watch_viewmaster
+    set catalog {{id current note {}}}
+    if {![info exists ::ViewMaster::viewlist]} {
+        return $catalog
+    }
+    if {[package provide ViewMaster] ne "2.6"} {
+        return -code error -errorcode {PORTABLE_SNAPSHOT CAPABILITY} "Unsupported ViewMaster catalog version."
+    }
+    foreach id $::ViewMaster::viewlist {
+        set note {}
+        if {[info exists ::ViewMaster::states($id,note)]} {
+            set note $::ViewMaster::states($id,note)
+        }
+        lappend catalog [dict create id viewmaster:$id note $note]
+    }
+    return $catalog
+}
+
+# Decode ViewMaster 2.6's list of key/value pairs into a dictionary.
+proc ::portable_snapshot::viewmaster_dict {pairs} {
+    set result {}
+    foreach pair $pairs {
+        lassign $pair key value
+        if {[llength $pair] != 2 || [dict exists $result $key]} {
+            return -code error -errorcode {PORTABLE_SNAPSHOT DATA} "Malformed ViewMaster record."
+        }
+        dict set result $key $value
+    }
+    return $result
+}
+
+# Convert a saved view's colors, molecule state and reps into VMD-ID keyed state.
+# Refuse to guess the association when the saved slots lack recorded IDs.
+proc ::portable_snapshot::capture_saved {id} {
+    variable viewSlots
+    set saved [string range $id [string length viewmaster:] end]
+    upvar #0 ::ViewMaster::states states
+    if {![dict exists $viewSlots $saved] || [dict get $viewSlots $saved] ne [molinfo list]} {
+        return -code error -errorcode {PORTABLE_SNAPSHOT MAPPING} \
+            "Molecule associations for $id are unverified. Interactive mapping is pending."
+    }
+    set slots [dict get $viewSlots $saved]
+    foreach field {mols reps frames} {
+        if {![info exists states($saved,$field)] || [llength $states($saved,$field)] != [llength $slots]} {
+            return -code error -errorcode {PORTABLE_SNAPSHOT MAPPING} "Inconsistent molecule slots in $id."
+        }
+    }
+    set diagnostics {}
+    set molecules {}
+    foreach molid $slots mol $states($saved,mols) reps $states($saved,reps) frame $states($saved,frames) {
+        set state [viewmaster_dict $mol]
+        set outputReps {}
+        foreach rep $reps {
+            set rep [viewmaster_dict $rep]
+            set item [dict create clipPlanes unavailable]
+            foreach {key field} {
+                style rep selection selection color color material material enabled showrep
+                periodicDirections showperiodic periodicImages numperiodic selectionUpdate selupdate
+                colorUpdate colupdate scaleRange scaleminmax smoothing smoothrep drawFrames drawframes
+            } {
+                dict set item $key [dict get $rep $field]
+            }
+            lappend outputReps $item
+        }
+        if {[molinfo $molid get numframes] == 0 && $frame == 0} {
+            # ViewMaster represents a structure-only molecule's frame as zero.
+            set frame -1
+        }
+        dict set molecules $molid [dict create displayed [dict get $state displayed] fixed [dict get $state fixed] \
+            active [dict get $state active] transforms [dict get $state views] frame $frame reps $outputReps]
+    }
+
+    set assignments {}
+    foreach {category item color} $states($saved,colors) {
+        dict set assignments $category $item $color
+    }
+    set colors [dict create assignments $assignments rgb $states($saved,colordefs) scale $states($saved,colorscale)]
+    if {[dict size $molecules]} {
+        lappend diagnostics [omission CLIPPING_UNAVAILABLE $id "Historical clipping for $id"]
+    }
+    if {[info exists states($saved,graphics)] && [string trim [join $states($saved,graphics)]] ne ""} {
+        lappend diagnostics [omission GRAPHICS $id "Historical graphics for $id"]
+    }
+    return [dict create molecules $molecules colors $colors diagnostics $diagnostics]
+}
+
+# Capture requested views in request order and assign bundle-local IDs to their union.
+proc ::portable_snapshot::capture_views {{request current}} {
+    set available {}
+    if {$request eq "current"} {
+        set catalog {{id current note {}}}
+    } else {
+        set catalog [portable_save_views]
+    }
+    foreach entry $catalog {
+        dict set available [dict get $entry id] $entry
+    }
+    if {$request eq "all"} {
+        set request [dict keys $available]
+    } elseif {![llength $request] || ($request ne "current" && "current" in $request)} {
+        return -code error -errorcode {PORTABLE_SNAPSHOT ARGUMENT} "Use current, all, or a list of saved view IDs."
+    }
+    set selected {}
+    foreach id $request {
+        if {![dict exists $available $id]} {
+            return -code error -errorcode {PORTABLE_SNAPSHOT ARGUMENT} \
+                "Unknown view '$id'. Available views: [dict keys $available]."
+        }
+        dict set selected $id [dict get $available $id]
+    }
+
+    set molecules {}
+    set localIDs {}
+    set rawViews {}
+    set diagnostics {}
+    foreach id [dict keys $selected] {
+        if {$id eq "current"} {
+            set raw [capture_live]
+        } else {
+            set raw [capture_saved $id]
+        }
+        dict set rawViews $id $raw
+        lappend diagnostics {*}[dict get $raw diagnostics]
+        dict for {molid state} [dict get $raw molecules] {
+            if {![dict get $state displayed] || [dict exists $localIDs $molid]} {
+                continue
+            }
+            foreach rep [dict get $state reps] {
+                if {[dict get $rep enabled]} {
+                    lassign [molinfo $molid get {name numatoms numframes}] name atomCount frameCount
+                    if {$atomCount > 0} {
+                        set localID m[dict size $molecules]
+                        dict set localIDs $molid $localID
+                        dict set molecules $localID [dict create sourceMolid $molid name $name \
+                            atomCount $atomCount frameCount $frameCount]
+                    } else {
+                        check_rep_dependency $molid 0 [dict get $rep style] [dict get $rep color]
+                    }
+                    break
+                }
+            }
+        }
+    }
+
+    set views {}
+    dict for {id raw} $rawViews {
+        set states {}
+        dict for {molid state} [dict get $raw molecules] {
+            if {![dict exists $localIDs $molid]} {
+                continue
+            }
+            set localID [dict get $localIDs $molid]
+            set count [dict get $molecules $localID frameCount]
+            set frame [dict get $state frame]
+            if {($count == 0 && $frame != -1) || ($count > 0 && ($frame < 0 || $frame >= $count))} {
+                return -code error -errorcode {PORTABLE_SNAPSHOT MAPPING} \
+                    "Unavailable frame $frame for molecule $molid in $id."
+            }
+            set index 0
+            foreach rep [dict get $state reps] {
+                check_rep_dependency $molid $index [dict get $rep style] [dict get $rep color]
+                incr index
+            }
+            dict set states $localID $state
+        }
+        dict set views $id [dict create molecules $states colors [dict get $raw colors]]
+    }
+    return [dict create molecules $molecules views $views catalog [dict values $selected] \
+        shared [capture_shared] diagnostics $diagnostics]
+}
+
+::portable_snapshot::watch_viewmaster

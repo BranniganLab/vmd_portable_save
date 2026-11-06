@@ -1,6 +1,6 @@
 # Portable VMD snapshots: behavior specification
 
-Status: single-view staged export and restore implemented through checkpoint 4.
+Status: staged export and restore of current and ViewMaster views implemented through checkpoint 5.
 
 Repository root: `/Users/grace/work/Research/Workshop/vmd_portable_save/vmd_portable_save`.
 All project-relative paths in these specifications are relative to this existing
@@ -212,3 +212,28 @@ preflight, additional malformed data checks, and compatibility diagnostics
 remain checkpoint 7 work. Global appearance can change if a visual command
 fails after shared settings begin applying. GUI rendering and other platforms
 remain unverified.
+
+## Checkpoint 5 verification
+
+`portable_save_views` lists the current view and the ViewMaster 2.6 catalog.
+The internal `::portable_snapshot::capture_views` accepts `current`, `all`,
+or an ordered list of saved IDs. Pass its result to
+`::portable_snapshot::stage_views` to write the selected views. The staged
+restore program loads the first view and supports `portable_view list` and
+`portable_view show id` without ViewMaster.
+
+Load ViewMaster before sourcing `portable_save.tcl`, or call
+`portable_save_views` after ViewMaster loads. The adapter observes successful
+ViewMaster saves and remembers their live molecule IDs. A catalog created
+before observation, imported or duplicated views without recorded IDs, a
+changed molecule list, or rewritten positional records can require explicit
+mapping. Checkpoint 5 rejects these cases. Checkpoint 6 adds the dialog.
+Observation leaves ViewMaster's saved data and autosave settings untouched.
+
+The integration check `tests/restore-views.tcl` passed on arm64 macOS 14.5 in
+VMD 1.9.4a57 text mode. It ran ViewMaster 2.6's installed save and data routines
+with GUI callbacks stubbed. It checked selection order and deduplication,
+molecule union, rejection of unknown views and unverified slots, and view
+switches with ViewMaster removed. It compared visibility, frames, camera
+transforms, per-view colors, shared material settings, and preserved source
+state. Interactive GUI behavior and rendered appearance remain unverified.
