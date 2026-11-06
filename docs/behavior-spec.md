@@ -1,6 +1,6 @@
 # Portable VMD snapshots: behavior specification
 
-Status: staged export and restore of current and ViewMaster views implemented through checkpoint 7.
+Status: staged export and restore of current and ViewMaster views implemented through checkpoint 8.
 
 Repository root: `/Users/grace/work/Research/Workshop/vmd_portable_save/vmd_portable_save`.
 All project-relative paths in these specifications are relative to this existing
@@ -288,3 +288,12 @@ publication failure, strict rejection before reconstruction, best-effort
 omissions, and invalid frame data under both policies. The relocated PSF
 and AMBER tests exercised the public topology options. The revised Tk
 dialog copy and sizing were not visually checked after the layout changes.
+
+## Checkpoint 8 verification
+
+The integrated multi-view check uses the public save command and restores a
+relocated bundle with three-frame trajectories and changing cells. All six
+text-mode VMD checks passed on the local macOS build. The
+[verification report](verification.md) records the test procedure, actual
+coverage, and open gaps. The [quick start](../README.md) covers save,
+relocation, restore, view selection, and optional topology files.

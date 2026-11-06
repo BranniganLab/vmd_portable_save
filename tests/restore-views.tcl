@@ -29,6 +29,15 @@ proc fixture_molecule {name} {
     for {set i 0} {$i < 3} {incr i} {
         animate dup $molid
     }
+    set selection [atomselect $molid all]
+    for {set i 0} {$i < 3} {incr i} {
+        $selection frame $i
+        $selection set x [list [expr {10.25 + $i}] [expr {20.5 + $i}]]
+        $selection set user3 [list $i [expr {$i + 1}]]
+        molinfo $molid set frame $i
+        molinfo $molid set {a b c alpha beta gamma} [list [expr {30 + $i}] 40 50 80 85 95]
+    }
+    $selection delete
     mol addrep $molid
     return $molid
 }
@@ -110,6 +119,8 @@ proc check_views {temp} {
     molinfo $b set frame 2
     molinfo $b set global_matrix {{{1 0 0 2} {0 1 0 3} {0 0 1 4} {0 0 0 1}}}
     mol modstyle 0 $b VDW
+    mol showperiodic $b 0 xX
+    mol numperiodic $b 0 2
     color Display Background white
     ::ViewMaster::do_save 5
     set ::ViewMaster::states(5,note) {Beta third frame}
@@ -140,11 +151,14 @@ proc check_views {temp} {
     assert {[lsort -stride 2 -index 0 [array get ::ViewMaster::states]] eq $pluginState}
     assert {[list [molinfo list] [molinfo $a get frame] [colorinfo category Display Background]] eq $scene}
 
-    set stage [file join $temp saved]
-    set stageAll [file join $temp all]
-    file mkdir $stage $stageAll
-    ::portable_snapshot::stage_views $stage $chosen
-    ::portable_snapshot::stage_views $stageAll $snapshot
+    set savedBundle [file join $temp saved]
+    set allBundle [file join $temp all]
+    set result [portable_save $savedBundle -views {viewmaster:5 viewmaster:3 viewmaster:5}]
+    assert {[dict get $result views] eq {viewmaster:5 viewmaster:3}}
+    set result [portable_save $allBundle -views all]
+    assert {[dict get $result views] eq {current viewmaster:3 viewmaster:5}}
+    set moved [file join $temp "Moved views \u00e9"]
+    file rename -- $savedBundle $moved
 
     # A positional record rewrite invalidates identity even if it has the same length.
     set ::ViewMaster::states(5,frames) $::ViewMaster::states(5,frames)
@@ -154,22 +168,29 @@ proc check_views {temp} {
     package forget ViewMaster
     mol delete all
 
-    set result [source [file join $stage restore.tcl]]
+    set result [source [file join $moved restore.tcl]]
     assert {[dict get $result view] eq "viewmaster:5"}
     assert {[portable_view list] eq {{id viewmaster:5 note {Beta third frame}} {id viewmaster:3 note {Alpha first frame}}}}
     set beta [dict get $result molecules m0]
     set alpha [dict get $result molecules m1]
-    assert {[molinfo $beta get {displayed frame}] eq {1 2}}
+    assert {$beta != $b && $alpha != $a}
+    assert {[molinfo $beta get {displayed frame numframes}] eq {1 2 3}}
+    assert {[mol showperiodic $beta 0] eq "xX" && [mol numperiodic $beta 0] == 2}
+    set selection [atomselect $beta all frame 2]
+    assert {[$selection get x] eq {12.25 22.5} && [$selection get user3] eq {2.0 3.0}}
+    $selection delete
+    assert {[molinfo $beta get a] == 32 && [molinfo $beta get alpha] == 80}
     assert {![molinfo $alpha get displayed]}
     assert {[colorinfo category Display Background] eq "white"}
     assert {[lindex [molinfo $beta get global_matrix] 0] eq
         [lindex [dict get $chosen views viewmaster:5 molecules m0 transforms] 3]}
     portable_view show viewmaster:3
-    assert {[molinfo $alpha get {displayed frame}] eq {1 0}}
+    assert {[molinfo $alpha get {displayed frame numframes}] eq {1 0 3}}
+    assert {[molinfo $alpha get a] == 30 && [molinfo $alpha get gamma] == 95}
     assert {![molinfo $beta get displayed]}
     assert {[colorinfo category Display Background] eq "black"}
     assert {[lindex [material settings Opaque] 5] == 0.75}
-    set result [source [file join $stageAll restore.tcl]]
+    set result [source [file join $allBundle restore.tcl]]
     assert {[dict get $result view] eq "current"}
     assert {[colorinfo category Display Background] eq "blue"}
     assert {[llength [portable_view list]] == 3}
