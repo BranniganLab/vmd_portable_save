@@ -15,3 +15,6 @@ effects, or error conditions that callers need to understand.
 Assume readers are fluent in VMD, Tcl, and standard command-line conventions.
 Skip explanations of placeholder paths, quoting, and routine filesystem
 operations. Document only tool-specific behavior and constraints.
+
+Identify where to run command examples. Distinguish the VMD Tk Console from
+the system terminal.

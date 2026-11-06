@@ -7,13 +7,16 @@ VMD can load the saved scene using the files inside the bundle.
 
 ## Save
 
+In the VMD Tk Console, use `portable_save` to create a snapshot directory
+from the current view.
+
 ```tcl
 source {/path/to/vmd_portable_save/portable_save.tcl}
-portable_save {/path/to/my-snapshot}
+portable_save {/path/to/outputdir}
 ```
 
-By default, `portable_save` captures the current view and accepts a new or
-empty destination. Use `-overwrite 1` to replace a recognized bundle.
+An existing empty directory is also accepted. Use `-overwrite 1` to replace
+a recognized bundle.
 
 ### Save multiple views
 
@@ -33,10 +36,10 @@ Cancel aborts the save.
 
 ## Load
 
-Source the bundle’s `load.tcl`.
+Source the bundle’s `load.tcl` in the VMD Tk Console.
 
 ```tcl
-source {/path/to/my-snapshot/load.tcl}
+source {/path/to/outputdir/load.tcl}
 ```
 
 You can also load into a session with molecules already open. VMD keeps those
@@ -73,7 +76,7 @@ you can explicitly request best effort:
 ```tcl
 set portable_load_policy best-effort
 try {
-    source {/path/to/my-snapshot/load.tcl}
+    source {/path/to/outputdir/load.tcl}
 } finally {
     unset portable_load_policy
 }
@@ -85,5 +88,5 @@ data must pass validation under either policy.
 ## Compatibility and tests
 
 See the [verification report](docs/verification.md) for tested versions,
-known gaps, and test commands. See the
+known gaps, and test commands to run in your system terminal. See the
 [bundle format](docs/bundle-format-v1.md) for the full command reference.
