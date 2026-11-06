@@ -528,7 +528,7 @@ proc ::portable_load::apply_view {view mapping policy diagnosticsVar} {
 }
 
 # Load the bundle. On reconstruction failure remove newly created molecules.
-proc ::portable_load::load {root policy} {
+proc ::portable_load::load {root policy {viewID {}}} {
     if {$policy ni {strict best-effort}} {
         fail ARGUMENT "Unknown load policy '$policy'."
     }
@@ -541,6 +541,12 @@ proc ::portable_load::load {root policy} {
         fail DATA "Cannot read snapshot at $root: $message"
     }
     set manifest [dict get $bundle manifest]
+    if {$viewID eq ""} {
+        set viewID [dict get $manifest initialView]
+    }
+    if {![dict exists $bundle views $viewID]} {
+        fail ARGUMENT "Unknown view '$viewID'. Available views: [dict keys [dict get $bundle views]]."
+    }
     set diagnostics [dict get $manifest diagnostics]
     set bundle [preflight_visual $bundle $policy diagnostics]
     set existing [molinfo list]
@@ -570,7 +576,7 @@ proc ::portable_load::load {root policy} {
             populate $molid $data
         }
         apply_shared [dict get $bundle shared] $policy diagnostics
-        apply_view [dict get $bundle views [dict get $manifest initialView]] $mapping $policy diagnostics
+        apply_view [dict get $bundle views $viewID] $mapping $policy diagnostics
     } on error {message options} {
         foreach molid [molinfo list] {
             if {$molid ni $existing} {
@@ -588,8 +594,8 @@ proc ::portable_load::load {root policy} {
     }
     variable active
     set active [dict create catalog [dict get $bundle catalog] \
-        views [dict get $bundle views] mapping $mapping policy $policy]
-    return [dict create directory $root view [dict get $manifest initialView] \
+        views [dict get $bundle views] mapping $mapping policy $policy directory $root]
+    return [dict create directory $root view $viewID views [dict keys [dict get $bundle views]] \
         molecules $mapping diagnostics $diagnostics]
 }
 
@@ -613,11 +619,68 @@ proc ::portable_view {command args} {
             set diagnostics {}
             ::portable_load::apply_view [dict get $active views $id] [dict get $active mapping] \
                 [dict get $active policy] diagnostics
-            return [dict create view $id diagnostics $diagnostics]
+            return [dict create directory [dict get $active directory] view $id \
+                views [dict keys [dict get $active views]] molecules [dict get $active mapping] diagnostics $diagnostics]
         }
         ::portable_load::fail ARGUMENT "Unknown view '$id'. Available views: [dict keys [dict get $active views]]."
     }
     ::portable_load::fail ARGUMENT "Use portable_view list or portable_view show id."
+}
+
+# Load a snapshot directory, inspect its catalog, or operate on the active snapshot.
+# Listing creates no molecules. Switching reuses the active snapshot's molecules.
+proc ::portable_load {args} {
+    set directory {}
+    if {[llength $args] && ![string match -* [lindex $args 0]]} {
+        set directory [file normalize [lindex $args 0]]
+        set args [lrange $args 1 end]
+    }
+    set options [dict create -list 0 -view {} -compatibility strict]
+    set seen {}
+    while {[llength $args]} {
+        set option [lindex $args 0]
+        set args [lrange $args 1 end]
+        if {![dict exists $options $option] || $option in $seen} {
+            ::portable_load::fail ARGUMENT "Unknown or repeated option '$option'."
+        }
+        lappend seen $option
+        if {$option eq "-list"} {
+            dict set options -list 1
+        } else {
+            if {![llength $args] || [string match -* [lindex $args 0]]} {
+                ::portable_load::fail ARGUMENT "Option $option requires a value."
+            }
+            dict set options $option [lindex $args 0]
+            set args [lrange $args 1 end]
+        }
+    }
+    if {[dict get $options -compatibility] ni {strict best-effort}} {
+        ::portable_load::fail ARGUMENT "Use -compatibility strict or best-effort."
+    }
+    if {[dict get $options -list]} {
+        if {[llength $seen] != 1} {
+            ::portable_load::fail ARGUMENT "Use -list without other options."
+        }
+        if {$directory eq ""} {
+            return [portable_view list]
+        }
+        return [dict get [::portable_load::preflight $directory] catalog]
+    }
+    if {$directory eq ""} {
+        if {$seen ne "-view" || [dict get $options -view] eq ""} {
+            ::portable_load::fail ARGUMENT "Provide inputdir, or use -list or -view with an active snapshot."
+        }
+        return [portable_view show [dict get $options -view]]
+    }
+    if {"-view" in $seen && [dict get $options -view] eq ""} {
+        ::portable_load::fail ARGUMENT "Option -view requires a view ID."
+    }
+    return [::portable_load::load $directory [dict get $options -compatibility] [dict get $options -view]]
+}
+
+# Register commands without loading when sourced by portable_save.tcl.
+if {[info exists portable_load_library_only] && $portable_load_library_only} {
+    return
 }
 
 return [::portable_load::load [file dirname [file normalize [info script]]] \

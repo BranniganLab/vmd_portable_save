@@ -57,16 +57,16 @@ portable_save /path/to/bundle -views all
 portable_save /path/to/bundle -views {viewmaster:2 viewmaster:5}
 portable_save /path/to/bundle -overwrite 1
 portable_save /path/to/bundle -psf {0 auto}
-portable_save_views
+portable_save -list
 
-# The entrypoint loads the bundle using strict compatibility by default.
-source /path/to/bundle/load.tcl
-portable_view list
-portable_view show viewmaster:2
+# Loading uses strict compatibility by default.
+portable_load /path/to/bundle
+portable_load -list
+portable_load -view viewmaster:2
 ```
 
 `all` means all available ViewMaster views plus the current view. Explicit lists
-select saved views only. `portable_save_views` returns IDs and notes, with `current`
+select saved views only. `portable_save -list` returns IDs and notes, with `current`
 listed separately. IDs are identifiers, not array positions. Duplicate requested
 IDs are collapsed while preserving order; unknown IDs fail before export.
 
@@ -215,7 +215,7 @@ remain unverified.
 
 ## Checkpoint 5 verification
 
-`portable_save_views` lists the current view and the ViewMaster 2.6 catalog.
+`portable_save -list` lists the current view and the ViewMaster 2.6 catalog.
 The internal `::portable_snapshot::capture_views` accepts `current`, `all`,
 or an ordered list of saved IDs. Pass its result to
 `::portable_snapshot::stage_views` to write the selected views. The staged
@@ -223,7 +223,7 @@ load program loads the first view and supports `portable_view list` and
 `portable_view show id` without ViewMaster.
 
 Load ViewMaster before sourcing `portable_save.tcl`, or call
-`portable_save_views` after ViewMaster loads. The adapter observes successful
+`portable_save -list` after ViewMaster loads. The adapter observes successful
 ViewMaster saves and remembers their live molecule IDs. A catalog created
 before observation, imported or duplicated views without recorded IDs, a
 changed molecule list, or rewritten positional records can require explicit
@@ -297,3 +297,16 @@ text-mode VMD checks passed on the local macOS build. The
 [verification report](verification.md) records the test procedure, actual
 coverage, and open gaps. The [quick start](../README.md) covers save,
 relocation, load, view selection, and optional topology files.
+
+## Parallel command interface
+
+Sourcing `portable_save.tcl` registers `portable_save` and `portable_load`.
+Both use a directory followed by options, and `-list` lists view IDs and notes.
+Loading accepts `-view` and `-compatibility`. Without a directory, loading
+supports listing or switching the active snapshot's views. The loader's
+directory form always creates a new imported set. Existing self-contained
+snapshot entrypoints remain supported.
+
+The VMD view integration check covers file-catalog listing without molecule
+creation, explicit initial-view selection, active-view switching without
+duplicates, invalid flag combinations, and the original command aliases.

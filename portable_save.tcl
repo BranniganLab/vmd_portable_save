@@ -1,6 +1,6 @@
 # Scene capture and molecular record export for portable snapshots.
 namespace eval ::portable_snapshot {
-    variable loadsource [file join [file dirname [file normalize [info script]]] load.tcl]
+    variable loadSource [file join [file dirname [file normalize [info script]]] load.tcl]
 }
 
 # Return inclusion metadata, current view, shared settings, and omission diagnostics.
@@ -256,7 +256,7 @@ proc ::portable_snapshot::stage_current {stage snapshot {topologyPaths {}}} {
 # Write an ordered view catalog in an empty private stage. Optional topology paths are
 # keyed by bundle-local molecule ID. The caller owns cleanup and publication.
 proc ::portable_snapshot::stage_views {stage snapshot {topologyPaths {}}} {
-    variable loadsource
+    variable loadSource
     if {![file isdirectory $stage] || [llength [lsearch -all -inline -not -regexp \
         [glob -nocomplain -tails -directory $stage * .*] {^\.\.?$}]]} {
         return -code error -errorcode {PORTABLE_SNAPSHOT DESTINATION} \
@@ -307,7 +307,7 @@ proc ::portable_snapshot::stage_views {stage snapshot {topologyPaths {}}} {
             molecules $molecules views $catalog \
             shared shared.tcldata diagnostics [dict get $snapshot diagnostics]]
     }
-    file copy -- $loadsource [file join $stage load.tcl]
+    file copy -- $loadSource [file join $stage load.tcl]
 }
 
 # Remember the exact VMD IDs for a view saved while this adapter is watching.
@@ -352,7 +352,7 @@ proc ::portable_snapshot::watch_viewmaster {} {
 }
 
 # Return the live view and the initialized ViewMaster catalog, in display order.
-proc ::portable_save_views {} {
+proc ::portable_snapshot::list_views {} {
     ::portable_snapshot::watch_viewmaster
     set catalog {{id current note {}}}
     if {![info exists ::ViewMaster::viewlist]} {
@@ -369,6 +369,11 @@ proc ::portable_save_views {} {
         lappend catalog [dict create id viewmaster:$id note $note]
     }
     return $catalog
+}
+
+# Preserve the original listing command for existing callers.
+proc ::portable_save_views {} {
+    return [::portable_snapshot::list_views]
 }
 
 # Decode ViewMaster 2.6's list of key/value pairs into a dictionary.
@@ -457,7 +462,7 @@ proc ::portable_snapshot::capture_views {{request current}} {
     if {$request eq "current"} {
         set catalog {{id current note {}}}
     } else {
-        set catalog [portable_save_views]
+        set catalog [list_views]
     }
     foreach entry $catalog {
         dict set available [dict get $entry id] $entry
@@ -734,11 +739,11 @@ proc ::portable_snapshot::directory_entries {path} {
 
 # Read a bundle through the repository validator without executing destination code.
 proc ::portable_snapshot::validate_stage {directory} {
-    variable loadsource
+    variable loadSource
     # Evaluate the trusted repository code with the staged location passed separately.
     set portable_load_preflight_only 1
     set portable_load_validation_root $directory
-    return [source $loadsource]
+    return [source $loadSource]
 }
 
 # Check a directory against the exact layout declared by validated manifest data.
@@ -877,6 +882,13 @@ proc ::portable_snapshot::publish {stage destination exists} {
 
 # Capture and publish a portable bundle. Reject unknown or repeated options and unsafe destinations.
 proc ::portable_save {directory args} {
+    if {$directory eq "-list"} {
+        if {[llength $args]} {
+            return -code error -errorcode {PORTABLE_SNAPSHOT ARGUMENT} \
+                "Use portable_save -list without a destination or other options."
+        }
+        return [::portable_snapshot::list_views]
+    }
     set options [dict create -views current -overwrite 0 -psf {} -topology {}]
     set seen {}
     if {[llength $args] % 2} {
@@ -932,3 +944,12 @@ proc ::portable_save {directory args} {
     }
     return [dict create directory $destination views [dict keys [dict get $snapshot views]] diagnostics $diagnostics]
 }
+
+# Register the snapshot loader without loading a snapshot during tool setup.
+proc ::portable_snapshot::register_loader {} {
+    variable loadSource
+    set portable_load_library_only 1
+    source $loadSource
+}
+
+::portable_snapshot::register_loader

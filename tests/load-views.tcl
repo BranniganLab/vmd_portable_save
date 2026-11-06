@@ -97,6 +97,10 @@ proc check_mapping {a b c} {
 
 # Save two distinct ViewMaster states, export their union, and switch without the plugin.
 proc check_views {temp} {
+    foreach command {{portable_load -list} {portable_load -view current}} {
+        set failed [catch {{*}$command} reason options]
+        assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT ARGUMENT}}
+    }
     set a [fixture_molecule Alpha]
     set b [fixture_molecule Beta]
     set c [fixture_molecule Gamma]
@@ -133,7 +137,12 @@ proc check_views {temp} {
     set pluginState [lsort -stride 2 -index 0 [array get ::ViewMaster::states]]
     set scene [list [molinfo list] [molinfo $a get frame] [colorinfo category Display Background]]
 
-    set catalog [portable_save_views]
+    set beforeListing [::portable_snapshot::directory_entries $temp]
+    set catalog [portable_save -list]
+    assert {[::portable_snapshot::directory_entries $temp] eq $beforeListing}
+    assert {$catalog eq [portable_save_views]}
+    set rejected [catch {portable_save -list unexpected} reason options]
+    assert {$rejected && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT ARGUMENT}}
     assert {[lmap entry $catalog {dict get $entry id}] eq {current viewmaster:2 viewmaster:3 viewmaster:5}}
     set rejected [catch {::portable_snapshot::capture_views {viewmaster:99}} reason options]
     assert {$rejected && [string match {*viewmaster:99*Available views*} $reason]}
@@ -168,9 +177,16 @@ proc check_views {temp} {
     package forget ViewMaster
     mol delete all
 
-    set result [source [file join $moved load.tcl]]
+    set before [molinfo list]
+    set catalog [portable_load $moved -list]
+    assert {[molinfo list] eq $before}
+    assert {[lmap entry $catalog {dict get $entry id}] eq {viewmaster:5 viewmaster:3}}
+    set rejected [catch {portable_load $moved -view nonexistent} reason options]
+    assert {$rejected && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT ARGUMENT}}
+    assert {[molinfo list] eq $before}
+    set result [portable_load $moved]
     assert {[dict get $result view] eq "viewmaster:5"}
-    assert {[portable_view list] eq {{id viewmaster:5 note {Beta third frame}} {id viewmaster:3 note {Alpha first frame}}}}
+    assert {[portable_load -list] eq {{id viewmaster:5 note {Beta third frame}} {id viewmaster:3 note {Alpha first frame}}}}
     set beta [dict get $result molecules m0]
     set alpha [dict get $result molecules m1]
     assert {$beta != $b && $alpha != $a}
@@ -184,16 +200,24 @@ proc check_views {temp} {
     assert {[colorinfo category Display Background] eq "white"}
     assert {[lindex [molinfo $beta get global_matrix] 0] eq
         [lindex [dict get $chosen views viewmaster:5 molecules m0 transforms] 3]}
-    portable_view show viewmaster:3
+    set before [molinfo list]
+    portable_load -view viewmaster:3
+    assert {[molinfo list] eq $before}
     assert {[molinfo $alpha get {displayed frame numframes}] eq {1 0 3}}
     assert {[molinfo $alpha get a] == 30 && [molinfo $alpha get gamma] == 95}
     assert {![molinfo $beta get displayed]}
     assert {[colorinfo category Display Background] eq "black"}
     assert {[lindex [material settings Opaque] 5] == 0.75}
-    set result [source [file join $allBundle load.tcl]]
-    assert {[dict get $result view] eq "current"}
+    set result [portable_load $allBundle -view viewmaster:3 -compatibility best-effort]
+    assert {[dict get $result view] eq "viewmaster:3"}
+    assert {[dict get $result views] eq {current viewmaster:3 viewmaster:5}}
+    portable_load -view current
     assert {[colorinfo category Display Background] eq "blue"}
-    assert {[llength [portable_view list]] == 3}
+    foreach bad {{-list -view current} {-view} {-compatibility wrong} {-list -list}} {
+        set rejected [catch {portable_load {*}$bad} reason options]
+        assert {$rejected && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT ARGUMENT}}
+    }
+    assert {[llength [portable_load -list]] == 3}
 }
 
 if {[catch {

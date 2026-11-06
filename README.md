@@ -14,29 +14,33 @@ Run these commands in the VMD Tk Console.
    portable_save {/path/to/outputdir}
    ```
 
-2. Load the snapshot in VMD.
+2. Load the saved directory as a snapshot in VMD.
 
    ```tcl
-   source {/path/to/outputdir/load.tcl}
+   portable_load {/path/to/inputdir}
    ```
 
    Existing molecules are retained. Global appearance may change.
+
+   Sourcing the tool registers both commands. On a machine without the tool,
+   source the snapshot's `load.tcl` to load it and register `portable_load`.
 
 ## Command syntax
 
 **Save**
 
 ```text
-portable_save outputdir ?-views selection? ?-overwrite 0|1? ?-psf moleculeMap? ?-topology moleculeMap?
-portable_save_views
+portable_save outputdir [options]
+portable_save -list
 ```
 
 **Load**
 
-```tcl
-source {/path/to/outputdir/load.tcl}
-portable_view list
-portable_view show viewID
+```text
+portable_load inputdir [options]
+portable_load inputdir -list
+portable_load -list
+portable_load -view viewID
 ```
 
 The first selected view opens on load. Any included topology is loaded
@@ -49,6 +53,7 @@ must have the corresponding topology reader.
 
 | Option | Values | Default | Effect |
 | --- | --- | --- | --- |
+| `-list` | No value | — | Lists available view IDs and notes. Use alone, without an output directory. Creates no files. |
 | `-views` | `current`, `all`, or an ordered list of saved ViewMaster IDs | `current` | Selects views. `all` includes the current view first. |
 | `-overwrite` | `0` or `1` | `0` | Accepts new or empty directories. `1` also permits replacing a snapshot directory containing exactly the expected files. |
 | `-psf` | Dictionary mapping live VMD molecule IDs to `auto` or absolute PSF paths | Empty dictionary | Includes PSF files as topology bases. |
@@ -59,11 +64,11 @@ loaded file list. Graphical VMD can prompt for a file if autodiscovery fails.
 
 **Load**
 
-Set the Tcl variable below before sourcing `load.tcl`.
-
-| Variable | Values | Default | Effect |
+| Option | Values | Default | Effect |
 | --- | --- | --- | --- |
-| `portable_load_policy` | `strict` or `best-effort` | `strict` | Strict mode rejects detected unsupported visual capabilities. Best effort reports visual omissions in the load result's `diagnostics`. |
+| `-list` | No value | — | Lists views in `inputdir` without loading molecules. Without a directory, lists views in the active snapshot. Use alone. |
+| `-view` | One view ID | Snapshot's initial view | Chooses the view to open. Without a directory, switches the active snapshot's view using its existing molecules. |
+| `-compatibility` | `strict` or `best-effort` | `strict` | Controls compatibility checks when loading a directory. Best effort reports visual omissions in `diagnostics`. |
 
 Required molecular data must pass validation under either policy.
 
@@ -77,7 +82,7 @@ Run these examples in the VMD Tk Console.
 
    ```tcl
    source {/path/to/vmd_portable_save/portable_save.tcl}
-   portable_save_views
+   portable_save -list
    ```
 
 2. Run one of the following commands.
@@ -119,14 +124,14 @@ Run these examples in the VMD Tk Console.
 1. Load the snapshot and list its view IDs.
 
    ```tcl
-   source {/path/to/outputdir/load.tcl}
-   portable_view list
+   portable_load {/path/to/inputdir}
+   portable_load -list
    ```
 
-2. Pass an ID from that list to `portable_view show`.
+2. Pass an ID from that list to `portable_load -view`.
 
    ```tcl
-   portable_view show viewmaster:1
+   portable_load -view viewmaster:1
    ```
 
 ### Load in best-effort mode
@@ -134,12 +139,7 @@ Run these examples in the VMD Tk Console.
 1. Set the load policy and capture the result.
 
    ```tcl
-   set portable_load_policy best-effort
-   try {
-       set result [source {/path/to/outputdir/load.tcl}]
-   } finally {
-       unset portable_load_policy
-   }
+   set result [portable_load {/path/to/inputdir} -compatibility best-effort]
    ```
 
 2. Inspect the diagnostics for omissions.

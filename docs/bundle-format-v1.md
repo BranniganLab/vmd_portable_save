@@ -15,31 +15,33 @@
   PSF, AMBER `.prmtop`/`.parm7`, and GROMACS `.tpr`. Use `auto` to select a
   readable topology reported by VMD or provide an absolute path. An ID may
   appear in only one topology option.
-- `portable_save_views` returns an ordered Tcl list of dictionaries with keys
+- `portable_save -list` returns an ordered Tcl list of dictionaries with keys
   `id` and `note`. The first entry is `{id current note {}}`. With no available
   ViewMaster catalog, return that entry alone. If an initialized catalog uses an
   unsupported schema, report the adapter error.
 - Successful save returns a dictionary with `directory` (normalized absolute
   destination), `views` (ordered IDs), and `diagnostics` (ordered list).
-- Sourcing `load.tcl` immediately loads in strict mode. To opt in to
-  best effort, source it in a Tcl procedure with a local policy variable:
+- Sourcing `portable_save.tcl` registers both public commands.
+  `portable_load directory ?-view id? ?-compatibility strict|best-effort?`
+  loads a snapshot. It opens the initial view unless `-view` specifies another
+  ID. Compatibility defaults to `strict`.
+- `portable_load directory -list` validates and lists a snapshot's catalog
+  without creating molecules. `portable_load -list` lists the active catalog.
+  Both return the same ordered ID-and-note schema as `portable_save -list`.
+  The `-list` flag cannot be combined with other options.
+- `portable_load -view id` switches the active snapshot's view using its
+  existing molecules and load policy. A directory is required to specify
+  `-compatibility`. Only a successful load replaces the active catalog.
+- Successful loads and switches return `directory`, `views` (ordered IDs),
+  `view` (displayed ID), `molecules` (bundle ID to VMD molid dictionary),
+  and `diagnostics`. Missing values, repeated options, unknown options and
+  unknown views raise argument errors.
+- Sourcing a snapshot's self-contained `load.tcl` remains supported and
+  immediately loads it, registering `portable_load`. This entrypoint reads
+  `portable_load_policy` from the sourcing scope, defaulting to `strict`.
+  The caller owns that variable. Existing `portable_view list/show` and
+  `portable_save_views` calls remain available for compatibility.
 
-  ```tcl
-  proc load_best_effort {entrypoint} {
-      set portable_load_policy best-effort
-      source $entrypoint
-  }
-  load_best_effort {/path/to/bundle/load.tcl}
-  ```
-
-  The entrypoint reads `portable_load_policy` in the sourcing scope. The only
-  values are `strict` and `best-effort`; absence means `strict`. The caller owns
-  the variable. The script resolves its directory from `info script`.
-- Successful load returns a dictionary with `directory`, `view` (initial
-  ID), `molecules` (bundle ID to VMD molid dictionary), and `diagnostics`.
-  `portable_view list` returns the same entry schema as `portable_save_views`,
-  in bundle order. `portable_view show id` returns `view` and `diagnostics`.
-  The loaded catalog retains the policy used during load.
 - Every diagnostic has `code`, `subject`, `action`, and `message`. Actions are
   `warn`, `omit`, or `substitute`. Emit the occupied-workspace warning before
   adding molecules and include it in the load result. Errors are Tcl errors
