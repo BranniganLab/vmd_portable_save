@@ -3,6 +3,66 @@ namespace eval ::portable_snapshot {
     variable loadSource [file join [file dirname [file normalize [info script]]] load.tcl]
 }
 
+# Select a format from VMD's loaded-file types and return it with any fallback explanation.
+# Prefer trajectory inputs over coordinate formats commonly loaded as structures.
+proc ::portable_snapshot::trajectory_format {molid} {
+    set trajectories {}
+    set coordinates {}
+    foreach type [lindex [molinfo $molid get filetype] 0] {
+        set type [string tolower $type]
+        switch -exact -- $type {
+            {} - psf - parm - parm7 - prmtop - tpr - top { continue }
+            pdb - gro - mol2 - cif - mmcif - pqr - bgf - cor {
+                lappend coordinates $type
+            }
+            default { lappend trajectories $type }
+        }
+    }
+    if {[llength $trajectories] == 0} {
+        set trajectories $coordinates
+    }
+    set formats [lsort -unique $trajectories]
+    switch [llength $formats] {
+        0 { return [dict create format dcd fallback {Selected DCD because no source trajectory format was found.}] }
+        1 { return [dict create format [lindex $formats 0] fallback {}] }
+        default {
+            return [dict create format dcd fallback "Selected DCD because source formats are mixed ([join $formats {, }])."]
+        }
+    }
+}
+
+# Write all live frames in order to a new file in the staging folder.
+# Return format, fallback explanation, filename, and frame count. On writer failure,
+# remove partial output and report the molecule and format. Zero frames need no file.
+proc ::portable_snapshot::export_trajectory {folder molid} {
+    set result [trajectory_format $molid]
+    set format [dict get $result format]
+    set count [molinfo $molid get numframes]
+    dict set result frameCount $count
+    dict set result file {}
+    if {$count == 0} {
+        return $result
+    }
+    set name trajectory.$format
+    set path [file join $folder $name]
+    if {![file isdirectory $folder] || ![catch {file lstat $path existing}]} {
+        return -code error -errorcode {PORTABLE_SNAPSHOT DESTINATION} \
+            "Cannot create the $format trajectory for molecule $molid at $path."
+    }
+    try {
+        set written [animate write $format $path beg 0 end [expr {$count - 1}] skip 1 waitfor all $molid]
+        if {$written ne $count || ![file isfile $path] || [file size $path] == 0} {
+            error "The writer did not produce the requested $count frames (reported $written)."
+        }
+    } on error {message} {
+        file delete -- $path
+        return -code error -errorcode {PORTABLE_SNAPSHOT TRAJECTORY} \
+            "Could not export molecule $molid as $format. $message"
+    }
+    dict set result file $name
+    return $result
+}
+
 # Return inclusion metadata, current view, shared settings, and omission diagnostics.
 # Read the live VMD scene without changing it. Unsupported rep dependencies raise an error.
 proc ::portable_snapshot::capture_current {} {

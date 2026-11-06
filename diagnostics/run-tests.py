@@ -51,7 +51,12 @@ def classify_result(code, output):
 
 def main():
     """Discover VMD, run every check, and retain logs in a timestamped archive."""
+    tests = ['probe-empty-shutdown', 'probe-native-delete', 'probe-native-shutdown',
+             'probe-save-delete', 'probe-save-shutdown', 'probe-psf-dcd-delete',
+             'capture-current', 'export-molecules', 'export-trajectory', 'load-single',
+             'load-topology', 'load-views', 'save-safety']
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--test', choices=tests, help='run only the selected check')
     parser.add_argument('--vmd', default=os.environ.get('VMD', 'vmd'),
                         help='VMD executable (default: VMD environment variable or vmd on PATH)')
     parser.add_argument('--timeout', type=int, default=180,
@@ -75,10 +80,7 @@ def main():
         env.pop('VMD_TEST_TOPOLOGY', None)
         env.pop('VMD_TEST_COORDINATES', None)
         env['PORTABLE_PROBE_ROOT'] = temporary
-        for test in ['probe-empty-shutdown', 'probe-native-delete', 'probe-native-shutdown',
-                     'probe-save-delete', 'probe-save-shutdown', 'probe-psf-dcd-delete',
-                     'capture-current', 'export-molecules', 'load-single',
-                     'load-topology', 'load-views', 'save-safety']:
+        for test in [args.test] if args.test else tests:
             env['PORTABLE_TEST'] = test
             driver = 'crash-probe.tcl' if test.startswith('probe-') else 'test-driver.tcl'
             status = run_check([executable or args.vmd, '-dispdev', 'text', '-startup',

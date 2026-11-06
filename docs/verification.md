@@ -51,6 +51,20 @@ its check. No downloads or manual fixture preparation are required.
 The historical [standalone crash reproducer](../diagnostics/reproduce-psf-dcd-delete.tcl)
 uses `animate dup` and runs separately from these checks.
 
+### Check live trajectory export
+
+Run the focused export and deletion check from the repository root in the
+**Linux system terminal** with stable VMD 2.0.0.
+
+```bash
+python3 diagnostics/run-tests.py --vmd "$HOME/opt/vmd-2.0.0/bin/vmd" --test export-trajectory
+```
+
+The check writes the current frames after a coordinate edit and frame deletion,
+deletes the source molecule, then reads the exported trajectory and checks frame
+order and coordinates. It exercises the internal exporter ahead of version 2
+save and load integration.
+
 ### Diagnose a loaded scene
 
 These small automated checks do not reproduce a large trajectory. To log the
