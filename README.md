@@ -1,19 +1,22 @@
 # Portable VMD snapshots
 
 Save a VMD scene as a directory you can move and open in another VMD session.
-The bundle carries the coordinates, 
-graphical representations, camera settings, and display settings needed to display the saved views.
-Run the restore script to load use the files inside the bundle.
+The bundle includes molecular trajectories, periodic cells, representations,
+camera settings, custom colors, materials, and other scene display settings.
+Restore opens the saved scene using the files inside the bundle.
 
 ## Save and reopen a scene
 
-1. Load your molecules in graphical VMD and open the Tk Console.
-2. Source `portable_save.tcl` from this checkout, then choose a new directory
-   name in an existing writable parent. On the local checkout, for example:
+1. Download or clone this repository. Load your molecules in graphical VMD
+   and open the Tk Console.
+2. Replace `/path/to/vmd_portable_save` with the folder containing
+   `portable_save.tcl`. Replace `/path/to/my-snapshot` with a new or empty
+   directory in an existing writable parent. Keep the braces around paths,
+   especially if they contain spaces.
 
    ```tcl
-   source {/Users/grace/work/Research/Workshop/vmd_portable_save/vmd_portable_save/portable_save.tcl}
-   portable_save [file join [pwd] my-snapshot]
+   source {/path/to/vmd_portable_save/portable_save.tcl}
+   portable_save {/path/to/my-snapshot}
    ```
 
    The result includes the absolute directory path. You can move the entire
@@ -36,8 +39,8 @@ to list the current view and saved view IDs. Save everything or name saved
 views in the order you want them to appear:
 
 ```tcl
-portable_save [file join [pwd] all-views] -views all
-portable_save [file join [pwd] selected-views] -views {viewmaster:3 viewmaster:1}
+portable_save {/path/to/all-views} -views all
+portable_save {/path/to/selected-views} -views {viewmaster:3 viewmaster:1}
 ```
 
 Replace the example IDs with IDs from your list. The bundle opens on its first
@@ -57,11 +60,12 @@ Cancel stops the save. A bundle opens without a mapping dialog.
 
 The core atom and bond records are sufficient for ordinary restore. To use an
 original topology file as the base, pass a dictionary keyed by the live
-molecule IDs shown in VMD:
+molecule IDs shown in VMD. Replace `0` with the ID of the molecule you want
+to match to the topology file:
 
 ```tcl
-portable_save [file join [pwd] psf-snapshot] -psf {0 auto}
-portable_save [file join [pwd] amber-snapshot] -topology {0 {/path/to/system.prmtop}}
+portable_save {/path/to/psf-snapshot} -psf {0 auto}
+portable_save {/path/to/amber-snapshot} -topology {0 {/path/to/system.prmtop}}
 ```
 
 `auto` looks at VMD's loaded file list. If it cannot select a readable file,
