@@ -87,8 +87,16 @@ proc check_safety {temp} {
     assert {[::portable_load::read_data $manifestPath] eq $original}
     assert {[::portable_snapshot::directory_entries $temp] eq {bundle empty unrelated}}
 
-    # Simulate an existing bundle that uses the original entrypoint name.
-    file rename -- [file join $bundle load.tcl] [file join $bundle restore.tcl]
+    # Check version 1 rejection before replacing a valid version 2 configuration.
+    write_test_file $manifestPath [dict replace $original version 1]
+    set failed [catch {portable_load $bundle} message options]
+    assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT VERSION}}
+    assert {[string match {*included loader*} $message]}
+    set failed [catch {portable_save $bundle -overwrite 1} message options]
+    assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT DESTINATION}}
+    assert {[string match {*Choose a new destination*} $message]}
+    assert {[dict get [::portable_load::read_data $manifestPath] version] == 1}
+    write_test_file $manifestPath $original
     mol rename $molid Replacement
     portable_save $bundle -overwrite 1
     assert {[dict get [::portable_load::read_data $manifestPath] molecules m0 name] eq "Replacement"}
@@ -125,7 +133,16 @@ proc check_safety {temp} {
     assert {"current m0 representation 1" in $subjects}
     assert {[molinfo [dict get $result molecules m0] get numreps] == 1}
 
-    write_test_file [file join $bundle molecules m0 frames.tcldata] {{NaN 0 0 0 0 0 0} {0 0 0 0 0 0 0}}
+    dict unset shared display unsupported_test_setting
+    write_test_file $sharedPath $shared
+    dict set view molecules m0 reps [lrange $reps 0 end-1]
+    write_test_file $viewPath $view
+    set channel [open [file join $bundle molecules m0 channels.bin] r+b]
+    try {
+        puts -nonewline $channel [binary format H8 0000c07f]
+    } finally {
+        close $channel
+    }
     set before [molinfo list]
     foreach portable_load_policy {strict best-effort} {
         set failed [catch {source [file join $bundle load.tcl]} message options]

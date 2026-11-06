@@ -8,17 +8,6 @@ proc assert {condition} {
     }
 }
 
-# Read a complete UTF-8 Tcl data file without evaluating it.
-proc read_record {path} {
-    set channel [open $path r]
-    try {
-        fconfigure $channel -encoding utf-8 -translation lf
-        return [string trimright [read $channel] \n]
-    } finally {
-        close $channel
-    }
-}
-
 # Compare numeric rows recursively using the v1 absolute and relative tolerances.
 proc compare_numbers {actual expected} {
     assert {[llength $actual] == [llength $expected]}
@@ -67,51 +56,18 @@ proc make_molecule {name frameCount} {
 
 # Rebuild a scratch molecule from exported records, then compare it with the original.
 proc check_reload {stage source record} {
-    foreach field {atoms bonds frames cells} {
-        set path [dict get $record $field]
-        assert {[file pathtype $path] eq "relative"}
-        set $field [read_record [file join $stage $path]]
+    foreach field {atoms bonds channels cells} {
+        assert {[file pathtype [dict get $record $field]] eq "relative"}
     }
     set frameCount [dict get $record frameCount]
-    assert {[llength [split $frames \n]] == $frameCount}
-    assert {[llength [split $cells \n]] == $frameCount}
+    set data [::portable_load::read_molecule $stage [file tail [file dirname [dict get $record atoms]]] $record]
     set target [mol new atoms [dict get $record atomCount]]
     assert {$target != $source}
-    if {$frameCount > 0} {
-        mol addfile [file join tests fixtures two-atom.xyz] type xyz last [expr {$frameCount - 1}] waitfor all molid $target
-    }
+    ::portable_load::load_trajectory $target scratch $data
+    ::portable_load::populate $target $data
     set from [atomselect $source all]
     set to [atomselect $target all]
-    set fields [dict get $atoms fields]
-    # VMD exposes insertion as read-only. This fixture uses the default value.
-    foreach field $fields {
-        if {$field eq "insertion"} {
-            continue
-        }
-        set index [lsearch -exact $fields $field]
-        $to set $field [lmap row [dict get $atoms rows] {lindex $row $index}]
-    }
-    set neighbors {}
-    set orders {}
-    set types {}
-    foreach row $bonds {
-        set n {}
-        set o {}
-        set t {}
-        foreach triple $row {
-            lassign $triple neighbor order type
-            lappend n $neighbor
-            lappend o $order
-            lappend t $type
-        }
-        lappend neighbors $n
-        lappend orders $o
-        lappend types $t
-    }
-    $to setbonds $neighbors
-    $to setbondorders $orders
-    $to setbondtypes $types
-    mol reanalyze $target
+    set fields [dict get $data atoms fields]
     assert {[$from num] == [$to num] && [$to num] == 2}
     assert {[$to get $fields] eq [$from get $fields]}
     foreach getter {getbonds getbondorders getbondtypes} {
@@ -119,19 +75,15 @@ proc check_reload {stage source record} {
     }
 
     set initial [molinfo $source get frame]
-    set i 0
     set cellFields {a b c alpha beta gamma}
     set frameFields {x y z user user2 user3 user4}
-    foreach frame [split $frames \n] cell [split $cells \n] {
+    for {set i 0} {$i < $frameCount} {incr i} {
         $from frame $i
         $to frame $i
-        $to set $frameFields $frame
         molinfo $source set frame $i
         molinfo $target set frame $i
-        molinfo $target set $cellFields $cell
         compare_numbers [$to get $frameFields] [$from get $frameFields]
         compare_numbers [molinfo $target get $cellFields] [molinfo $source get $cellFields]
-        incr i
     }
     if {$frameCount > 0} {
         molinfo $source set frame $initial
@@ -156,8 +108,13 @@ proc run_export_check {stage} {
     assert {[molinfo $static get frame] == -1}
     assert {[atomselect list] eq $selections}
     assert {![dict exists $manifest m0 sourceMolid]}
-    set cells [read_record [file join $stage [dict get $manifest m0 cells]]]
-    compare_numbers [split $cells \n] {{10 11 12 90 90 90} {11.5 12.25 13.125 80 85 95} {0 0 0 90 90 90}}
+    set cells [open [file join $stage [dict get $manifest m0 cells]] rb]
+    try {
+        assert {[binary scan [read $cells] q* values] == 1}
+        compare_numbers $values {10 11 12 90 90 90 11.5 12.25 13.125 80 85 95 0 0 0 90 90 90}
+    } finally {
+        close $cells
+    }
     set failed [catch {::portable_snapshot::export_molecules $stage $molecules} reason options]
     assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT DESTINATION}}
     check_reload $stage $moving [dict get $manifest m0]

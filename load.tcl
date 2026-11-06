@@ -82,9 +82,9 @@ proc ::portable_load::check_psf {path atoms count} {
     }
 }
 
-# Preflight and load molecular records as data, including bonds and every frame.
+# Validate topology and file metadata. Return resolved paths without reading trajectories.
 proc ::portable_load::read_molecule {root id entry} {
-    require_keys $entry {name atomCount frameCount atoms bonds frames cells} $id
+    require_keys $entry {name atomCount frameCount atoms bonds trajectory channels cells} $id
     set count [dict get $entry atomCount]
     set frameCount [dict get $entry frameCount]
     if {![string is integer -strict $count] || $count <= 0 ||
@@ -92,7 +92,7 @@ proc ::portable_load::read_molecule {root id entry} {
         fail DATA "Invalid atom or frame count for $id."
     }
     set data {}
-    foreach field {atoms bonds frames cells} {
+    foreach field {atoms bonds} {
         set path [dict get $entry $field]
         dict set data $field [read_data [bundle_file $root $path molecules/$id/$field.tcldata]]
     }
@@ -137,29 +137,31 @@ proc ::portable_load::read_molecule {root id entry} {
             }
         }
     }
-    set frames [split [dict get $data frames] \n]
-    set cells [split [dict get $data cells] \n]
-    if {[llength $frames] != $frameCount || [llength $cells] != $frameCount} {
-        fail DATA "Wrong frame or cell count for $id."
+    set trajectory [dict get $entry trajectory]
+    require_keys $trajectory {format file} "$id trajectory"
+    set format [dict get $trajectory format]
+    set path [dict get $trajectory file]
+    if {![regexp {^[a-z0-9][a-z0-9_+-]*$} $format] || ($frameCount == 0 && $path ne "")} {
+        fail DATA "Invalid trajectory reference for $id."
     }
-    foreach frame $frames cell $cells {
-        if {[llength $frame] != $count} {
-            fail DATA "Wrong coordinate atom count for $id."
+    if {$frameCount > 0} {
+        set path [bundle_file $root $path molecules/$id/trajectory.$format]
+        if {[file size $path] == 0} {
+            fail DATA "Empty $format trajectory for $id."
         }
-        foreach row $frame {
-            numbers $row 7 "$id frame"
+        if {[list {mol file reader} $format] ni [plugin list {mol file reader}]} {
+            fail CAPABILITY "VMD lacks the $format trajectory reader for $id."
         }
-        numbers $cell 6 "$id cell"
+        dict set data trajectory [dict create format $format file $path]
     }
-    dict set data frames $frames
-    dict set data cells $cells
+    foreach field {channels cells} width [list [expr {16 * $count}] 48] {
+        set path [bundle_file $root [dict get $entry $field] molecules/$id/$field.bin]
+        if {[file size $path] != $frameCount * $width} {
+            fail DATA "Wrong binary record count in $id $field."
+        }
+        dict set data $field $path
+    }
     dict set data entry $entry
-    if {[dict exists $entry psf]} {
-        if {[dict exists $entry topology]} {
-            fail DATA "Multiple topology references for $id."
-        }
-        dict set entry topology [dict create type psf file [dict get $entry psf]]
-    }
     if {[dict exists $entry topology]} {
         set topology [dict get $entry topology]
         require_keys $topology {type file} "$id topology"
@@ -179,13 +181,61 @@ proc ::portable_load::read_molecule {root id entry} {
     return $data
 }
 
+# List real entries including dotfiles, excluding the directory navigation entries.
+proc ::portable_load::directory_entries {path} {
+    return [lsort -unique [lsearch -all -inline -not -regexp \
+        [glob -nocomplain -tails -directory $path * .*] {^\.\.?$}]]
+}
+
+# Check a directory against the exact layout declared by validated manifest data.
+proc ::portable_load::check_inventory {directory manifest} {
+    set top {manifest.tcldata load.tcl shared.tcldata views}
+    set molecules [dict get $manifest molecules]
+    if {[dict size $molecules]} {
+        lappend top molecules
+        if {[directory_entries [file join $directory molecules]] ne [lsort [dict keys $molecules]]} {
+            fail DATA "Unexpected entries in the molecules directory."
+        }
+    }
+    if {[directory_entries $directory] ne [lsort $top] ||
+        [file type [file join $directory load.tcl]] ne "file"} {
+        fail DATA "Unexpected configuration contents or invalid load entrypoint."
+    }
+    set views {}
+    foreach entry [dict get $manifest views] {
+        lappend views [file tail [dict get $entry file]]
+    }
+    if {[directory_entries [file join $directory views]] ne [lsort $views]} {
+        fail DATA "Unexpected entries in the views directory."
+    }
+    dict for {id entry} $molecules {
+        set files {atoms.tcldata bonds.tcldata cells.bin channels.bin}
+        if {[dict get $entry trajectory file] ne ""} {
+            lappend files [file tail [dict get $entry trajectory file]]
+        }
+        if {[dict exists $entry topology]} {
+            lappend files [file tail [dict get $entry topology file]]
+        }
+        if {[directory_entries [file join $directory molecules $id]] ne [lsort $files]} {
+            fail DATA "Unexpected files for molecule $id."
+        }
+    }
+}
+
 # Preflight the ordered view catalog, molecule files, and all frame references.
 proc ::portable_load::preflight {root} {
     set manifest [read_data [bundle_file $root manifest.tcldata manifest.tcldata]]
-    require_keys $manifest {owner version initialView molecules views shared diagnostics} manifest
-    if {[dict get $manifest owner] ne "portable-vmd-snapshot" || [dict get $manifest version] ne "1"} {
-        fail DATA "Unsupported full configuration owner or version in manifest.tcldata."
+    require_keys $manifest {owner version} manifest
+    if {[dict get $manifest owner] ne "portable-vmd-snapshot"} {
+        fail DATA "Unsupported full configuration owner in manifest.tcldata."
     }
+    if {[dict get $manifest version] eq "1"} {
+        fail VERSION "Version 1 full configurations require their included loader. Open the configuration with that loader before saving again."
+    }
+    if {[dict get $manifest version] ne "2"} {
+        fail VERSION "Unsupported full configuration version [dict get $manifest version]. Expected version 2."
+    }
+    require_keys $manifest {initialView molecules views shared diagnostics} manifest
     set catalog {}
     set views {}
     set index 0
@@ -216,6 +266,7 @@ proc ::portable_load::preflight {root} {
     dict for {id view} $views {
         validate_view $view $molecules
     }
+    check_inventory $root $manifest
     return [dict create manifest $manifest catalog $catalog molecules $molecules views $views shared $shared]
 }
 
@@ -376,17 +427,69 @@ proc ::portable_load::populate {molid data} {
         $selection setbondorders $orders
         $selection setbondtypes $types
         mol reanalyze $molid
-        set index 0
-        foreach frame [dict get $data frames] cell [dict get $data cells] {
-            animate dup $molid
-            $selection frame $index
-            $selection set {x y z user user2 user3 user4} $frame
-            molinfo $molid set frame $index
-            molinfo $molid set {a b c alpha beta gamma} $cell
-            incr index
+        if {[dict get $data entry frameCount] > 0} {
+            restore_auxiliary $molid $selection $data
         }
     } finally {
         $selection delete
+    }
+}
+
+# Read and validate a fixed-width binary record from a channel.
+proc ::portable_load::read_binary {channel bytes format width subject} {
+    set data [read $channel $bytes]
+    if {[string length $data] != $bytes || [binary scan $data $format values] != 1} {
+        fail DATA "Truncated binary record in $subject."
+    }
+    numbers $values $width $subject
+    return $values
+}
+
+# Restore four float32 user channels per atom and six float64 cell values per frame.
+# Read little-endian records incrementally and reject malformed data.
+proc ::portable_load::restore_auxiliary {molid selection data} {
+    set frames [dict get $data entry frameCount]
+    set atoms [dict get $data entry atomCount]
+    set channels [open [dict get $data channels] rb]
+    try {
+        set cells [open [dict get $data cells] rb]
+        try {
+            for {set frame 0} {$frame < $frames} {incr frame} {
+                set values [read_binary $channels [expr {16 * $atoms}] r* [expr {4 * $atoms}] \
+                    "molecule $molid user channels, frame $frame"]
+                set rows {}
+                foreach {user user2 user3 user4} $values {
+                    lappend rows [list $user $user2 $user3 $user4]
+                }
+                $selection frame $frame
+                $selection set {user user2 user3 user4} $rows
+                set cell [read_binary $cells 48 q6 6 "molecule $molid periodic cell, frame $frame"]
+                molinfo $molid set frame $frame
+                molinfo $molid set {a b c alpha beta gamma} $cell
+            }
+            if {[read $channels 1] ne "" || [read $cells 1] ne ""} {
+                fail DATA "Extra binary records for molecule $molid."
+            }
+        } finally {
+            close $cells
+        }
+    } finally {
+        close $channels
+    }
+}
+
+# Read the saved trajectory into a newly allocated molecule and check its dimensions.
+proc ::portable_load::load_trajectory {molid id data} {
+    if {[dict exists $data trajectory]} {
+        set type [dict get $data trajectory format]
+        set path [dict get $data trajectory file]
+        if {[catch {mol addfile $path type $type waitfor all molid $molid} message]} {
+            fail DATA "Cannot read $type trajectory for $id. $message"
+        }
+    }
+    if {[molinfo $molid get {numatoms numframes}] ne
+        [list [dict get $data entry atomCount] [dict get $data entry frameCount]]} {
+        fail DATA "Loaded trajectory atom or frame count differs from the manifest for $id."
     }
 }
 
@@ -573,6 +676,7 @@ proc ::portable_load::load {root policy {viewID {}}} {
             }
             dict set mapping $id $molid
             mol rename $molid [dict get $data entry name]
+            load_trajectory $molid $id $data
             populate $molid $data
         }
         apply_shared [dict get $bundle shared] $policy diagnostics

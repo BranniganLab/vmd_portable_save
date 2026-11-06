@@ -59,6 +59,11 @@ proc run_load_check {temp} {
     set snapshot [::portable_snapshot::capture_current]
     set stage [file join $temp stage]
     portable_save $stage -psf [dict create $source auto]
+    set manifest [::portable_load::read_data [file join $stage manifest.tcldata]]
+    assert {[dict get $manifest version] == 2}
+    assert {[dict get $manifest molecules m0 trajectory format] eq "dcd"}
+    assert {[dict get $manifest molecules m1 trajectory format] eq "xyz"}
+    assert {![file exists [file join $stage molecules m0 frames.tcldata]]}
     mol delete $source
     mol delete $plain
     file delete -- $psf $dcd
@@ -111,9 +116,9 @@ proc run_load_check {temp} {
     assert {[occupied_state $existing] eq $before}
 
     set beforeMolecules [molinfo list]
-    set path [file join $relocated molecules m0 cells.tcldata]
-    set channel [open $path w]
-    puts $channel {0 0 0 90 90 90}
+    set path [file join $relocated molecules m0 cells.bin]
+    set channel [open $path wb]
+    puts -nonewline $channel [binary format q6 {0 0 0 90 90 90}]
     close $channel
     set failed [catch {source [file join $relocated load.tcl]} message options]
     assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT DATA}}

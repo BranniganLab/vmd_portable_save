@@ -225,11 +225,18 @@ proc ::portable_snapshot::export_molecules {stage molecules} {
         dict for {id entry} $molecules {
             set folder [file join $root $id]
             file mkdir $folder
-            export_molecule $folder $entry
+            set trajectory [export_molecule $folder $entry]
             set record [dict remove $entry sourceMolid]
-            foreach field {atoms bonds frames cells} {
+            foreach field {atoms bonds} {
                 dict set record $field molecules/$id/$field.tcldata
             }
+            foreach field {channels cells} {
+                dict set record $field molecules/$id/$field.bin
+            }
+            if {[dict get $trajectory file] ne ""} {
+                dict set trajectory file molecules/$id/[dict get $trajectory file]
+            }
+            dict set record trajectory [dict remove $trajectory frameCount]
             dict set manifest $id $record
         }
     } on error {message options} {
@@ -241,19 +248,23 @@ proc ::portable_snapshot::export_molecules {stage molecules} {
     return $manifest
 }
 
-# Open a new UTF-8 record file, run the caller's writer with its channel, then close it.
-proc ::portable_snapshot::with_record_file {path channelVar body} {
+# Open a new text or binary record, run the caller's writer, and close the channel.
+proc ::portable_snapshot::with_record_file {path channelVar body {mode text}} {
     upvar 1 $channelVar channel
     set channel [open $path {WRONLY CREAT EXCL}]
     try {
-        fconfigure $channel -encoding utf-8 -translation lf
+        if {$mode eq "binary"} {
+            fconfigure $channel -translation binary
+        } else {
+            fconfigure $channel -encoding utf-8 -translation lf
+        }
         uplevel 1 $body
     } finally {
         close $channel
     }
 }
 
-# Export one captured molecule in atom and frame order. Always release the selection
+# Export one molecule and return its trajectory metadata. Always release the selection
 # and reset the original active frame after querying frame-local cell values.
 proc ::portable_snapshot::export_molecule {folder entry} {
     set molid [dict get $entry sourceMolid]
@@ -283,18 +294,25 @@ proc ::portable_snapshot::export_molecule {folder entry} {
             }
             puts $bonds $rows
         }
-        with_record_file [file join $folder frames.tcldata] frames {
-            with_record_file [file join $folder cells.tcldata] cells {
+        set trajectory [export_trajectory $folder $molid]
+        with_record_file [file join $folder channels.bin] channels {
+            with_record_file [file join $folder cells.bin] cells {
                 for {set frame 0} {$frame < $frameCount} {incr frame} {
                     $selection frame $frame
-                    puts $frames [$selection get {x y z user user2 user3 user4}]
+                    foreach row [$selection get {user user2 user3 user4}] {
+                        ::portable_load::numbers $row 4 "molecule $molid user channels, frame $frame"
+                        puts -nonewline $channels [binary format r4 $row]
+                    }
                     if {$frame != [molinfo $molid get frame]} {
                         molinfo $molid set frame $frame
                     }
-                    puts $cells [molinfo $molid get $cellFields]
+                    set cell [molinfo $molid get $cellFields]
+                    ::portable_load::numbers $cell 6 "molecule $molid periodic cell, frame $frame"
+                    puts -nonewline $cells [binary format q6 $cell]
                 }
-            }
-        }
+            } binary
+        } binary
+        return $trajectory
     } finally {
         try {
             if {[molinfo $molid get frame] != $originalFrame} {
@@ -314,7 +332,7 @@ proc ::portable_snapshot::stage_current {stage snapshot {topologyPaths {}}} {
 }
 
 # Write an ordered view catalog in an empty private stage. Optional topology paths are
-# keyed by bundle-local molecule ID. The caller owns cleanup and publication.
+# keyed by configuration molecule ID. Return diagnostics. The caller owns cleanup and publication.
 proc ::portable_snapshot::stage_views {stage snapshot {topologyPaths {}}} {
     variable loadSource
     if {![file isdirectory $stage] || [llength [lsearch -all -inline -not -regexp \
@@ -362,12 +380,22 @@ proc ::portable_snapshot::stage_views {stage snapshot {topologyPaths {}}} {
     with_record_file [file join $stage shared.tcldata] channel {
         puts $channel [dict get $snapshot shared]
     }
+    set diagnostics [dict get $snapshot diagnostics]
+    dict for {id entry} $molecules {
+        set trajectory [dict get $entry trajectory]
+        set fallback [dict get $trajectory fallback]
+        if {$fallback ne "" && [dict get $trajectory file] ne ""} {
+            lappend diagnostics [dict create code TRAJECTORY_FORMAT subject $id action fallback \
+                message "Molecule $id ([dict get $entry name]). $fallback"]
+        }
+    }
     with_record_file [file join $stage manifest.tcldata] channel {
-        puts $channel [dict create owner portable-vmd-snapshot version 1 initialView [dict get [lindex $catalog 0] id] \
+        puts $channel [dict create owner portable-vmd-snapshot version 2 initialView [dict get [lindex $catalog 0] id] \
             molecules $molecules views $catalog \
-            shared shared.tcldata diagnostics [dict get $snapshot diagnostics]]
+            shared shared.tcldata diagnostics $diagnostics]
     }
     file copy -- $loadSource [file join $stage load.tcl]
+    return $diagnostics
 }
 
 # Remember the exact VMD IDs for a view saved while this adapter is watching.
@@ -791,10 +819,9 @@ proc ::portable_snapshot::mapping_dialog {id reps frames live} {
 
 ::portable_snapshot::watch_viewmaster
 
-# List real entries including dotfiles, excluding the directory navigation entries.
+# List real entries, including dotfiles, in a destination or staging directory.
 proc ::portable_snapshot::directory_entries {path} {
-    return [lsort -unique [lsearch -all -inline -not -regexp \
-        [glob -nocomplain -tails -directory $path * .*] {^\.\.?$}]]
+    tailcall ::portable_load::directory_entries $path
 }
 
 # Read a bundle through the repository validator without executing destination code.
@@ -804,46 +831,6 @@ proc ::portable_snapshot::validate_stage {directory} {
     set portable_load_preflight_only 1
     set portable_load_validation_root $directory
     return [source $loadSource]
-}
-
-# Check a directory against the exact layout declared by validated manifest data.
-proc ::portable_snapshot::check_inventory {directory bundle} {
-    set manifest [dict get $bundle manifest]
-    set entrypoint load.tcl
-    # Recognize the entrypoint name used by bundles saved before the rename.
-    if {"load.tcl" ni [directory_entries $directory]} {
-        set entrypoint restore.tcl
-    }
-    set top [list manifest.tcldata $entrypoint shared.tcldata views]
-    set molecules [dict get $manifest molecules]
-    if {[dict size $molecules]} {
-        lappend top molecules
-        if {[directory_entries [file join $directory molecules]] ne [lsort [dict keys $molecules]]} {
-            error "Unexpected entries in the molecules directory."
-        }
-    }
-    if {[directory_entries $directory] ne [lsort $top] ||
-        [file type [file join $directory $entrypoint]] ne "file"} {
-        error "Unexpected configuration contents or invalid load entrypoint."
-    }
-    set views {}
-    foreach entry [dict get $manifest views] {
-        lappend views [file tail [dict get $entry file]]
-    }
-    if {[directory_entries [file join $directory views]] ne [lsort $views]} {
-        error "Unexpected entries in the views directory."
-    }
-    dict for {id entry} $molecules {
-        set files {atoms.tcldata bonds.tcldata cells.tcldata frames.tcldata}
-        if {[dict exists $entry topology]} {
-            lappend files [file tail [dict get $entry topology file]]
-        } elseif {[dict exists $entry psf]} {
-            lappend files structure.psf
-        }
-        if {[directory_entries [file join $directory molecules $id]] ne [lsort $files]} {
-            error "Unexpected files for molecule $id."
-        }
-    }
 }
 
 # Accept absent or empty destinations, or an exact recognized bundle with overwrite enabled.
@@ -858,8 +845,11 @@ proc ::portable_snapshot::check_destination {path overwrite} {
         return 1
     }
     if {$type eq "directory" && $overwrite} {
-        if {![catch {check_inventory $path [validate_stage $path]} reason]} {
+        if {![catch {validate_stage $path} reason options]} {
             return 1
+        }
+        if {[dict get $options -errorcode] eq {PORTABLE_SNAPSHOT VERSION}} {
+            set reason "Choose a new destination. $reason"
         }
     } else {
         set reason "Existing contents require an explicitly authorized configuration replacement."
@@ -979,10 +969,10 @@ proc ::portable_save {args} {
         close $channel
         file delete -- $stage
         file mkdir $stage
-        ::portable_snapshot::stage_views $stage $snapshot $topology
-        ::portable_snapshot::check_inventory $stage [::portable_snapshot::validate_stage $stage]
+        set diagnostics [::portable_snapshot::stage_views $stage $snapshot $topology]
+        ::portable_snapshot::validate_stage $stage
         set exists [::portable_snapshot::check_destination $destination $overwrite]
-        set diagnostics [concat [dict get $snapshot diagnostics] \
+        set diagnostics [concat $diagnostics \
             [::portable_snapshot::publish $stage $destination $exists]]
     } on error {message options} {
         if {[lindex [dict get $options -errorcode] 0] eq "PORTABLE_SNAPSHOT"} {

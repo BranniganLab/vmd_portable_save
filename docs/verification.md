@@ -65,6 +65,20 @@ deletes the source molecule, then reads the exported trajectory and checks frame
 order and coordinates. It exercises the internal exporter ahead of version 2
 save and load integration.
 
+### Check version 2 save and load
+
+Run the suite from the repository root in the **Linux system terminal** with
+stable VMD 2.0.0.
+
+```bash
+python3 diagnostics/run-tests.py --vmd "$HOME/opt/vmd-2.0.0/bin/vmd"
+```
+
+The `load-single` check edits DCD and XYZ frames, saves the full configuration,
+deletes the source molecules and the original PSF and DCD, and loads from the
+relocated directory before requesting shutdown. `export-molecules` compares
+all four user channels and the periodic cells, including an unset cell.
+
 ### Diagnose a loaded scene
 
 These small automated checks do not reproduce a large trajectory. To log the
