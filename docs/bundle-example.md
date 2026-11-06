@@ -30,6 +30,7 @@ diagnostics {{code CLIPPING_UNAVAILABLE subject viewmaster:5 action omit
 ```text
 materials {}
 display {projection Perspective}
+selectionMacros {}
 ```
 
 ## `molecules/m0/atoms.tcldata`

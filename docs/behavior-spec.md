@@ -1,6 +1,6 @@
 # Portable VMD snapshots: behavior specification
 
-Status: checkpoint 1 contract; no snapshot implementation yet.
+Status: current-scene capture implemented at checkpoint 2.
 
 Repository root: `/Users/grace/work/Research/Workshop/vmd_portable_save/vmd_portable_save`.
 All project-relative paths in these specifications are relative to this existing
@@ -23,7 +23,7 @@ checks. A target is not a claim of verified compatibility.
 - **Current view:** the live scene at export time, whether or not ViewMaster has saved it.
 - **Saved view:** a ViewMaster snapshot selected for export.
 - **Included molecule:** a molecule displayed with at least one enabled representation
-  in at least one selected view. An enabled representation with an empty atom
+  in at least one selected view and containing atoms. An enabled representation with an empty atom
   selection still qualifies; inclusion does not depend on pixels or camera framing.
 - **Bundle:** a dedicated directory containing metadata, molecular data, view data,
   shared appearance settings, and its restoration code.
@@ -144,3 +144,20 @@ At each checkpoint: run relevant checks, record results and limitations, review 
 diff and behavior, then commit that checkpoint before moving on. Specification
 changes discovered during implementation belong in the same review. Do not claim
 cross-platform testing from a single macOS run.
+
+## Checkpoint 2 verification
+
+Source `portable_save.tcl` in VMD and call
+`::portable_snapshot::capture_current` to inspect the capture. This internal
+entry point returns the current view, shared settings, inclusion metadata, and
+omission diagnostics as Tcl dictionaries. The inclusion metadata temporarily
+keeps live VMD IDs for later molecular export. Selection macros accompany
+shared settings because representation selections may reference them.
+
+From the repository root, run `tests/capture-current.tcl` with VMD's text
+display and startup preferences disabled. The integration check passed in
+VMD 1.9.4a57 on arm64 macOS 14.5. It checked inclusion, an empty selection,
+hidden reps, selected frames and transforms, periodic settings, distinct
+clipping records, shared settings, omission diagnostics, and unchanged
+queried state on success and failure. The ViewMaster catalog and save hooks
+were sentinels. No GUI or rendered scene comparison was performed.

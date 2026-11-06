@@ -55,7 +55,7 @@ A bundle should be treated as executable Tcl when sourcing its entrypoint.
 | --- | --- |
 | `manifest.tcldata` | Dict with `owner portable-vmd-snapshot`, `version 1`, `initialView`, `molecules`, `views`, `shared`, and `diagnostics` |
 | `restore.tcl` | Self-contained VMD Tcl entrypoint |
-| `shared.tcldata` | Dict with `materials` (material name to property dict) and `display` (setting to value dict) |
+| `shared.tcldata` | Dict with `materials` (material name to property dict) `display` (setting to value dict), and `selectionMacros` (macro name to selection expression) |
 | `molecules/mN/atoms.tcldata` | Dict with `fields` and `rows`, one row per atom in index order |
 | `molecules/mN/bonds.tcldata` | List of per-atom adjacency lists of triples `{neighbor order type}` |
 | `molecules/mN/frames.tcldata` | One Tcl list of seven-value atom rows per line, one line per frame, in atom order |

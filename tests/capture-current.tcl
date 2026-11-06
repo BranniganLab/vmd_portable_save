@@ -1,0 +1,123 @@
+# Run from the repository root with -dispdev text -startup /dev/null -e tests/capture-current.tcl.
+source portable_save.tcl
+
+proc assert {condition} {
+    if {![uplevel 1 [list expr $condition]]} {
+        error "Assertion failed: $condition"
+    }
+}
+
+proc fixture_molecule {name} {
+    set molid [mol new atoms 2]
+    mol rename $molid $name
+    for {set i 0} {$i < 3} {incr i} {
+        animate dup $molid
+    }
+    mol addrep $molid
+    return $molid
+}
+
+proc live_state {molid} {
+    return [list [molinfo list] [molinfo top] [molinfo $molid get {
+        frame rotate_matrix center_matrix scale_matrix global_matrix fixed active displayed
+        numreps {selection 0} {rep 1}
+    }] [mol showrep $molid 1] [mol showperiodic $molid 0] \
+        [mol clipplane status 0 0 $molid] [display get projection] \
+        [colorinfo category Display Background] [material settings Opaque]]
+}
+
+proc run_capture_check {} {
+    set empty [::portable_snapshot::capture_current]
+    assert {[dict size [dict get $empty molecules]] == 0}
+
+    set visible [fixture_molecule {Visible molecule}]
+    set hidden [fixture_molecule {Hidden molecule}]
+    set disabled [fixture_molecule {Disabled reps}]
+    set second [fixture_molecule {Second visible molecule}]
+    mol off $hidden
+    mol showrep $disabled 0 off
+    mol addrep $visible
+    mol showrep $visible 1 off
+    mol modselect 0 $visible {index < 0}
+    mol showperiodic $visible 0 xX
+    mol numperiodic $visible 0 2
+    mol selupdate 0 $visible on
+    mol clipplane center 0 0 $visible {1 2 3}
+    mol clipplane status 0 0 $visible 1
+    molinfo $visible set frame 1
+    molinfo $visible set global_matrix {{{1 0 0 2} {0 1 0 3} {0 0 1 4} {0 0 0 1}}}
+    mol fix $visible
+    display projection Orthographic
+    color Display Background white
+    material change opacity Opaque 0.75
+    light 0 off
+    atomselect macro snapshot_fixture {index < 0}
+    graphics $hidden point {1 2 3}
+    label add Atoms $visible/0
+
+    # Keep a sentinel catalog and trap accidental ViewMaster commands.
+    namespace eval ::ViewMaster {
+        variable viewlist {5}
+        variable states
+        set states(5,note) fixture
+        variable autosave 1
+        proc save_session {} {error "ViewMaster autosave called"}
+        proc do_save {args} {error "ViewMaster save called"}
+    }
+    proc ::save_state {args} {error "VMD built-in state saver called"}
+
+    set before [live_state $visible]
+    set snapshot [::portable_snapshot::capture_current]
+    set molecules [dict get $snapshot molecules]
+    assert {[dict keys $molecules] eq {m0 m1}}
+    assert {[dict get $molecules m0 sourceMolid] == $visible}
+    assert {[dict get $molecules m1 sourceMolid] == $second}
+    assert {[dict get $molecules m0 frameCount] == 3}
+    set state [dict get $snapshot view molecules m0]
+    assert {[dict get $state frame] == 1 && [dict get $state fixed] == 1}
+    assert {[dict get $state transforms] eq [molinfo $visible get {
+        rotate_matrix center_matrix scale_matrix global_matrix
+    }]}
+    set reps [dict get $state reps]
+    assert {[llength $reps] == 2 && ![dict get [lindex $reps 1] enabled]}
+    set rep [lindex $reps 0]
+    assert {[dict get $rep selection] eq {index < 0}}
+    assert {[dict get $rep periodicDirections] eq "xX"}
+    assert {[dict get $rep periodicImages] == 2 && [dict get $rep selectionUpdate] == 1}
+    assert {[dict get $rep clipPlanes 0 status] == 1}
+    assert {[dict get [lindex $reps 1] clipPlanes 0 status] == 0}
+    set diagnostics [dict get $snapshot diagnostics]
+    assert {[lmap entry $diagnostics {dict get $entry code}] eq {GRAPHICS LABELS}}
+    assert {[dict get $snapshot view colors assignments Display Background] eq "white"}
+    assert {[dict get $snapshot shared display projection] eq "Orthographic"}
+    assert {[dict get $snapshot shared display lights 0 enabled] eq "off"}
+    assert {[dict get $snapshot shared materials Opaque opacity] == 0.75}
+    assert {[dict get $snapshot shared selectionMacros snapshot_fixture] eq {index < 0}}
+    assert {[live_state $visible] eq $before}
+
+    # Force a late read failure and verify the original state again.
+    rename ::display ::fixture_display
+    proc ::display {args} {error "forced display query failure"}
+    try {
+        set failed [catch {::portable_snapshot::capture_current} reason]
+        assert {$failed && $reason eq "forced display query failure"}
+    } finally {
+        rename ::display {}
+        rename ::fixture_display ::display
+    }
+    assert {[live_state $visible] eq $before}
+    mol modstyle 1 $visible Isosurface
+    set before [live_state $visible]
+    set failed [catch {::portable_snapshot::capture_current} reason options]
+    assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT CAPABILITY}}
+    assert {[string match {*representation 1*volumetric*} $reason]}
+    assert {[live_state $visible] eq $before}
+    assert {$::ViewMaster::viewlist eq {5} && $::ViewMaster::states(5,note) eq "fixture"}
+}
+
+if {[catch {run_capture_check} reason options]} {
+    puts stderr [dict get $options -errorinfo]
+    exit 1
+}
+puts {PASS: current scene capture}
+quit
