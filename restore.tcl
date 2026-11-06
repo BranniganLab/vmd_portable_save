@@ -155,13 +155,26 @@ proc ::portable_restore::read_molecule {root id entry} {
     dict set data cells $cells
     dict set data entry $entry
     if {[dict exists $entry psf]} {
-        if {[list {mol file reader} psf] ni [plugin list {mol file reader}]} {
-            # VMD registers the PSF loader as a mol file reader.
-            fail CAPABILITY "VMD lacks the PSF loader for $id."
+        if {[dict exists $entry topology]} {
+            fail DATA "Multiple topology references for $id."
         }
-        set psf [bundle_file $root [dict get $entry psf] molecules/$id/structure.psf]
-        check_psf $psf [dict get $atoms rows] $count
-        dict set data psf $psf
+        dict set entry topology [dict create type psf file [dict get $entry psf]]
+    }
+    if {[dict exists $entry topology]} {
+        set topology [dict get $entry topology]
+        require_keys $topology {type file} "$id topology"
+        set type [dict get $topology type]
+        if {$type ni {psf parm7 tpr}} {
+            fail DATA "Unsupported bundled topology type '$type' for $id."
+        }
+        set path [bundle_file $root [dict get $topology file] molecules/$id/structure.$type]
+        if {[list {mol file reader} $type] ni [plugin list {mol file reader}]} {
+            fail CAPABILITY "VMD lacks the $type topology reader for $id."
+        }
+        if {$type eq "psf"} {
+            check_psf $path [dict get $atoms rows] $count
+        }
+        dict set data topology [dict create type $type file $path]
     }
     return $data
 }
@@ -223,6 +236,32 @@ proc ::portable_restore::preflight {root} {
         }
     }
     return [dict create manifest $manifest catalog $catalog molecules $molecules view $view shared $shared]
+}
+
+# Validate the topology reader's atom order and discard any embedded coordinates.
+proc ::portable_restore::prepare_topology {molid data} {
+    set selection [atomselect $molid all]
+    try {
+        set expected {}
+        foreach row [dict get $data atoms rows] {
+            lappend expected [list [lindex $row 0] [lindex $row 4] [lindex $row 5] [lindex $row 8]]
+        }
+        set actual [$selection get {name resname resid segname}]
+        if {[llength $actual] != [llength $expected]} {
+            fail DATA "Bundled topology atom count differs from the captured data."
+        }
+        foreach row $actual saved $expected {
+            if {[lrange $row 0 end] ne $saved} {
+                fail DATA "Bundled topology atom order or identifiers differ from the captured data."
+            }
+        }
+    } finally {
+        $selection delete
+    }
+    set count [molinfo $molid get numframes]
+    if {$count > 0} {
+        animate delete beg 0 end [expr {$count - 1}] $molid
+    }
 }
 
 # Populate a newly allocated molecule from validated molecular records.
@@ -434,8 +473,10 @@ proc ::portable_restore::restore {root policy} {
     set mapping {}
     try {
         dict for {id data} [dict get $bundle molecules] {
-            if {[dict exists $data psf]} {
-                set molid [mol new [dict get $data psf] type psf waitfor all]
+            if {[dict exists $data topology]} {
+                set topology [dict get $data topology]
+                set molid [mol new [dict get $topology file] type [dict get $topology type] waitfor all]
+                prepare_topology $molid $data
             } else {
                 set molid [mol new atoms [dict get $data entry atomCount]]
             }

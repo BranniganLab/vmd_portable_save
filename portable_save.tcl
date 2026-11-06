@@ -254,9 +254,9 @@ proc ::portable_snapshot::export_molecule {folder entry} {
     }
 }
 
-# Write a single-view bundle in an empty private stage. Optional PSF paths are
+# Write a single-view bundle in an empty private stage. Optional topology paths are
 # keyed by bundle-local molecule ID. The caller owns cleanup and publication.
-proc ::portable_snapshot::stage_current {stage snapshot {psfPaths {}}} {
+proc ::portable_snapshot::stage_current {stage snapshot {topologyPaths {}}} {
     variable restoreSource
     if {![file isdirectory $stage] || [llength [lsearch -all -inline -not -regexp \
         [glob -nocomplain -tails -directory $stage * .*] {^\.\.?$}]]} {
@@ -264,16 +264,28 @@ proc ::portable_snapshot::stage_current {stage snapshot {psfPaths {}}} {
             "Expected an empty private staging directory: $stage"
     }
     set included [dict get $snapshot molecules]
-    dict for {id path} $psfPaths {
+    set topologyTypes {}
+    dict for {id path} $topologyPaths {
+        switch -nocase -- [file extension $path] {
+            .psf {set type psf}
+            .prmtop - .parm7 {set type parm7}
+            .tpr {set type tpr}
+            default {
+                return -code error -errorcode {PORTABLE_SNAPSHOT ARGUMENT} \
+                    "Unsupported topology file extension for $id: $path"
+            }
+        }
+        dict set topologyTypes $id $type
         if {![dict exists $included $id] || ![file isfile $path] || ![file readable $path]} {
-            return -code error -errorcode {PORTABLE_SNAPSHOT DATA} "Invalid PSF for $id: $path"
+            return -code error -errorcode {PORTABLE_SNAPSHOT DATA} "Invalid topology file for $id: $path"
         }
     }
     set molecules [export_molecules $stage $included]
-    dict for {id path} $psfPaths {
-        set relative molecules/$id/structure.psf
+    dict for {id path} $topologyPaths {
+        set type [dict get $topologyTypes $id]
+        set relative molecules/$id/structure.$type
         file copy -- $path [file join $stage $relative]
-        dict set molecules $id psf $relative
+        dict set molecules $id topology [dict create type $type file $relative]
     }
     file mkdir [file join $stage views]
     with_record_file [file join $stage views v0.tcldata] channel {

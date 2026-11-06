@@ -93,7 +93,7 @@ restore owns `portable_view`, without deleting earlier molecules.
   representations/selections, and choices labeled with current molecule IDs/names.
   Confirm validates mappings and frame bounds; Cancel aborts. Selection checks do not
   prove molecular identity. Do not recreate views or guess replacements.
-- When PSF-backed export is requested, bundle the selected PSF and load it
+- When topology-backed export is requested, bundle the selected topology and load it
   automatically as the topology base on restore. Captured in-memory trajectory
   and atom and bond data remain authoritative.
 - Restoration loads bundled molecular data and constructs its own ID mapping;

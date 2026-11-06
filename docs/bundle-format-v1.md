@@ -60,13 +60,14 @@ A bundle should be treated as executable Tcl when sourcing its entrypoint.
 | `molecules/mN/bonds.tcldata` | List of per-atom adjacency lists of triples `{neighbor order type}` |
 | `molecules/mN/frames.tcldata` | One Tcl list of seven-value atom rows per line, one line per frame, in atom order |
 | `molecules/mN/cells.tcldata` | One six-number list per line per frame, in `a b c alpha beta gamma` order |
-| `molecules/mN/structure.psf` | Optional verbatim PSF used as the topology base on restore |
+| `molecules/mN/structure.TYPE` | Optional verbatim topology base. TYPE is `psf`, `parm7`, or `tpr`. |
 | `views/vN.tcldata` | Dict with `molecules` and `colors` |
 
 Manifest `molecules` is a dictionary keyed by bundle IDs `m0`, `m1`, etc.
 Values are dictionaries with `name atomCount frameCount atoms bonds frames cells`.
-The last four fields are relative file references. A PSF-backed molecule
-also has a `psf` field referencing its bundled `structure.psf`. Manifest `views` is a list
+The last four fields are relative file references. A topology-backed molecule
+also has a `topology` dictionary with `type` and bundle-relative `file`. Earlier v1
+bundles can use a `psf` field referencing `structure.psf`. Manifest `views` is a list
 of dictionaries with `id note file`. `shared` is a relative file reference.
 Manifest diagnostics record capture-time omissions. Restore diagnostics include
 those omissions and any new restore warnings or differences.
@@ -153,7 +154,7 @@ not resolve ViewMaster through `package require`; the installed 2.6 source
 was inspected directly. These are command probes. Full field round trips,
 GUI behavior, rendering, other VMD versions, Linux and Windows are unverified.
 
-## PSF-backed automatic restore
+## Topology-backed automatic restore
 
 At save time, `auto` looks for a readable PSF in the molecule’s paired
 `filename` and `filetype` records. If a unique compatible file cannot be
@@ -164,14 +165,27 @@ molecule before accepting a candidate. Export fails if the PSF cannot be
 validated. Copy the PSF bytes into the staged bundle and retain its
 bundle-relative reference.
 
-Restore preflights the declared PSF and its loader under either compatibility
-policy. For each PSF-backed molecule, load the bundled PSF as the topology
-base, retain its higher-order topology, then apply the captured atom and bond
-state and all captured frames, cells, and user channels. Validate atom order
-against the bundled atom rows. A missing, invalid, or incompatible required
-PSF is fatal. Restoration uses the bundled copy automatically. Original DCD
-archiving remains a separate open option. The snapshot trajectory comes from
-the captured in-memory frame records.
+The current staging API accepts explicit paths to PSF, AMBER `.prmtop` or
+`.parm7`, and GROMACS binary `.tpr` files, keyed by bundle-local molecule ID.
+The public save option for non-PSF topology selection remains to be wired.
+GROMACS text `.top` and `.itp` files are outside this path.
+
+Restore preflights the bundled path and the registered VMD reader under
+either compatibility policy. PSF also gets an atom-table check before loading.
+After loading any bundled topology, verify atom count and ordered atom
+identifiers against the captured rows before applying overrides. Discard
+any embedded coordinate frames and restore the captured atom and bond
+data, frames, cells, and user channels. Restore retains higher-order
+topology that the reader actually imports. Force-field data and terms that
+the VMD reader does not expose remain in the verbatim bundled file.
+An unavailable reader or incompatible topology is fatal. Original DCD
+archiving remains a separate open option.
+
+AMBER restore was verified on VMD 1.9.4a57 arm64 macOS with the ParmEd
+`ala_ala_ala.parm7` fixture. The local reader imported bonds and reported zero
+angles and dihedrals. The local build lacks the TPR reader. Missing-reader
+preflight was tested, and a TPR round trip remains unverified. The optional
+`tests/restore-topology.tcl` check takes a fixture path in `VMD_TEST_TOPOLOGY`.
 
 ## Worked example
 
