@@ -23,7 +23,7 @@ Run from the repository root in the **system terminal** (requires Python 3):
 python3 diagnostics/run-tests.py
 ```
 
-The runner finds `vmd` on PATH, creates a synthetic AMBER topology, locates
+The runner finds `vmd` on PATH, uses checked-in fixtures, locates
 ViewMaster in the VMD installation, and runs each check in a fresh VMD process.
 It prints one result per check and the path to a `.tar.gz` file to send back.
 The archive contains a summary, VMD/Tcl versions, and flushed operation logs;
@@ -39,7 +39,7 @@ returns exit code zero. A crash after assertions pass is reported separately.
 
 Six isolation checks run before the main tests: empty shutdown,
 then the same small native scene with explicit deletion or shutdown, each
-with and without saving, plus a PSF load, DCD write, and molecule deletion.
+with and without saving, plus a PSF and existing DCD load, DCD write, and molecule deletion.
 The native and PSF/DCD checks source no portable code. All six run without
 execution tracing. Flushed markers show whether deletion returned
 and whether shutdown began. These checks narrow the failure conditions; they
@@ -47,6 +47,9 @@ do not by themselves establish the cause of a VMD crash.
 
 Tcl older than 8.6 is reported as unsupported for checks using the tool. Missing ViewMaster prevents only
 its check. No downloads or manual fixture preparation are required.
+
+The historical [standalone crash reproducer](../diagnostics/reproduce-psf-dcd-delete.tcl)
+uses `animate dup` and runs separately from these checks.
 
 ### Diagnose a loaded scene
 

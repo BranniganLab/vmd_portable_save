@@ -12,10 +12,10 @@ proc probe_step {message} {
 proc probe_molecule {} {
     probe_step {Create native molecule}
     set molid [mol new atoms 3]
+    mol addfile [file join tests fixtures three-atom.xyz] type xyz waitfor all molid $molid
     set selection [atomselect $molid all]
     for {set frame 0} {$frame < 3} {incr frame} {
-        probe_step "Create and populate frame $frame"
-        animate dup $molid
+        probe_step "Populate frame $frame"
         $selection frame $frame
         $selection set {x y z user4} {{0 0 0 20.5} {1 0 0 21.5} {2 0 0 22.5}}
         molinfo $molid set frame $frame
@@ -43,9 +43,8 @@ if {[catch {
         set dcd [file join $::env(PORTABLE_PROBE_ROOT) probe.dcd]
         probe_step {Load three-atom PSF fixture}
         set molid [mol new [file join tests fixtures three-atom.psf] type psf waitfor all]
-        for {set frame 0} {$frame < 3} {incr frame} {
-            animate dup $molid
-        }
+        probe_step {Load existing three-atom DCD fixture}
+        mol addfile [file join tests fixtures three-atom.dcd] type dcd waitfor all molid $molid
         probe_step {Write DCD}
         animate write dcd $dcd waitfor all $molid
         probe_step {DCD write returned}

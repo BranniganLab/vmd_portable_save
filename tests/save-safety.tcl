@@ -21,7 +21,7 @@ proc write_test_file {path data} {
 # Check public save destination protection, staging failure, and load compatibility.
 proc check_safety {temp} {
     set molid [mol new atoms 2]
-    animate dup $molid
+    mol addfile [file join tests fixtures two-atom.xyz] type xyz last 0 waitfor all molid $molid
     mol addrep $molid
     set bundle [file join $temp bundle]
     set result [portable_save $bundle -result dict]

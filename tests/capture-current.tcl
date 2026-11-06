@@ -12,9 +12,7 @@ proc assert {condition} {
 proc fixture_molecule {name} {
     set molid [mol new atoms 2]
     mol rename $molid $name
-    for {set i 0} {$i < 3} {incr i} {
-        animate dup $molid
-    }
+    mol addfile [file join tests fixtures two-atom.xyz] type xyz waitfor all molid $molid
     mol addrep $molid
     return $molid
 }

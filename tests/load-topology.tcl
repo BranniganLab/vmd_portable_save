@@ -1,4 +1,5 @@
-# Set VMD_TEST_TOPOLOGY to a .prmtop, .parm7, or .tpr fixture path.
+# Optionally set VMD_TEST_TOPOLOGY to a .prmtop, .parm7, or .tpr fixture path.
+# For a custom topology without frames, set VMD_TEST_COORDINATES to matching coordinates.
 # Run in fresh VMD text mode from the repository root with -e tests/load-topology.tcl.
 source portable_save.tcl
 
@@ -10,6 +11,7 @@ proc assert {condition} {
 }
 
 # Stage a topology-backed fixture, remove its input copy, and compare loaded data.
+# Custom inputs must have frames or matching coordinates in VMD_TEST_COORDINATES.
 proc check_topology {temp input} {
     set extension [string tolower [file extension $input]]
     set type [expr {$extension eq ".tpr" ? "tpr" : "parm7"}]
@@ -18,7 +20,12 @@ proc check_topology {temp input} {
     set source [mol new $original type $type waitfor all]
     set atomCount [molinfo $source get numatoms]
     assert {$atomCount > 0}
-    animate dup $source
+    if {[info exists ::env(VMD_TEST_COORDINATES)]} {
+        mol addfile $::env(VMD_TEST_COORDINATES) waitfor all molid $source
+    } elseif {$input eq [file join tests fixtures three-atom.parm7]} {
+        mol addfile [file join tests fixtures three-atom.dcd] type dcd last 0 waitfor all molid $source
+    }
+    assert {[molinfo $source get numframes] > 0}
     set frame [expr {[molinfo $source get numframes] - 1}]
     molinfo $source set frame $frame
     molinfo $source set {a b c alpha beta gamma} {35 36 37 80 85 95}
@@ -80,7 +87,11 @@ if {[catch {
     file delete -- $temp
     file mkdir $temp
     try {
-        check_topology $temp $::env(VMD_TEST_TOPOLOGY)
+        set topology [file join tests fixtures three-atom.parm7]
+        if {[info exists ::env(VMD_TEST_TOPOLOGY)]} {
+            set topology $::env(VMD_TEST_TOPOLOGY)
+        }
+        check_topology $temp $topology
     } finally {
         file delete -force -- $temp
     }

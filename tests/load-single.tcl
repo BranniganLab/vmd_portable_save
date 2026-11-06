@@ -21,23 +21,16 @@ proc run_load_check {temp} {
     set psf [file join $temp original.psf]
     file copy -- [file join tests fixtures three-atom.psf] $psf
     set dcd [file join $temp original.dcd]
-    set seed [mol new $psf type psf waitfor all]
-    for {set i 0} {$i < 3} {incr i} {
-        animate dup $seed
-    }
-    animate write dcd $dcd waitfor all $seed
-    mol delete $seed
+    file copy -- [file join tests fixtures three-atom.dcd] $dcd
     set source [mol new $psf type psf waitfor all]
     mol addfile $dcd type dcd waitfor all molid $source
     set plain [mol new atoms 1]
+    mol addfile [file join tests fixtures one-atom.xyz] type xyz waitfor all molid $plain
     mol rename $source {PSF fixture}
     mol rename $plain {Native fixture}
     foreach molid [list $source $plain] {
         set sel [atomselect $molid all]
         for {set i 0} {$i < 3} {incr i} {
-            if {$molid == $plain} {
-                animate dup $molid
-            }
             $sel frame $i
             $sel set x [lrepeat [$sel num] [expr {10.25 + $i}]]
             $sel set user4 [lrepeat [$sel num] [expr {20.5 + $i}]]
@@ -73,7 +66,7 @@ proc run_load_check {temp} {
     file rename -- $stage $relocated
 
     set existing [mol new atoms 1]
-    animate dup $existing
+    mol addfile [file join tests fixtures one-atom.xyz] type xyz last 0 waitfor all molid $existing
     mol addrep $existing
     molinfo $existing set global_matrix {{{1 0 0 7} {0 1 0 8} {0 0 1 9} {0 0 0 1}}}
     set before [occupied_state $existing]

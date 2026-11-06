@@ -34,6 +34,9 @@ proc compare_numbers {actual expected} {
 # Create a fixture with distinct topology, optional trajectory, and edited frame data.
 proc make_molecule {name frameCount} {
     set molid [mol new atoms 2]
+    if {$frameCount > 0} {
+        mol addfile [file join tests fixtures two-atom.xyz] type xyz last [expr {$frameCount - 1}] waitfor all molid $molid
+    }
     mol rename $molid $name
     set sel [atomselect $molid all]
     $sel set {name type element atomicnumber resname resid chain segname altloc occupancy beta mass charge radius} {
@@ -45,7 +48,6 @@ proc make_molecule {name frameCount} {
     $sel setbondtypes {{double} {double}}
     mol reanalyze $molid
     for {set i 0} {$i < $frameCount} {incr i} {
-        animate dup $molid
         $sel frame $i
         $sel set {x y z user user2 user3 user4} [list \
             [list [expr {20.125 + $i}] 2 -3 $i 2 3 4] \
@@ -75,6 +77,9 @@ proc check_reload {stage source record} {
     assert {[llength [split $cells \n]] == $frameCount}
     set target [mol new atoms [dict get $record atomCount]]
     assert {$target != $source}
+    if {$frameCount > 0} {
+        mol addfile [file join tests fixtures two-atom.xyz] type xyz last [expr {$frameCount - 1}] waitfor all molid $target
+    }
     set from [atomselect $source all]
     set to [atomselect $target all]
     set fields [dict get $atoms fields]
@@ -118,7 +123,6 @@ proc check_reload {stage source record} {
     set cellFields {a b c alpha beta gamma}
     set frameFields {x y z user user2 user3 user4}
     foreach frame [split $frames \n] cell [split $cells \n] {
-        animate dup $target
         $from frame $i
         $to frame $i
         $to set $frameFields $frame

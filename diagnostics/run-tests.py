@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run isolated VMD checks with generated fixtures and archive diagnostic logs."""
+"""Run isolated VMD checks with checked-in fixtures and archive diagnostic logs."""
 import argparse
 import datetime
 import os
@@ -11,45 +11,6 @@ import signal
 import subprocess
 import tarfile
 import tempfile
-
-
-def write_topology(path):
-    """Write a synthetic three-atom AMBER topology for reader/round-trip checks."""
-    pointers = [3, 1, 0, 2, 0, 0, 0, 0, 0, 0, 3, 1, 2, 0, 0, 1, 0, 0,
-                1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0]
-    sections = [
-        ('TITLE', '20a4', ['TEST']), ('POINTERS', '10I8', pointers),
-        ('ATOM_NAME', '20a4', ['C1', 'C2', 'C3']),
-        ('CHARGE', '5E16.8', [0., 0., 0.]), ('MASS', '5E16.8', [12., 12., 12.]),
-        ('ATOM_TYPE_INDEX', '10I8', [1, 1, 1]),
-        ('NUMBER_EXCLUDED_ATOMS', '10I8', [1, 1, 1]),
-        ('NONBONDED_PARM_INDEX', '10I8', [1]),
-        ('RESIDUE_LABEL', '20a4', ['MOL']), ('RESIDUE_POINTER', '10I8', [1]),
-        ('BOND_FORCE_CONSTANT', '5E16.8', [100.]),
-        ('BOND_EQUIL_VALUE', '5E16.8', [1.5]),
-        ('LENNARD_JONES_ACOEF', '5E16.8', [1.]),
-        ('LENNARD_JONES_BCOEF', '5E16.8', [1.]),
-        ('BONDS_INC_HYDROGEN', '10I8', []),
-        ('BONDS_WITHOUT_HYDROGEN', '10I8', [0, 3, 1, 3, 6, 1]),
-        ('ANGLES_INC_HYDROGEN', '10I8', []), ('ANGLES_WITHOUT_HYDROGEN', '10I8', []),
-        ('DIHEDRALS_INC_HYDROGEN', '10I8', []), ('DIHEDRALS_WITHOUT_HYDROGEN', '10I8', []),
-        ('EXCLUDED_ATOMS_LIST', '10I8', [0, 0, 0]),
-        ('AMBER_ATOM_TYPE', '20a4', ['CT', 'CT', 'CT']),
-        ('TREE_CHAIN_CLASSIFICATION', '20a4', ['M', 'M', 'M']),
-        ('JOIN_ARRAY', '10I8', [0, 0, 0]), ('IROTAT', '10I8', [0, 0, 0]),
-    ]
-    with path.open('w') as stream:
-        stream.write('%VERSION  VERSION_STAMP = V0001.000\n')
-        for name, fmt, values in sections:
-            stream.write(f'%FLAG {name}\n%FORMAT({fmt})\n')
-            width = 10 if fmt == '10I8' else 5 if fmt == '5E16.8' else 20
-            for start in range(0, len(values), width):
-                chunk = values[start:start + width]
-                stream.write(''.join(f'{v:8d}' if fmt == '10I8' else
-                                     f'{v:16.8E}' if fmt == '5E16.8' else
-                                     f'{v:<4}' for v in chunk) + '\n')
-            if not values:
-                stream.write('\n')
 
 
 def run_check(command, env, root, log, timeout):
@@ -109,11 +70,10 @@ def main():
                                   capture_output=True, text=True).stdout.strip() or 'unknown'
     summary.append(f'Revision: {revision}')
     failed = False
-    with tempfile.TemporaryDirectory(prefix='vmd-test-fixtures-') as temporary:
-        fixture = Path(temporary) / 'synthetic.parm7'
-        write_topology(fixture)
+    with tempfile.TemporaryDirectory(prefix='vmd-test-probes-') as temporary:
         env = os.environ.copy()
-        env['VMD_TEST_TOPOLOGY'] = str(fixture)
+        env.pop('VMD_TEST_TOPOLOGY', None)
+        env.pop('VMD_TEST_COORDINATES', None)
         env['PORTABLE_PROBE_ROOT'] = temporary
         for test in ['probe-empty-shutdown', 'probe-native-delete', 'probe-native-shutdown',
                      'probe-save-delete', 'probe-save-shutdown', 'probe-psf-dcd-delete',
