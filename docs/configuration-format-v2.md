@@ -13,8 +13,8 @@ saver uses the coordinate format. Missing or mixed source trajectory formats
 select DCD and produce a diagnostic. A writer error or a readback mismatch
 fails the save.
 
-Before publishing, a separate text-mode process using the current VMD
-executable checks the atom count, frame count, and coordinates in atom and
+With the save option `-validate 1`, a separate
+text-mode process using the current VMD executable checks the atom count, frame count, and coordinates in atom and
 frame order. The comparison uses format-dependent coordinate tolerances. The
 staging filesystem also holds a temporary reference of 12 bytes per atom per
 frame, removed when validation ends. A failed save preserves any existing

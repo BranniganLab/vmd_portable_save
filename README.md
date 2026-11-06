@@ -47,8 +47,8 @@ The first selected view opens on load. Any included topology is loaded
 automatically, followed by the exported live trajectory. The loading VMD build
 must have the corresponding readers. Version 2 stores the four user channels
 and periodic cells in separate binary files. Missing or mixed source
-trajectory formats select DCD and report the fallback. A separate VMD process
-validates the staged trajectory before publication.
+trajectory formats select DCD and report the fallback. Use `-validate 1` to check
+the staged trajectory in a separate VMD process before publication.
 
 To migrate a version 1 full configuration, open it with its included loader
 and save it with the updated tool to a new configuration directory.
@@ -63,6 +63,7 @@ and save it with the updated tool to a new configuration directory.
 | `-result` | `message` or `dict` | `message` | Returns a readable confirmation, or structured data for scripts. |
 | `-views` | `current`, `all`, or an ordered list of saved ViewMaster IDs | `current` | Selects views. `all` includes the current view first. |
 | `-overwrite` | `0` or `1` | `0` | Accepts new or empty directories. `1` also permits replacing a version 2 configuration directory containing exactly the expected files. |
+| `-validate` | `0` or `1` | `0` | With `1`, reads back the staged trajectories and checks atom counts, frame counts, and coordinates before publication. |
 | `-psf` | Dictionary mapping live VMD molecule IDs to `auto` or absolute PSF paths | Empty dictionary | Includes PSF files as topology bases. |
 | `-topology` | Dictionary mapping live VMD molecule IDs to `auto` or absolute topology paths | Empty dictionary | Includes PSF, AMBER `.prmtop` or `.parm7`, or GROMACS `.tpr` files as topology bases. |
 

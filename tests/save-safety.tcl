@@ -51,7 +51,7 @@ proc check_validation_failures {temp directory molid manifest} {
         return $diagnostics
     }
     try {
-        set failed [catch {portable_save $directory -overwrite 1} message options]
+        set failed [catch {portable_save $directory -overwrite 1 -validate 1} message options]
         assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT VALIDATION}}
         assert {[string match {*xyz trajectory differs at frame 0, atom 0*} $message]}
     } finally {
@@ -69,12 +69,12 @@ proc check_validation_failures {temp directory molid manifest} {
         write_test_file $script {puts PORTABLE_VALIDATOR_PASS
 puts {Segmentation fault (core dumped)}
 quit}
-        set failed [catch {portable_save $directory -overwrite 1} message options]
+        set failed [catch {portable_save $directory -overwrite 1 -validate 1} message options]
         assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT VALIDATION}}
         assert {[string match {*Segmentation fault*} $message]}
 
         write_test_file $script {quit}
-        set failed [catch {portable_save $directory -overwrite 1} message options]
+        set failed [catch {portable_save $directory -overwrite 1 -validate 1} message options]
         assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT VALIDATION}}
         assert {[string match {*without a validation result*} $message]}
     } finally {
@@ -93,7 +93,15 @@ proc check_safety {temp} {
     mol addfile [file join tests fixtures two-atom.xyz] type xyz last 0 waitfor all molid $molid
     mol addrep $molid
     set bundle [file join $temp bundle]
-    set result [portable_save $bundle -result dict]
+    set failed [catch {portable_save $bundle -validate yes} message options]
+    assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT ARGUMENT}}
+    set validator $::portable_snapshot::validatorSource
+    set ::portable_snapshot::validatorSource [file join $temp missing-validator.tcl]
+    try {
+        set result [portable_save $bundle -result dict]
+    } finally {
+        set ::portable_snapshot::validatorSource $validator
+    }
     assert {[dict get $result views] eq "current"}
     assert {[dict get $result directory] eq [file normalize $bundle]}
     set manifestPath [file join $bundle manifest.tcldata]
@@ -104,7 +112,7 @@ proc check_safety {temp} {
 
     set empty [file join $temp empty]
     file mkdir $empty
-    set confirmation [portable_save $empty]
+    set confirmation [portable_save $empty -validate 1]
     assert {$confirmation eq "Saved current view to [file normalize $empty]"}
     set unrelated [file join $temp unrelated]
     file mkdir $unrelated
@@ -122,7 +130,7 @@ proc check_safety {temp} {
 
     rename ::portable_snapshot::stage_views ::portable_snapshot::fixture_stage
     # Simulate an I/O error after creating partial staged output.
-    proc ::portable_snapshot::stage_views {stage snapshot topology} {
+    proc ::portable_snapshot::stage_views {stage snapshot topology validate} {
         write_test_file [file join $stage partial] partial
         error "forced staging failure"
     }

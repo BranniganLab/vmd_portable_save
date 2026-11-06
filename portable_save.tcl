@@ -356,9 +356,12 @@ proc ::portable_snapshot::stage_current {stage snapshot {topologyPaths {}}} {
     stage_views $stage $snapshot $topologyPaths
 }
 
-# Write and validate a private stage, returning diagnostics after the validator exits.
+# Write a private stage and return diagnostics. Run trajectory readback when validate is 1.
 # Remove scratch coordinates and logs even on failure. The caller owns the stage.
-proc ::portable_snapshot::stage_views {stage snapshot {topologyPaths {}}} {
+proc ::portable_snapshot::stage_views {stage snapshot {topologyPaths {}} {validate 0}} {
+    if {!$validate} {
+        return [write_stage $stage $snapshot $topologyPaths {}]
+    }
     set channel [file tempfile scratch [file join [file dirname $stage] .portable-validation.XXXXXX]]
     try {
         close $channel
@@ -372,8 +375,8 @@ proc ::portable_snapshot::stage_views {stage snapshot {topologyPaths {}}} {
     }
 }
 
-# Write a complete configuration in an empty private stage and capture validation
-# references in scratch. Optional topology paths are keyed by configuration molecule ID.
+# Write a complete configuration in an empty private stage. Capture validation
+# references if scratch names a directory. Optional topology paths are keyed by configuration molecule ID.
 proc ::portable_snapshot::write_stage {stage snapshot topologyPaths scratch} {
     variable loadSource
     if {![file isdirectory $stage] || [llength [lsearch -all -inline -not -regexp \
@@ -1012,11 +1015,12 @@ proc ::portable_snapshot::publish {stage destination exists} {
     return {}
 }
 
-# Capture and publish a portable bundle, returning a readable confirmation.
+# Capture and publish a full configuration, returning a readable confirmation.
+# Use -validate 1 to verify the staged trajectory before publication.
 # Use -result dict for structured directory, view, and diagnostic fields.
 proc ::portable_save {args} {
     lassign [::portable_load::parse_options $args \
-        [dict create -list 0 -views current -overwrite 0 -psf {} -topology {} -result message]] directory options seen
+        [dict create -list 0 -views current -overwrite 0 -validate 0 -psf {} -topology {} -result message]] directory options seen
     if {[dict get $options -list]} {
         if {$directory ne ""} {
             ::portable_load::fail ARGUMENT "Use portable_save -list without an output directory."
@@ -1029,6 +1033,10 @@ proc ::portable_save {args} {
     set overwrite [dict get $options -overwrite]
     if {$overwrite ni {0 1} || $directory eq ""} {
         return -code error -errorcode {PORTABLE_SNAPSHOT ARGUMENT} "Provide a destination and use -overwrite 0 or 1."
+    }
+    set validate [dict get $options -validate]
+    if {$validate ni {0 1}} {
+        ::portable_load::fail ARGUMENT "Use -validate 0 or 1."
     }
     # Normalize the parent without following a final destination symlink.
     set parent [file normalize [file dirname $directory]]
@@ -1051,7 +1059,7 @@ proc ::portable_save {args} {
         close $channel
         file delete -- $stage
         file mkdir $stage
-        set diagnostics [::portable_snapshot::stage_views $stage $snapshot $topology]
+        set diagnostics [::portable_snapshot::stage_views $stage $snapshot $topology $validate]
         set exists [::portable_snapshot::check_destination $destination $overwrite]
         set diagnostics [concat $diagnostics \
             [::portable_snapshot::publish $stage $destination $exists]]
