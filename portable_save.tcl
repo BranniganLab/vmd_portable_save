@@ -1,6 +1,8 @@
 # Read-only scene capture. Bundle publication is added in later checkpoints.
 namespace eval ::portable_snapshot {}
 
+# Return inclusion metadata, current view, shared settings, and omission diagnostics.
+# Read the live VMD scene without changing it. Unsupported rep dependencies raise an error.
 proc ::portable_snapshot::capture_current {} {
     set molecules {}
     set viewMolecules {}
@@ -57,11 +59,14 @@ proc ::portable_snapshot::capture_current {} {
         shared [capture_shared] diagnostics $diagnostics]
 }
 
+# Build an omission diagnostic from a code, affected subject, and description.
 proc ::portable_snapshot::omission {code subject description} {
     return [dict create code $code subject $subject action omit \
         message "$description omitted from the snapshot."]
 }
 
+# Read one indexed rep using its known visibility and the available plane count.
+# Raise a capability error if the rep depends on excluded volumetric or orbital data.
 proc ::portable_snapshot::capture_rep {molid rep enabled planeCount} {
     lassign [molinfo $molid get [list [list rep $rep] [list selection $rep] \
         [list color $rep] [list material $rep]]] style selection coloring material
@@ -85,6 +90,7 @@ proc ::portable_snapshot::capture_rep {molid rep enabled planeCount} {
         clipPlanes $planes]
 }
 
+# Return current color assignments, named RGB values, and color scale settings.
 proc ::portable_snapshot::capture_colors {} {
     set assignments {}
     foreach category [colorinfo categories] {
@@ -103,6 +109,8 @@ proc ::portable_snapshot::capture_colors {} {
     return [dict create assignments $assignments rgb $rgb scale $scale]
 }
 
+# Read global materials, display settings, lights, and selection macros.
+# Raise a capability error if VMD returns an unknown material settings layout.
 proc ::portable_snapshot::capture_shared {} {
     set materials {}
     set properties {ambient specular diffuse shininess mirror opacity outline outlinewidth transmode}

@@ -1,12 +1,14 @@
 # Run from the repository root with -dispdev text -startup /dev/null -e tests/capture-current.tcl.
 source portable_save.tcl
 
+# Evaluate a condition in the caller’s scope and raise an error if it is false.
 proc assert {condition} {
     if {![uplevel 1 [list expr $condition]]} {
         error "Assertion failed: $condition"
     }
 }
 
+# Create a named two-atom molecule with three frames and one rep. Return its VMD ID.
 proc fixture_molecule {name} {
     set molid [mol new atoms 2]
     mol rename $molid $name
@@ -17,6 +19,7 @@ proc fixture_molecule {name} {
     return $molid
 }
 
+# Return queried scene state for comparison before and after capture.
 proc live_state {molid} {
     return [list [molinfo list] [molinfo top] [molinfo $molid get {
         frame rotate_matrix center_matrix scale_matrix global_matrix fixed active displayed
@@ -26,6 +29,8 @@ proc live_state {molid} {
         [colorinfo category Display Background] [material settings Opaque]]
 }
 
+# Populate a fresh VMD session and check capture results and scene preservation.
+# Raise an error on any failed assertion.
 proc run_capture_check {} {
     set empty [::portable_snapshot::capture_current]
     assert {[dict size [dict get $empty molecules]] == 0}
@@ -61,9 +66,12 @@ proc run_capture_check {} {
         variable states
         set states(5,note) fixture
         variable autosave 1
+        # Fail the check if capture invokes ViewMaster autosave.
         proc save_session {} {error "ViewMaster autosave called"}
+        # Fail the check if capture invokes the ViewMaster save command.
         proc do_save {args} {error "ViewMaster save called"}
     }
+    # Fail the check if capture invokes VMD’s built-in state saver.
     proc ::save_state {args} {error "VMD built-in state saver called"}
 
     set before [live_state $visible]
@@ -97,6 +105,7 @@ proc run_capture_check {} {
 
     # Force a late read failure and verify the original state again.
     rename ::display ::fixture_display
+    # Inject a display query error to exercise the capture failure path.
     proc ::display {args} {error "forced display query failure"}
     try {
         set failed [catch {::portable_snapshot::capture_current} reason]
