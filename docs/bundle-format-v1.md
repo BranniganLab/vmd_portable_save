@@ -54,7 +54,7 @@ A bundle should be treated as executable Tcl when sourcing its entrypoint.
 | `shared.tcldata` | Dict with `materials` (material name to property dict) and `display` (setting to value dict) |
 | `molecules/mN/atoms.tcldata` | Dict with `fields` and `rows`, one row per atom in index order |
 | `molecules/mN/bonds.tcldata` | List of per-atom adjacency lists of triples `{neighbor order type}` |
-| `molecules/mN/frames.tcldata` | One Tcl list of XYZ triples per line, one line per frame, in atom order |
+| `molecules/mN/frames.tcldata` | One Tcl list of seven-value atom rows per line, one line per frame, in atom order |
 | `molecules/mN/cells.tcldata` | One six-number list per line per frame, in `a b c alpha beta gamma` order |
 | `views/vN.tcldata` | Dict with `molecules` and `colors` |
 
@@ -79,22 +79,23 @@ entry in full when it is next present. A zero-frame molecule uses frame `-1`.
 
 Atom fields in v1 are `name type element atomicnumber resname resid insertion
 chain segname altloc occupancy beta mass charge radius`, in that order.
-Coordinates and cells use VMD units (ångströms and degrees). Save the decimal
+Each frame row contains `x y z user user2 user3 user4` in that order. Capture
+and restore all four user values per atom in every frame before applying
+selections and coloring. Coordinates and cells use VMD units (ångströms and
+degrees). Save the decimal
 strings returned by VMD. The unset-cell tuple is preserved as observed
 (`0 0 0 90 90 90` for a newly allocated local frame). Keep zero or mixed values
 as reported, without inventing dimensions or a separate missing-value sentinel.
 For numeric comparisons start with an absolute tolerance of 1e-6 plus a relative
 tolerance of 1e-6, reflecting VMD query formatting and float storage. Compare
 indices, field values that are strings, and discrete settings exactly.
-The `user` through `user4` channels and explicit higher-order topology are
-outside this schema. Save must reject dependencies on uncaptured state, including
-those channels in selections or coloring. This scope decision needs review
-before implementing molecular export.
+Explicit higher-order topology is outside the core schema. Save must reject
+representations that depend on uncaptured state.
 
 Require unique keys and IDs, a nonempty view list, initial view equal to its
 first ID, valid cross-references, and complete required records. Check atom and
 frame counts, row widths, finite numbers, reciprocal bond entries and bounds,
-and per-view frame bounds before reconstruction. Positive atom counts and
+and per-view frame bounds before reconstruction. Validate all seven values in each frame row. Positive atom counts and
 nonnegative frame counts are required. An empty scene can have zero molecules.
 File references must match the declared layout, with forward slashes and no
 absolute paths, traversal components, or symlinks. For overwrite, validate the
@@ -126,11 +127,32 @@ before reconstruction.
 On arm64 macOS 14.5, VMD 1.9.4a57 in text mode reported Tcl 8.6.12. A
 scratch two-atom molecule accepted direct allocation, frame duplication, atom
 field access, bond/order/type setters, reanalysis, and cell get/set. A real rep
-accepted and returned periodic flags `xX` and image count `2`. Projection query,
+accepted and returned periodic flags `xX` and image count `2`. A two-frame probe set and read distinct values in all four user channels.
+With two representations on one molecule, enabling and moving clip plane 0
+on one representation left the other representation’s plane unchanged.
+A PSF followed by a DCD was reported in load order by
+`molinfo $m get {filename filetype}`, with relative filenames. Projection query,
 material listing, and color category listing worked. The no-startup probe did
 not resolve ViewMaster through `package require`; the installed 2.6 source
 was inspected directly. These are command probes. Full field round trips,
 GUI behavior, rendering, other VMD versions, Linux and Windows are unverified.
+
+## Open proposal for optional source files
+
+An opt-in PSF-backed restore could copy the selected PSF into the bundle,
+load it as the topology base, and apply the captured atom and bond values
+and frames. This would preserve PSF topology beyond the core schema while
+keeping in-memory data authoritative. Check the PSF's atom count and order
+before using it as the base. VMD's filename/type lists can suggest a source,
+but relative paths, moved files, and ambiguous candidates require a save-time
+selection or explicit path. Restore should use only the bundled copy.
+
+A separate option could archive the original DCD alongside the PSF for manual
+reload. Replaying the original DCD as the snapshot trajectory would require
+proving it matches the current frame sequence, coordinates, and cells. The
+snapshot must also restore the captured user channels, which are in the frame
+records. The original-file options and the historical clipping policy remain
+open for review.
 
 ## Worked example
 

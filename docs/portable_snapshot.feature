@@ -58,6 +58,7 @@ Feature: Portable molecular state snapshots
     When I save the current view
     Then all atoms and all three in-memory frames are exported
     And required atom attributes and bond information are preserved
+    And user, user2, user3, and user4 values match for every atom and frame
     And coordinates are not wrapped, unwrapped, aligned, or recentered
 
   @data @restore

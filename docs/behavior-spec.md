@@ -30,7 +30,8 @@ checks. A target is not a claim of verified compatibility.
 
 Retain every atom, loaded frame, and representation of included molecules, including
 disabled representations. Preserve atom attributes and bond information required by
-supported representations. Preserve cell lengths and angles for every frame and
+supported representations. Preserve all four per-atom user channels for every
+loaded frame. Preserve cell lengths and angles for every frame and
 periodic replication settings for each representation.
 
 Materials and display settings are shared across views and captured at export time.

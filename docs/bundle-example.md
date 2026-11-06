@@ -48,9 +48,9 @@ rows {{C C C 6 MOL 1 {} A S {} 1 0 12 0 1.7}
 ## `molecules/m0/frames.tcldata`
 
 ```text
-{0 0 0} {1 0 0}
-{0 1 0} {1 1 0}
-{0 2 0} {1 2 0}
+{0 0 0 0 0 0 0} {1 0 0 0 0 0 0}
+{0 1 0 1 2 3 4} {1 1 0 0 0 0 0}
+{0 2 0 5 6 7 8} {1 2 0 0 0 0 0}
 ```
 
 ## `molecules/m0/cells.tcldata`
@@ -77,9 +77,9 @@ rows {{He He He 2 HEL 1 {} B S {} 1 0 4 0 1.4}}
 ## `molecules/m1/frames.tcldata`
 
 ```text
-{3 0 0}
-{3 1 0}
-{3 2 0}
+{3 0 0 0 0 0 0}
+{3 1 0 0 0 0 0}
+{3 2 0 0 0 0 0}
 ```
 
 ## `molecules/m1/cells.tcldata`
