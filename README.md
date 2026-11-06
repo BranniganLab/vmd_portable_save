@@ -153,3 +153,10 @@ Run these examples in the VMD Tk Console.
 See the [verification report](docs/verification.md) for tested versions,
 known gaps, and system-terminal test commands. The
 [full configuration file format](docs/bundle-format-v1.md) provides the full command reference.
+
+## Diagnostics
+
+Run `python3 diagnostics/run-tests.py` from the repository root in the **system
+terminal** to prepare and run the checks automatically. Send back the `.tar.gz`
+file named at the end. See [diagnostic instructions](docs/verification.md#run-the-local-checks)
+for selecting a VMD executable or recording a failure with your loaded scene.

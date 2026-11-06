@@ -17,33 +17,49 @@ Windows, and other VMD versions remain unverified.
 
 ## Run the local checks
 
-Paste this block into Terminal. Each check prints a `PASS:` line on success.
-The optional AMBER check requires a local fixture. Set `VMD_TEST_TOPOLOGY` to
-its absolute path before running the block to include that check.
+Run from the repository root in the **system terminal** (requires Python 3):
 
 ```bash
-(
-  set -e
-  cd "/Users/grace/work/Research/Workshop/vmd_portable_save/vmd_portable_save"
-  export VMDDIR="/Applications/VMD_1.9.4a57-arm64-Rev12.app/Contents/vmd"
-  export VMD_TEST_VIEWMASTER="$VMDDIR/plugins/noarch/tcl/viewmaster2.6/viewmaster.tcl"
-  log=$(mktemp)
-  trap 'rm -f "$log"' EXIT
-  set -- capture-current export-molecules load-single load-views save-safety
-  if [ -n "${VMD_TEST_TOPOLOGY:-}" ]; then
-    export VMD_TEST_TOPOLOGY
-    set -- "$@" load-topology
-  fi
-  for check in "$@"; do
-    if "$VMDDIR/vmd_MACOSXARM64" -dispdev text -startup /dev/null \
-      -e "tests/$check.tcl" >"$log" 2>&1 && grep '^PASS: ' "$log"; then
-      continue
-    fi
-    cat "$log"
-    exit 1
-  done
-)
+python3 diagnostics/run-tests.py
 ```
+
+The runner finds `vmd` on PATH, creates a synthetic AMBER topology, locates
+ViewMaster in the VMD installation, and runs each check in a fresh VMD process.
+It prints one result per check and the path to a `.tar.gz` file to send back.
+The archive contains a summary, VMD/Tcl versions, and flushed operation logs;
+it does not include molecular data from your scene. Logs may include local paths.
+
+For a VMD executable outside PATH, use `--vmd /path/to/vmd`. To test another
+version, run the same command with that version's executable. Each run creates
+separate results. `--timeout 300` changes the default 180-second limit per check.
+Crashes, timeouts, missing PASS markers, and unavailable capabilities are reported
+separately; any result other than PASS gives the runner a nonzero exit status.
+Tcl older than 8.6 is reported as unsupported. Missing ViewMaster prevents only
+its check. No downloads or manual fixture preparation are required.
+
+### Diagnose a loaded scene
+
+These small automated checks do not reproduce a large trajectory. To log the
+actual failing scene, run in the **VMD Tk Console**:
+
+1. Register the diagnostic commands.
+
+   ```tcl
+   source {/path/to/vmd_portable_save/diagnostics/scene.tcl}
+   ```
+
+2. Save the loaded scene with diagnostics.
+
+   ```tcl
+   portable_save_diagnostic {/path/to/outputdir}
+   ```
+
+   For a loading failure, use `portable_load_diagnostic {/path/to/inputdir}`.
+   Both commands accept the same options as their ordinary counterparts.
+   They print the log path before starting and flush operation markers to disk,
+   so the log survives a VMD crash. Send that log back, even if VMD exits.
+   It contains versions, molecule counts, operation names, and Tcl errors—not
+   coordinates. These helpers identify operation boundaries, not individual frames.
 
 ## Remaining gaps
 
