@@ -15,7 +15,7 @@
   PSF, AMBER `.prmtop`/`.parm7`, and GROMACS `.tpr`. Use `auto` to select a
   readable topology reported by VMD or provide an absolute path. An ID may
   appear in only one topology option.
-- `portable_save -list` returns an ordered Tcl list of dictionaries with keys
+- `portable_save -list` displays IDs and notes. With `-result dict`, it returns an ordered Tcl list of dictionaries with keys
   `id` and `note`. The first entry is `{id current note {}}`. With no available
   ViewMaster catalog, return that entry alone. If an initialized catalog uses an
   unsupported schema, report the adapter error.
@@ -29,7 +29,7 @@
 - `portable_load directory -list` validates and lists a snapshot's catalog
   without creating molecules. `portable_load -list` lists the active catalog.
   Both return the same ordered ID-and-note schema as `portable_save -list`.
-  The `-list` flag cannot be combined with other options.
+  Both load listing forms display IDs and notes by default and accept `-result dict` for structured output. Listing accepts only the result option.
 - `portable_load -view id` switches the active snapshot's view using its
   existing molecules and load policy. A directory is required to specify
   `-compatibility`. Only a successful load replaces the active catalog.
@@ -41,7 +41,7 @@
 - Sourcing a snapshot's self-contained `load.tcl` remains supported and
   immediately loads it, registering `portable_load`. This entrypoint reads
   `portable_load_policy` from the sourcing scope, defaulting to `strict`.
-  The caller owns that variable. Existing `portable_view list/show` and
+  The sourced script returns a readable confirmation. Set `portable_load_result` to `dict` in the sourcing scope for structured output. The caller owns both variables. Existing `portable_view list/show` and
   `portable_save_views` calls remain available for compatibility.
 
 - Every diagnostic has `code`, `subject`, `action`, and `message`. Actions are

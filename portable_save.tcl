@@ -867,9 +867,9 @@ proc ::portable_snapshot::publish {stage destination exists} {
     } on error {message options} {
         if {$backup ne ""} {
             if {![catch {file type $destination}]} {
-                append message "\nPrevious bundle is at $backup. The destination is occupied."
+                append message "\nPrevious full configuration is at $backup. The destination is occupied."
             } elseif {[catch {file rename -- $backup $destination} rollback]} {
-                append message "\nPrevious bundle is at $backup. Rollback failed: $rollback"
+                append message "\nPrevious full configuration is at $backup. Rollback failed: $rollback"
             }
         }
         return -options $options $message
@@ -882,28 +882,17 @@ proc ::portable_snapshot::publish {stage destination exists} {
 
 # Capture and publish a portable bundle, returning a readable confirmation.
 # Use -result dict for structured directory, view, and diagnostic fields.
-proc ::portable_save {directory args} {
-    if {$directory eq "-list"} {
-        if {[llength $args]} {
-            return -code error -errorcode {PORTABLE_SNAPSHOT ARGUMENT} \
-                "Use portable_save -list without a destination or other options."
+proc ::portable_save {args} {
+    lassign [::portable_load::parse_options $args \
+        [dict create -list 0 -views current -overwrite 0 -psf {} -topology {} -result message]] directory options seen
+    if {[dict get $options -list]} {
+        if {$directory ne ""} {
+            ::portable_load::fail ARGUMENT "Use portable_save -list without an output directory."
         }
-        return [::portable_snapshot::list_views]
+        return [::portable_load::format_catalog [::portable_snapshot::list_views] [dict get $options -result]]
     }
-    set options [dict create -views current -overwrite 0 -psf {} -topology {} -result message]
-    set seen {}
-    if {[llength $args] % 2} {
-        return -code error -errorcode {PORTABLE_SNAPSHOT ARGUMENT} "Save options require values."
-    }
-    foreach {option value} $args {
-        if {![dict exists $options $option] || $option in $seen} {
-            return -code error -errorcode {PORTABLE_SNAPSHOT ARGUMENT} "Unknown or repeated option $option."
-        }
-        lappend seen $option
-        dict set options $option $value
-    }
-    if {[dict get $options -result] ni {message dict}} {
-        return -code error -errorcode {PORTABLE_SNAPSHOT ARGUMENT} "Use -result message or dict."
+    if {$directory eq ""} {
+        ::portable_load::fail ARGUMENT "Provide outputdir, or use portable_save -list."
     }
     set overwrite [dict get $options -overwrite]
     if {$overwrite ni {0 1} || $directory eq ""} {

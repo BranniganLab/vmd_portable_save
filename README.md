@@ -53,7 +53,7 @@ must have the corresponding topology reader.
 
 | Option | Values | Default | Effect |
 | --- | --- | --- | --- |
-| `-list` | No value | — | Lists available view IDs and notes. Use alone, without an output directory. Creates no files. |
+| `-list` | No value | — | Lists available view IDs and notes. Use without an output directory. Add `-result dict` for structured output. Creates no files. |
 | `-result` | `message` or `dict` | `message` | Returns a readable confirmation, or structured data for scripts. |
 | `-views` | `current`, `all`, or an ordered list of saved ViewMaster IDs | `current` | Selects views. `all` includes the current view first. |
 | `-overwrite` | `0` or `1` | `0` | Accepts new or empty directories. `1` also permits replacing a full configuration directory containing exactly the expected files. |
@@ -67,7 +67,7 @@ loaded file list. Graphical VMD can prompt for a file if autodiscovery fails.
 
 | Option | Values | Default | Effect |
 | --- | --- | --- | --- |
-| `-list` | No value | — | Lists views in `inputdir` without loading molecules. Without a directory, lists views in the active full configuration. Use alone. |
+| `-list` | No value | — | Lists views in `inputdir` without loading molecules. Without a directory, lists views in the active full configuration. Add `-result dict` for structured output. |
 | `-view` | One view ID | Full configuration's initial view | Chooses the view to open. Without a directory, switches the active full configuration's view using its existing molecules. |
 | `-result` | `message` or `dict` | `message` | Returns a readable confirmation, or structured data for scripts. |
 | `-compatibility` | `strict` or `best-effort` | `strict` | Controls compatibility checks when loading a directory. Best effort reports visual omissions in `diagnostics`. |

@@ -38,6 +38,7 @@ proc check_topology {temp input} {
     file delete -- $original
     set moved [file join $temp {Moved bundle}]
     file rename -- $stage $moved
+    set portable_load_result dict
     set result [source [file join $moved load.tcl]]
     set imported [dict get $result molecules m0]
     assert {$imported != $source}

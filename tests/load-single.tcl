@@ -118,6 +118,7 @@ proc run_load_check {temp} {
     color Molecule {PSF fixture} green
     color Display Background black
     display projection Perspective
+    set portable_load_result dict
     set loaded [source [file join $relocated load.tcl]]
     assert {[occupied_state $existing] eq $before}
     assert {[dict get [lindex [dict get $loaded diagnostics] end] code] eq "OCCUPIED_WORKSPACE"}

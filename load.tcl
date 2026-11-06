@@ -627,48 +627,96 @@ proc ::portable_view {command args} {
     ::portable_load::fail ARGUMENT "Use portable_view list or portable_view show id."
 }
 
+# Parse a directory and named options, rejecting missing values and repeated flags.
+proc ::portable_load::parse_options {arguments defaults} {
+    set directory {}
+    if {[llength $arguments] && ![string match -* [lindex $arguments 0]]} {
+        set directory [lindex $arguments 0]
+        set arguments [lrange $arguments 1 end]
+    }
+    set seen {}
+    while {[llength $arguments]} {
+        set option [lindex $arguments 0]
+        set arguments [lrange $arguments 1 end]
+        if {![dict exists $defaults $option] || $option in $seen} {
+            fail ARGUMENT "Unknown or repeated option '$option'."
+        }
+        lappend seen $option
+        if {$option eq "-list"} {
+            dict set defaults $option 1
+        } else {
+            if {![llength $arguments] || [string match -* [lindex $arguments 0]]} {
+                fail ARGUMENT "Option $option requires a value."
+            }
+            dict set defaults $option [lindex $arguments 0]
+            set arguments [lrange $arguments 1 end]
+        }
+    }
+    if {[dict get $defaults -result] ni {message dict}} {
+        fail ARGUMENT "Use -result message or dict."
+    }
+    if {[dict get $defaults -list]} {
+        foreach option $seen {
+            if {$option ni {-list -result}} {
+                fail ARGUMENT "Use -list alone or with -result message or dict."
+            }
+        }
+    }
+    return [list $directory $defaults $seen]
+}
+
+# Format a view catalog for the console, or return its records for scripts.
+proc ::portable_load::format_catalog {catalog format} {
+    if {$format eq "dict"} {
+        return $catalog
+    }
+    if {![llength $catalog]} {
+        return "No views available."
+    }
+    set lines [list "Available views"]
+    foreach entry $catalog {
+        set line "  [dict get $entry id]"
+        set note [dict get $entry note]
+        if {$note ne ""} {
+            append line " — [string map [list \n { } \r { } \t { }] $note]"
+        }
+        lappend lines $line
+    }
+    return [join $lines \n]
+}
+
+# Format a successful load or switch, including diagnostics not already printed.
+proc ::portable_load::format_result {result format message} {
+    if {$format eq "dict"} {
+        return $result
+    }
+    foreach diagnostic [dict get $result diagnostics] {
+        if {[dict get $diagnostic code] ne "OCCUPIED_WORKSPACE"} {
+            append message "\n[dict get $diagnostic message]"
+        }
+    }
+    return $message
+}
+
 # Load a snapshot directory, inspect its catalog, or operate on the active snapshot.
 # Listing creates no molecules. Switching reuses the active snapshot's molecules.
 # Return a readable confirmation by default, or structured data with -result dict.
 proc ::portable_load {args} {
-    set directory {}
-    if {[llength $args] && ![string match -* [lindex $args 0]]} {
-        set directory [file normalize [lindex $args 0]]
-        set args [lrange $args 1 end]
-    }
-    set options [dict create -list 0 -view {} -compatibility strict -result message]
-    set seen {}
-    while {[llength $args]} {
-        set option [lindex $args 0]
-        set args [lrange $args 1 end]
-        if {![dict exists $options $option] || $option in $seen} {
-            ::portable_load::fail ARGUMENT "Unknown or repeated option '$option'."
-        }
-        lappend seen $option
-        if {$option eq "-list"} {
-            dict set options -list 1
-        } else {
-            if {![llength $args] || [string match -* [lindex $args 0]]} {
-                ::portable_load::fail ARGUMENT "Option $option requires a value."
-            }
-            dict set options $option [lindex $args 0]
-            set args [lrange $args 1 end]
-        }
-    }
-    if {[dict get $options -result] ni {message dict}} {
-        ::portable_load::fail ARGUMENT "Use -result message or dict."
+    lassign [::portable_load::parse_options $args \
+        [dict create -list 0 -view {} -compatibility strict -result message]] directory options seen
+    if {$directory ne ""} {
+        set directory [file normalize $directory]
     }
     if {[dict get $options -compatibility] ni {strict best-effort}} {
         ::portable_load::fail ARGUMENT "Use -compatibility strict or best-effort."
     }
     if {[dict get $options -list]} {
-        if {[llength $seen] != 1} {
-            ::portable_load::fail ARGUMENT "Use -list without other options."
-        }
         if {$directory eq ""} {
-            return [portable_view list]
+            set catalog [portable_view list]
+        } else {
+            set catalog [dict get [::portable_load::preflight $directory] catalog]
         }
-        return [dict get [::portable_load::preflight $directory] catalog]
+        return [::portable_load::format_catalog $catalog [dict get $options -result]]
     }
     if {$directory eq ""} {
         if {"-view" ni $seen || "-compatibility" in $seen || [dict get $options -view] eq ""} {
@@ -683,16 +731,7 @@ proc ::portable_load {args} {
         set result [::portable_load::load $directory [dict get $options -compatibility] [dict get $options -view]]
         set message "Loaded full configuration from [dict get $result directory]"
     }
-    if {[dict get $options -result] eq "dict"} {
-        return $result
-    }
-    foreach diagnostic [dict get $result diagnostics] {
-        # The occupied-workspace warning was already printed before loading.
-        if {[dict get $diagnostic code] ne "OCCUPIED_WORKSPACE"} {
-            append message "\n[dict get $diagnostic message]"
-        }
-    }
-    return $message
+    return [::portable_load::format_result $result [dict get $options -result] $message]
 }
 
 # Register commands without loading when sourced by portable_save.tcl.
@@ -700,5 +739,6 @@ if {[info exists portable_load_library_only] && $portable_load_library_only} {
     return
 }
 
-return [::portable_load::load [file dirname [file normalize [info script]]] \
-    [expr {[info exists portable_load_policy] ? $portable_load_policy : "strict"}]]
+return [portable_load [file dirname [file normalize [info script]]] \
+    -compatibility [expr {[info exists portable_load_policy] ? $portable_load_policy : "strict"}] \
+    -result [expr {[info exists portable_load_result] ? $portable_load_result : "message"}]]

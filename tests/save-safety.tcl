@@ -118,6 +118,7 @@ proc check_safety {temp} {
     write_test_file $sharedPath $shared
 
     set portable_load_policy best-effort
+    set portable_load_result dict
     set result [source [file join $bundle load.tcl]]
     set subjects [lmap diagnostic [dict get $result diagnostics] {dict get $diagnostic subject}]
     assert {"display unsupported_test_setting" in $subjects}

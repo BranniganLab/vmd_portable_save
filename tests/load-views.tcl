@@ -138,7 +138,8 @@ proc check_views {temp} {
     set scene [list [molinfo list] [molinfo $a get frame] [colorinfo category Display Background]]
 
     set beforeListing [::portable_snapshot::directory_entries $temp]
-    set catalog [portable_save -list]
+    set catalog [portable_save -list -result dict]
+    assert {[string match "Available views*viewmaster:3*Alpha first frame*" [portable_save -list]]}
     assert {[::portable_snapshot::directory_entries $temp] eq $beforeListing}
     assert {$catalog eq [portable_save_views]}
     set rejected [catch {portable_save -list unexpected} reason options]
@@ -178,7 +179,8 @@ proc check_views {temp} {
     mol delete all
 
     set before [molinfo list]
-    set catalog [portable_load $moved -list]
+    set catalog [portable_load $moved -list -result dict]
+    assert {[string match "Available views*viewmaster:5*Beta third frame*" [portable_load $moved -list]]}
     assert {[molinfo list] eq $before}
     assert {[lmap entry $catalog {dict get $entry id}] eq {viewmaster:5 viewmaster:3}}
     set rejected [catch {portable_load $moved -view nonexistent} reason options]
@@ -186,7 +188,7 @@ proc check_views {temp} {
     assert {[molinfo list] eq $before}
     set result [portable_load $moved -result dict]
     assert {[dict get $result view] eq "viewmaster:5"}
-    assert {[portable_load -list] eq {{id viewmaster:5 note {Beta third frame}} {id viewmaster:3 note {Alpha first frame}}}}
+    assert {[portable_load -list -result dict] eq {{id viewmaster:5 note {Beta third frame}} {id viewmaster:3 note {Alpha first frame}}}}
     set beta [dict get $result molecules m0]
     set alpha [dict get $result molecules m1]
     assert {$beta != $b && $alpha != $a}
@@ -219,7 +221,15 @@ proc check_views {temp} {
         set rejected [catch {portable_load {*}$bad} reason options]
         assert {$rejected && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT ARGUMENT}}
     }
-    assert {[llength [portable_load -list]] == 3}
+    assert {[llength [portable_load -list -result dict]] == 3}
+    set confirmation [source [file join $allBundle load.tcl]]
+    assert {[lindex [split $confirmation \n] 0] eq "Loaded full configuration from [file normalize $allBundle]"}
+    foreach command {portable_save portable_load} {
+        foreach arguments {{} {-unknown} {-result} {-result invalid} {-list -result dict -result dict}} {
+            set rejected [catch {$command {*}$arguments} reason options]
+            assert {$rejected && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT ARGUMENT}}
+        }
+    }
 }
 
 if {[catch {
