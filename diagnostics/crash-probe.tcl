@@ -39,7 +39,20 @@ puts "VMD version: [vmdinfo version]; Tcl version: [info patchlevel]"
 set mode $::env(PORTABLE_TEST)
 probe_step "Begin $mode (no execution traces)"
 if {[catch {
-    if {$mode ne "probe-empty-shutdown"} {
+    if {$mode eq "probe-psf-dcd-delete"} {
+        set dcd [file join $::env(PORTABLE_PROBE_ROOT) probe.dcd]
+        probe_step {Load three-atom PSF fixture}
+        set molid [mol new [file join tests fixtures three-atom.psf] type psf waitfor all]
+        for {set frame 0} {$frame < 3} {incr frame} {
+            animate dup $molid
+        }
+        probe_step {Write DCD}
+        animate write dcd $dcd waitfor all $molid
+        probe_step {DCD write returned}
+        if {![file exists $dcd] || [file size $dcd] == 0} {
+            error {DCD write did not produce a file}
+        }
+    } elseif {$mode ne "probe-empty-shutdown"} {
         set molid [probe_molecule]
         if {[string match probe-save-* $mode]} {
             if {[package vcompare [info patchlevel] 8.6] < 0} {
@@ -52,12 +65,12 @@ if {[catch {
             puts [portable_save [file join $::env(PORTABLE_PROBE_ROOT) $mode]]
             probe_step {Save returned}
         }
-        if {[string match *-delete $mode]} {
-            probe_step "Delete molecule $molid"
-            mol delete $molid
-            probe_step "Deletion returned; remaining molecules: [llength [molinfo list]]"
-            if {[llength [molinfo list]] != 0} {error {Molecule deletion did not complete}}
-        }
+    }
+    if {[string match *-delete $mode]} {
+        probe_step "Delete molecule $molid"
+        mol delete $molid
+        probe_step "Deletion returned; remaining molecules: [llength [molinfo list]]"
+        if {[llength [molinfo list]] != 0} {error {Molecule deletion did not complete}}
     }
 } message options]} {
     puts stderr "FAIL: $message"

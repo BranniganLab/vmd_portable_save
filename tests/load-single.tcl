@@ -8,44 +8,6 @@ proc assert {condition} {
     }
 }
 
-# Create a PSF with a three-atom angle for testing topology retention.
-proc write_fixture_psf {path} {
-    set channel [open $path w]
-    try {
-        puts $channel {PSF
-
-       1 !NTITLE
- REMARKS checkpoint 4 test fixture
-
-       3 !NATOM
-       1 SEG  1    MOL  C1   CT       0.000000       12.0110           0
-       2 SEG  1    MOL  C2   CT       0.000000       12.0110           0
-       3 SEG  1    MOL  O1   OT       0.000000       15.9990           0
-
-       2 !NBOND: bonds
-       1       2       2       3
-
-       1 !NTHETA: angles
-       1       2       3
-
-       0 !NPHI: dihedrals
-
-       0 !NIMPHI: impropers
-
-       0 !NDON: donors
-
-       0 !NACC: acceptors
-
-       0 !NNB
-
-       0       0       0
-
-       0       0 !NGRP}
-    } finally {
-        close $channel
-    }
-}
-
 # Return the state used to verify that loading leaves a pre-existing molecule intact.
 proc occupied_state {molid} {
     return [list [molinfo top] [molinfo $molid get {
@@ -57,7 +19,7 @@ proc occupied_state {molid} {
 # Stage, move and load a snapshot containing PSF-backed and native molecules.
 proc run_load_check {temp} {
     set psf [file join $temp original.psf]
-    write_fixture_psf $psf
+    file copy -- [file join tests fixtures three-atom.psf] $psf
     set dcd [file join $temp original.dcd]
     set seed [mol new $psf type psf waitfor all]
     for {set i 0} {$i < 3} {incr i} {

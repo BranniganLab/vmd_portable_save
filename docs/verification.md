@@ -37,10 +37,11 @@ separately; any result other than PASS gives the runner a nonzero exit status.
 A crash message in the log overrides a PASS marker even if the VMD launcher
 returns exit code zero. A crash after assertions pass is reported separately.
 
-Five additional isolation checks run before the main tests: empty shutdown,
+Six isolation checks run before the main tests: empty shutdown,
 then the same small native scene with explicit deletion or shutdown, each
-with and without saving. Native checks source no portable code; all five
-run without execution tracing. Flushed markers show whether deletion returned
+with and without saving, plus a PSF load, DCD write, and molecule deletion.
+The native and PSF/DCD checks source no portable code. All six run without
+execution tracing. Flushed markers show whether deletion returned
 and whether shutdown began. These checks narrow the failure conditions; they
 do not by themselves establish the cause of a VMD crash.
 

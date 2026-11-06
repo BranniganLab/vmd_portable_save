@@ -1,0 +1,29 @@
+PSF
+
+       1 !NTITLE
+ REMARKS checkpoint 4 test fixture
+
+       3 !NATOM
+       1 SEG  1    MOL  C1   CT       0.000000       12.0110           0
+       2 SEG  1    MOL  C2   CT       0.000000       12.0110           0
+       3 SEG  1    MOL  O1   OT       0.000000       15.9990           0
+
+       2 !NBOND: bonds
+       1       2       2       3
+
+       1 !NTHETA: angles
+       1       2       3
+
+       0 !NPHI: dihedrals
+
+       0 !NIMPHI: impropers
+
+       0 !NDON: donors
+
+       0 !NACC: acceptors
+
+       0 !NNB
+
+       0       0       0
+
+       0       0 !NGRP

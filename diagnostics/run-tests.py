@@ -116,7 +116,8 @@ def main():
         env['VMD_TEST_TOPOLOGY'] = str(fixture)
         env['PORTABLE_PROBE_ROOT'] = temporary
         for test in ['probe-empty-shutdown', 'probe-native-delete', 'probe-native-shutdown',
-                     'probe-save-delete', 'probe-save-shutdown', 'capture-current', 'export-molecules', 'load-single',
+                     'probe-save-delete', 'probe-save-shutdown', 'probe-psf-dcd-delete',
+                     'capture-current', 'export-molecules', 'load-single',
                      'load-topology', 'load-views', 'save-safety']:
             env['PORTABLE_TEST'] = test
             driver = 'crash-probe.tcl' if test.startswith('probe-') else 'test-driver.tcl'
