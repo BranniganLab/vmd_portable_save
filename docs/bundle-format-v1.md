@@ -19,7 +19,8 @@
   `id` and `note`. The first entry is `{id current note {}}`. With no available
   ViewMaster catalog, return that entry alone. If an initialized catalog uses an
   unsupported schema, report the adapter error.
-- Successful save returns a dictionary with `directory` (normalized absolute
+- Successful save returns a readable confirmation with any diagnostic messages.
+  Use `-result dict` to return a dictionary with `directory` (normalized absolute
   destination), `views` (ordered IDs), and `diagnostics` (ordered list).
 - Sourcing `portable_save.tcl` registers both public commands.
   `portable_load directory ?-view id? ?-compatibility strict|best-effort?`

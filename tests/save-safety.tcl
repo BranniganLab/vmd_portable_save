@@ -24,7 +24,7 @@ proc check_safety {temp} {
     animate dup $molid
     mol addrep $molid
     set bundle [file join $temp bundle]
-    set result [portable_save $bundle]
+    set result [portable_save $bundle -result dict]
     assert {[dict get $result views] eq "current"}
     assert {[dict get $result directory] eq [file normalize $bundle]}
     set manifestPath [file join $bundle manifest.tcldata]
@@ -34,7 +34,8 @@ proc check_safety {temp} {
 
     set empty [file join $temp empty]
     file mkdir $empty
-    portable_save $empty
+    set confirmation [portable_save $empty]
+    assert {$confirmation eq "Saved current view to [file normalize $empty]"}
     set unrelated [file join $temp unrelated]
     file mkdir $unrelated
     write_test_file [file join $unrelated .important] keep

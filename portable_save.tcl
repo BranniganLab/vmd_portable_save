@@ -880,7 +880,8 @@ proc ::portable_snapshot::publish {stage destination exists} {
     return {}
 }
 
-# Capture and publish a portable bundle. Reject unknown or repeated options and unsafe destinations.
+# Capture and publish a portable bundle, returning a readable confirmation.
+# Use -result dict for structured directory, view, and diagnostic fields.
 proc ::portable_save {directory args} {
     if {$directory eq "-list"} {
         if {[llength $args]} {
@@ -889,7 +890,7 @@ proc ::portable_save {directory args} {
         }
         return [::portable_snapshot::list_views]
     }
-    set options [dict create -views current -overwrite 0 -psf {} -topology {}]
+    set options [dict create -views current -overwrite 0 -psf {} -topology {} -result message]
     set seen {}
     if {[llength $args] % 2} {
         return -code error -errorcode {PORTABLE_SNAPSHOT ARGUMENT} "Save options require values."
@@ -900,6 +901,9 @@ proc ::portable_save {directory args} {
         }
         lappend seen $option
         dict set options $option $value
+    }
+    if {[dict get $options -result] ni {message dict}} {
+        return -code error -errorcode {PORTABLE_SNAPSHOT ARGUMENT} "Use -result message or dict."
     }
     set overwrite [dict get $options -overwrite]
     if {$overwrite ni {0 1} || $directory eq ""} {
@@ -942,7 +946,19 @@ proc ::portable_save {directory args} {
         }
         file delete -- $lock
     }
-    return [dict create directory $destination views [dict keys [dict get $snapshot views]] diagnostics $diagnostics]
+    set views [dict keys [dict get $snapshot views]]
+    if {[dict get $options -result] eq "dict"} {
+        return [dict create directory $destination views $views diagnostics $diagnostics]
+    }
+    if {$views eq "current"} {
+        set message "Saved current view to $destination"
+    } else {
+        set message "Saved views [join $views {, }] to $destination"
+    }
+    foreach diagnostic $diagnostics {
+        append message "\n[dict get $diagnostic message]"
+    }
+    return $message
 }
 
 # Register the snapshot loader without loading a snapshot during tool setup.

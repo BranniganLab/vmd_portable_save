@@ -162,9 +162,9 @@ proc check_views {temp} {
 
     set savedBundle [file join $temp saved]
     set allBundle [file join $temp all]
-    set result [portable_save $savedBundle -views {viewmaster:5 viewmaster:3 viewmaster:5}]
+    set result [portable_save $savedBundle -result dict -views {viewmaster:5 viewmaster:3 viewmaster:5}]
     assert {[dict get $result views] eq {viewmaster:5 viewmaster:3}}
-    set result [portable_save $allBundle -views all]
+    set result [portable_save $allBundle -result dict -views all]
     assert {[dict get $result views] eq {current viewmaster:3 viewmaster:5}}
     set moved [file join $temp "Moved views \u00e9"]
     file rename -- $savedBundle $moved

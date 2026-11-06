@@ -54,6 +54,7 @@ must have the corresponding topology reader.
 | Option | Values | Default | Effect |
 | --- | --- | --- | --- |
 | `-list` | No value | — | Lists available view IDs and notes. Use alone, without an output directory. Creates no files. |
+| `-result` | `message` or `dict` | `message` | Returns a readable confirmation, or structured data for scripts. |
 | `-views` | `current`, `all`, or an ordered list of saved ViewMaster IDs | `current` | Selects views. `all` includes the current view first. |
 | `-overwrite` | `0` or `1` | `0` | Accepts new or empty directories. `1` also permits replacing a snapshot directory containing exactly the expected files. |
 | `-psf` | Dictionary mapping live VMD molecule IDs to `auto` or absolute PSF paths | Empty dictionary | Includes PSF files as topology bases. |
