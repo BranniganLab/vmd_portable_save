@@ -14,9 +14,10 @@ Run these commands in the VMD Tk Console.
    portable_save {/path/to/outputdir}
    ```
 
-2. Load the saved directory as a full configuration in VMD.
+2. Load the saved directory as a full configuration in VMD. A new VMD session is recommended, but usually not required. 
 
    ```tcl
+   source {/path/to/vmd_portable_save/portable_save.tcl}
    portable_load {/path/to/inputdir}
    ```
 
