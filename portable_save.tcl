@@ -589,7 +589,7 @@ proc ::portable_snapshot::watch_viewmaster {} {
     }
 }
 
-# Return the live view and the initialized ViewMaster catalog, in display order.
+# Return the live view followed by ViewMaster views with all required fields, in display order.
 proc ::portable_snapshot::list_views {} {
     ::portable_snapshot::watch_viewmaster
     set catalog {{id current note {}}}
@@ -600,6 +600,15 @@ proc ::portable_snapshot::list_views {} {
         return -code error -errorcode {PORTABLE_SNAPSHOT CAPABILITY} "Unsupported ViewMaster catalog version."
     }
     foreach id $::ViewMaster::viewlist {
+        # ViewMaster can add an ID before a failed save leaves its data incomplete.
+        if {![info exists ::ViewMaster::states($id,mols)] ||
+            ![info exists ::ViewMaster::states($id,reps)] ||
+            ![info exists ::ViewMaster::states($id,frames)] ||
+            ![info exists ::ViewMaster::states($id,colors)] ||
+            ![info exists ::ViewMaster::states($id,colordefs)] ||
+            ![info exists ::ViewMaster::states($id,colorscale)]} {
+            continue
+        }
         set note {}
         if {[info exists ::ViewMaster::states($id,note)]} {
             set note $::ViewMaster::states($id,note)

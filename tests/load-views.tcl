@@ -93,7 +93,7 @@ proc check_mapping {a b c} {
     assert {[list [atomselect list] [molinfo $a get frame] [molinfo $b get frame]] eq $before}
 }
 
-# Save two distinct ViewMaster states, export their union, and switch without the plugin.
+# Skip a failed ViewMaster entry, export two complete views, and switch without the plugin.
 proc check_views {temp} {
     foreach command {{portable_load -list} {portable_load -view current}} {
         set failed [catch {{*}$command} reason options]
@@ -102,6 +102,17 @@ proc check_views {temp} {
     set a [fixture_molecule Alpha]
     set b [fixture_molecule Beta]
     set c [fixture_molecule Gamma]
+    rename ::ViewMaster::save_screenshot ::ViewMaster::fixture_screenshot
+    # Simulate a thumbnail failure before ViewMaster records molecule slots.
+    proc ::ViewMaster::save_screenshot {} {error "Fixture thumbnail failure"}
+    try {
+        set failed [catch {::ViewMaster::do_save} reason]
+        assert {$failed && $reason eq "Fixture thumbnail failure"}
+        assert {$::ViewMaster::viewlist eq {0} && ![info exists ::ViewMaster::states(0,mols)]}
+    } finally {
+        rename ::ViewMaster::save_screenshot {}
+        rename ::ViewMaster::fixture_screenshot ::ViewMaster::save_screenshot
+    }
     mol off $c
     mol off $b
     molinfo $a set frame 0
@@ -143,6 +154,9 @@ proc check_views {temp} {
     set rejected [catch {portable_save -list unexpected} reason options]
     assert {$rejected && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT ARGUMENT}}
     assert {[lmap entry $catalog {dict get $entry id}] eq {current viewmaster:2 viewmaster:3 viewmaster:5}}
+    set rejected [catch {portable_save [file join $temp incomplete] -views {viewmaster:0}} reason options]
+    assert {$rejected && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT ARGUMENT}}
+    assert {[string match {Unknown view 'viewmaster:0'.*} $reason]}
     set rejected [catch {::portable_snapshot::capture_views {viewmaster:99}} reason options]
     assert {$rejected && [string match {*viewmaster:99*Available views*} $reason]}
     set chosen [::portable_snapshot::capture_views {viewmaster:5 viewmaster:3 viewmaster:5}]
@@ -150,7 +164,7 @@ proc check_views {temp} {
     assert {[dict size [dict get $chosen molecules]] == 2}
 
     # Remove the intentionally untracked view from the fixture catalog for all-view capture.
-    set ::ViewMaster::viewlist {3 5}
+    set ::ViewMaster::viewlist {0 3 5}
     set snapshot [::portable_snapshot::capture_views all]
     assert {[dict keys [dict get $snapshot views]] eq {current viewmaster:3 viewmaster:5}}
     assert {[dict size [dict get $snapshot molecules]] == 2}
@@ -165,6 +179,7 @@ proc check_views {temp} {
     assert {[dict get $result views] eq {viewmaster:5 viewmaster:3}}
     set result [portable_save $allBundle -result dict -views all]
     assert {[dict get $result views] eq {current viewmaster:3 viewmaster:5}}
+    assert {$::ViewMaster::viewlist eq {0 3 5}}
     set moved [file join $temp "Moved views \u00e9"]
     file rename -- $savedBundle $moved
 

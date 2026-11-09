@@ -105,6 +105,9 @@ Run these examples in the VMD Tk Console.
    portable_save {/path/to/outputdir} -views all
    ```
 
+   `-views all` includes the current view and the saved views shown by
+   `portable_save -list`. Both commands skip incomplete ViewMaster entries.
+
    **Selected views in the requested order**
 
    ```tcl
