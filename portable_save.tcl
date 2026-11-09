@@ -205,8 +205,9 @@ proc ::portable_snapshot::capture_shared {} {
 
 # Write molecular records into a private staging directory with no molecules entry.
 # Return manifest-ready metadata and optionally write reference coordinates to scratch.
+# Enable framedUserChannels to stage the new user-channel layout for internal use.
 # Remove the new molecule subtree on export failure. The caller owns scratch cleanup.
-proc ::portable_snapshot::export_molecules {stage molecules {scratch {}}} {
+proc ::portable_snapshot::export_molecules {stage molecules {scratch {}} {framedUserChannels 0}} {
     set root [file join $stage molecules]
     if {![file isdirectory $stage] || ![catch {file lstat $root info}]} {
         return -code error -errorcode {PORTABLE_SNAPSHOT DESTINATION} \
@@ -230,13 +231,18 @@ proc ::portable_snapshot::export_molecules {stage molecules {scratch {}}} {
             if {$scratch ne "" && [dict get $entry frameCount] > 0} {
                 capture_coordinates [file join $scratch $id.bin] $entry
             }
-            set trajectory [export_molecule $folder $entry]
+            set exported [export_molecule $folder $entry $framedUserChannels]
+            set trajectory [dict get $exported trajectory]
             set record [dict remove $entry sourceMolid]
             foreach field {atoms bonds} {
                 dict set record $field molecules/$id/$field.tcldata
             }
-            foreach field {channels cells} {
-                dict set record $field molecules/$id/$field.bin
+            dict set record cells molecules/$id/cells.bin
+            if {$framedUserChannels} {
+                dict set record channelsEncoding [dict get $exported channelsEncoding]
+            }
+            if {[dict get $exported channelsEncoding] ne "zero"} {
+                dict set record channels molecules/$id/channels.bin
             }
             if {[dict get $trajectory file] ne ""} {
                 dict set trajectory file molecules/$id/[dict get $trajectory file]
@@ -289,9 +295,45 @@ proc ::portable_snapshot::capture_coordinates {path entry} {
     }
 }
 
-# Export one molecule and return its trajectory metadata. Always release the selection
-# and reset the original active frame after querying frame-local cell values.
-proc ::portable_snapshot::export_molecule {folder entry} {
+# Encode one frame of atom-ordered {user user2 user3 user4} rows as a binary
+# channel record. Reject malformed or non-finite input with the supplied subject.
+proc ::portable_snapshot::encode_user_channel_frame {rows subject} {
+    set width [expr {4 * [llength $rows]}]
+    # Sparse records add a four-byte count and eight bytes per nonzero.
+    # Cap collection at the largest count that would beat a dense record.
+    set limit [expr {$width <= 0x100000000 ? (4 * $width - 5) / 8 : -1}]
+    set indices {}
+    set nonzero {}
+    set dense {}
+    set index 0
+    set hasValues 0
+    foreach row $rows {
+        ::portable_load::numbers $row 4 $subject
+        lappend dense {*}$row
+        foreach value $row {
+            if {$value != 0.0} {
+                set hasValues 1
+                if {[llength $indices] <= $limit} {
+                    lappend indices $index
+                    lappend nonzero $value
+                }
+            }
+            incr index
+        }
+    }
+    if {!$hasValues} {
+        return [binary format c 0]
+    }
+    if {$limit >= 0 && [llength $indices] <= $limit} {
+        return [binary format cii*r* 1 [llength $indices] $indices $nonzero]
+    }
+    return [binary format cr* 2 $dense]
+}
+
+# Export one molecule and return its trajectory and user-channel encoding metadata.
+# If framedUserChannels is enabled, omit channels.bin for an all-zero molecule.
+# Release the selection and restore the original active frame even on failure.
+proc ::portable_snapshot::export_molecule {folder entry framedUserChannels} {
     set molid [dict get $entry sourceMolid]
     set atomCount [dict get $entry atomCount]
     set frameCount [dict get $entry frameCount]
@@ -320,14 +362,29 @@ proc ::portable_snapshot::export_molecule {folder entry} {
             puts $bonds $rows
         }
         set trajectory [export_trajectory $folder $molid]
-        with_record_file [file join $folder channels.bin] channels {
+        set channelsPath [file join $folder channels.bin]
+        set hasUserValues 0
+        with_record_file $channelsPath channels {
             with_record_file [file join $folder cells.bin] cells {
                 for {set frame 0} {$frame < $frameCount} {incr frame} {
                     $selection frame $frame
-                    foreach row [$selection get {user user2 user3 user4}] {
-                        ::portable_load::numbers $row 4 "molecule $molid user channels, frame $frame"
-                        puts -nonewline $channels [binary format r4 $row]
+                    set subject "molecule $molid user channels, frame $frame"
+                    set rows [$selection get {user user2 user3 user4}]
+                    if {$framedUserChannels} {
+                        set encoded [encode_user_channel_frame $rows $subject]
+                        # Only the zero record consists of a tag with no payload.
+                        if {[string length $encoded] > 1} {
+                            set hasUserValues 1
+                        }
+                        puts -nonewline $channels $encoded
+                        unset encoded
+                    } else {
+                        foreach row $rows {
+                            ::portable_load::numbers $row 4 $subject
+                            puts -nonewline $channels [binary format r4 $row]
+                        }
                     }
+                    unset rows
                     if {$frame != [molinfo $molid get frame]} {
                         molinfo $molid set frame $frame
                     }
@@ -337,7 +394,15 @@ proc ::portable_snapshot::export_molecule {folder entry} {
                 }
             } binary
         } binary
-        return $trajectory
+        set encoding dense
+        if {$framedUserChannels} {
+            set encoding framed-v1
+            if {!$hasUserValues} {
+                file delete -- $channelsPath
+                set encoding zero
+            }
+        }
+        return [dict create trajectory $trajectory channelsEncoding $encoding]
     } finally {
         try {
             if {[molinfo $molid get frame] != $originalFrame} {
