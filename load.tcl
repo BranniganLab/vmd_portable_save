@@ -82,9 +82,10 @@ proc ::portable_load::check_psf {path atoms count} {
     }
 }
 
-# Validate topology and file metadata. Return resolved paths without reading trajectories.
-proc ::portable_load::read_molecule {root id entry} {
-    require_keys $entry {name atomCount frameCount atoms bonds trajectory channels cells} $id
+# Validate topology and file metadata for the given configuration version.
+# Return resolved paths without reading trajectories.
+proc ::portable_load::read_molecule {root id entry {version 2}} {
+    require_keys $entry {name atomCount frameCount atoms bonds trajectory cells} $id
     set count [dict get $entry atomCount]
     set frameCount [dict get $entry frameCount]
     if {![string is integer -strict $count] || $count <= 0 ||
@@ -154,13 +155,35 @@ proc ::portable_load::read_molecule {root id entry} {
         }
         dict set data trajectory [dict create format $format file $path]
     }
-    foreach field {channels cells} width [list [expr {16 * $count}] 48] {
-        set path [bundle_file $root [dict get $entry $field] molecules/$id/$field.bin]
-        if {[file size $path] != $frameCount * $width} {
-            fail DATA "Wrong binary record count in $id $field."
+    set encoding dense
+    if {$version eq "3"} {
+        require_keys $entry {channelsEncoding} $id
+        set encoding [dict get $entry channelsEncoding]
+        if {$encoding ni {zero framed-v1} || ($frameCount == 0 && $encoding ne "zero")} {
+            fail DATA "Invalid user-channel encoding for $id."
         }
-        dict set data $field $path
     }
+    dict set data channelsEncoding $encoding
+    if {$encoding eq "zero"} {
+        if {[dict exists $entry channels]} {
+            fail DATA "Unexpected channel file reference for all-zero molecule $id."
+        }
+    } else {
+        require_keys $entry {channels} $id
+        set path [bundle_file $root [dict get $entry channels] molecules/$id/channels.bin]
+        set size [file size $path]
+        set denseSize [expr {16 * $count * $frameCount}]
+        if {($encoding eq "dense" && $size != $denseSize) ||
+            ($encoding eq "framed-v1" && ($size < $frameCount || $size > $denseSize + $frameCount))} {
+            fail DATA "Wrong binary record size in $id channels."
+        }
+        dict set data channels $path
+    }
+    set path [bundle_file $root [dict get $entry cells] molecules/$id/cells.bin]
+    if {[file size $path] != 48 * $frameCount} {
+        fail DATA "Wrong binary record count in $id cells."
+    }
+    dict set data cells $path
     dict set data entry $entry
     if {[dict exists $entry topology]} {
         set topology [dict get $entry topology]
@@ -209,7 +232,10 @@ proc ::portable_load::check_inventory {directory manifest} {
         fail DATA "Unexpected entries in the views directory."
     }
     dict for {id entry} $molecules {
-        set files {atoms.tcldata bonds.tcldata cells.bin channels.bin}
+        set files {atoms.tcldata bonds.tcldata cells.bin}
+        if {[dict exists $entry channels]} {
+            lappend files channels.bin
+        }
         if {[dict get $entry trajectory file] ne ""} {
             lappend files [file tail [dict get $entry trajectory file]]
         }
@@ -229,11 +255,12 @@ proc ::portable_load::preflight {root} {
     if {[dict get $manifest owner] ne "portable-vmd-snapshot"} {
         fail DATA "Unsupported full configuration owner in manifest.tcldata."
     }
-    if {[dict get $manifest version] eq "1"} {
+    set version [dict get $manifest version]
+    if {$version eq "1"} {
         fail VERSION "Version 1 full configurations require their included loader. Open the configuration with that loader before saving again."
     }
-    if {[dict get $manifest version] ne "2"} {
-        fail VERSION "Unsupported full configuration version [dict get $manifest version]. Expected version 2."
+    if {$version ni {2 3}} {
+        fail VERSION "Unsupported full configuration version $version. Expected version 2 or 3."
     }
     require_keys $manifest {initialView molecules views shared diagnostics} manifest
     set catalog {}
@@ -261,7 +288,7 @@ proc ::portable_load::preflight {root} {
         if {![regexp {^m(0|[1-9][0-9]*)$} $id]} {
             fail DATA "Invalid molecule ID: $id."
         }
-        dict set molecules $id [read_molecule $root $id $entry]
+        dict set molecules $id [read_molecule $root $id $entry $version]
     }
     dict for {id view} $views {
         validate_view $view $molecules
@@ -500,7 +527,7 @@ proc ::portable_load::restore_user_channel_frame {channel molid selection frame 
         1 {
             lassign [read_binary $channel 4 iu 1 $subject] count
             set width [expr {4 * $atoms}]
-            if {$count < 1 || $count > $width} {
+            if {$count < 1 || $width > 0x100000000 || 4 + 8 * $count >= 4 * $width} {
                 fail DATA "Invalid sparse user-channel count in $subject."
             }
             set indices [read_binary $channel [expr {4 * $count}] iu* $count $subject]

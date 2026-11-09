@@ -46,8 +46,10 @@ portable_load -view viewID
 
 The first selected view opens on load. Any included topology is loaded
 automatically, followed by the exported live trajectory. The loading VMD build
-must have the corresponding readers. Version 2 stores the four user channels
-and periodic cells in separate binary files. Missing or mixed source
+must have the corresponding readers. Version 3 stores user channels in compact
+frame records and omits the channel file for all-zero molecules. Periodic cells
+have their own binary file. The loader also reads version 2 configuration
+directories. Missing or mixed source
 trajectory formats select DCD and report the fallback. Use `-validate 1` to check
 the staged trajectory in a separate VMD process before publication.
 
@@ -63,7 +65,7 @@ and save it with the updated tool to a new configuration directory.
 | `-list` | No value | — | Lists available view IDs and notes. Use without an output directory. Add `-result dict` for structured output. Creates no files. |
 | `-result` | `message` or `dict` | `message` | Returns a readable confirmation, or structured data for scripts. |
 | `-views` | `current`, `all`, or an ordered list of saved ViewMaster IDs | `current` | Selects views. `all` includes the current view first. |
-| `-overwrite` | `0` or `1` | `0` | Accepts new or empty directories. `1` also permits replacing a version 2 configuration directory containing exactly the expected files. |
+| `-overwrite` | `0` or `1` | `0` | Accepts new or empty directories. `1` also permits replacing a version 2 or 3 configuration directory containing exactly the expected files. |
 | `-validate` | `0` or `1` | `0` | With `1`, reads back the staged trajectories and checks atom counts, frame counts, and coordinates before publication. |
 | `-psf` | Dictionary mapping live VMD molecule IDs to `auto` or absolute PSF paths | Empty dictionary | Includes PSF files as topology bases. |
 | `-topology` | Dictionary mapping live VMD molecule IDs to `auto` or absolute topology paths | Empty dictionary | Includes PSF, AMBER `.prmtop` or `.parm7`, or GROMACS `.tpr` files as topology bases. |
@@ -160,7 +162,8 @@ Run these examples in the VMD Tk Console.
 
 See the [verification report](docs/verification.md) for tested versions,
 known gaps, and system-terminal test commands. The
-[version 2 file format](docs/configuration-format-v2.md) describes the directory and binary records.
+[version 3 channel encoding](docs/channel-encoding.md) describes the compact records. The
+[version 2 file format](docs/configuration-format-v2.md) describes the base directory layout.
 
 ## Diagnostics
 

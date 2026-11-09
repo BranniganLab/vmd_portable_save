@@ -92,6 +92,9 @@ proc check_safety {temp} {
     set molid [mol new atoms 2]
     mol addfile [file join tests fixtures two-atom.xyz] type xyz last 0 waitfor all molid $molid
     mol addrep $molid
+    set selection [atomselect $molid all]
+    $selection set user {1 0}
+    $selection delete
     set bundle [file join $temp bundle]
     set failed [catch {portable_save $bundle -validate yes} message options]
     assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT ARGUMENT}}
@@ -165,7 +168,7 @@ proc check_safety {temp} {
     assert {[::portable_load::read_data $manifestPath] eq $original}
     assert {[::portable_snapshot::directory_entries $temp] eq {bundle empty unrelated}}
 
-    # Check version 1 rejection before replacing a valid version 2 configuration.
+    # Check version 1 rejection before replacing a valid version 3 configuration.
     write_test_file $manifestPath [dict replace $original version 1]
     set failed [catch {portable_load $bundle} message options]
     assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT VERSION}}
@@ -217,6 +220,7 @@ proc check_safety {temp} {
     write_test_file $viewPath $view
     set channel [open [file join $bundle molecules m0 channels.bin] r+b]
     try {
+        seek $channel -4 end
         puts -nonewline $channel [binary format H8 0000c07f]
     } finally {
         close $channel

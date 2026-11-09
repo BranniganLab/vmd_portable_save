@@ -39,17 +39,17 @@ proc check_large_roundtrip {root atoms frames minimum} {
     molinfo $molid set $cellFields $cell
 
     set saved [file join $root configuration]
-    large_step {Save and validate the full configuration}
+    large_step {Save the full configuration}
     portable_save $saved
     assert {[molinfo $molid get frame] == $middle}
     set manifest [::portable_load::read_data [file join $saved manifest.tcldata]]
     set entry [dict get $manifest molecules m0]
-    assert {[dict get $manifest version] == 2}
+    assert {[dict get $manifest version] == 3}
     assert {[dict get $entry trajectory format] eq "dcd"}
     set bytes [file size [file join $saved [dict get $entry trajectory file]]]
     large_step "Exported DCD contains $bytes bytes"
     assert {$bytes > $minimum}
-    assert {[file size [file join $saved [dict get $entry channels]]] == 16 * $atoms * $frames}
+    assert {[file size [file join $saved [dict get $entry channels]]] == $frames + 4 + 8 * 4}
 
     large_step {Delete the original molecule and remove the source DCD}
     mol delete $molid

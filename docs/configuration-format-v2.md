@@ -68,8 +68,8 @@ frame. Molecules created by a failed load are removed.
 
 ## Version compatibility
 
-The updated `portable_load` accepts version 2. Open a version 1 full
+`portable_load` accepts version 2 and [version 3](channel-encoding.md). Open a version 1 full
 configuration with its included loader before saving again to a new directory.
-`portable_save -overwrite 1` requires the exact version 2 file inventory when
+`portable_save -overwrite 1` requires the exact file inventory for version 2 or 3 when
 replacing an existing full configuration. See the
 [historical version 1 layout](bundle-format-v1.md).

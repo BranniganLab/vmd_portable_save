@@ -466,7 +466,7 @@ proc ::portable_snapshot::write_stage {stage snapshot topologyPaths scratch} {
             return -code error -errorcode {PORTABLE_SNAPSHOT DATA} "Invalid topology file for $id: $path"
         }
     }
-    set molecules [export_molecules $stage $included $scratch]
+    set molecules [export_molecules $stage $included $scratch 1]
     dict for {id path} $topologyPaths {
         set type [dict get $topologyTypes $id]
         set relative molecules/$id/structure.$type
@@ -499,7 +499,7 @@ proc ::portable_snapshot::write_stage {stage snapshot topologyPaths scratch} {
         }
     }
     with_record_file [file join $stage manifest.tcldata] channel {
-        puts $channel [dict create owner portable-vmd-snapshot version 2 initialView [dict get [lindex $catalog 0] id] \
+        puts $channel [dict create owner portable-vmd-snapshot version 3 initialView [dict get [lindex $catalog 0] id] \
             molecules $molecules views $catalog \
             shared shared.tcldata diagnostics $diagnostics]
     }

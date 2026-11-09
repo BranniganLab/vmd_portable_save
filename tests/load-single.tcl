@@ -60,7 +60,7 @@ proc run_load_check {temp} {
     set stage [file join $temp stage]
     portable_save $stage -psf [dict create $source auto]
     set manifest [::portable_load::read_data [file join $stage manifest.tcldata]]
-    assert {[dict get $manifest version] == 2}
+    assert {[dict get $manifest version] == 3}
     assert {[dict get $manifest molecules m0 trajectory format] eq "dcd"}
     assert {[dict get $manifest molecules m1 trajectory format] eq "xyz"}
     assert {![file exists [file join $stage molecules m0 frames.tcldata]]}
