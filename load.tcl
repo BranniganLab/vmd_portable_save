@@ -445,36 +445,126 @@ proc ::portable_load::read_binary {channel bytes format width subject} {
     return $values
 }
 
-# Restore four float32 user channels per atom and six float64 cell values per frame.
-# Read little-endian records incrementally and reject malformed data.
+# Apply an atom-ordered flat list of user-channel values to a selection.
+proc ::portable_load::set_user_channel_rows {selection values} {
+    set rows {}
+    foreach {user user2 user3 user4} $values {
+        lappend rows [list $user $user2 $user3 $user4]
+    }
+    $selection set {user user2 user3 user4} $rows
+}
+
+# Apply sorted sparse channel entries in one assignment. Use a subset when it
+# is small, and otherwise fill a dense frame to avoid parsing a long selection.
+proc ::portable_load::set_sparse_user_channels {molid selection frame atoms indices values} {
+    # Entry count is an upper bound on the number of selected atoms.
+    if {[llength $indices] * 20 <= $atoms} {
+        set selectedAtoms {}
+        set rows {}
+        set previousAtom -1
+        set row {0.0 0.0 0.0 0.0}
+        foreach index $indices value $values {
+            set atom [expr {$index / 4}]
+            if {$atom != $previousAtom} {
+                if {$previousAtom >= 0} {
+                    lappend rows $row
+                }
+                lappend selectedAtoms $atom
+                set previousAtom $atom
+                set row {0.0 0.0 0.0 0.0}
+            }
+            lset row [expr {$index % 4}] $value
+        }
+        lappend rows $row
+        set subset [atomselect $molid "index $selectedAtoms" frame $frame]
+        try {
+            $subset set {user user2 user3 user4} $rows
+        } finally {
+            $subset delete
+        }
+    } else {
+        set flat [lrepeat [expr {4 * $atoms}] 0.0]
+        foreach index $indices value $values {
+            lset flat $index $value
+        }
+        set_user_channel_rows $selection $flat
+    }
+}
+
+# Read and apply one framed user-channel record to a freshly loaded frame.
+# Reject unknown tags, truncated records, and invalid sparse entries.
+proc ::portable_load::restore_user_channel_frame {channel molid selection frame atoms subject} {
+    lassign [read_binary $channel 1 c 1 $subject] tag
+    switch -- $tag {
+        0 { return }
+        1 {
+            lassign [read_binary $channel 4 iu 1 $subject] count
+            set width [expr {4 * $atoms}]
+            if {$count < 1 || $count > $width} {
+                fail DATA "Invalid sparse user-channel count in $subject."
+            }
+            set indices [read_binary $channel [expr {4 * $count}] iu* $count $subject]
+            set values [read_binary $channel [expr {4 * $count}] r* $count $subject]
+            set previous -1
+            foreach index $indices value $values {
+                if {$index <= $previous || $index >= $width || $value == 0.0} {
+                    fail DATA "Invalid sparse user-channel entry in $subject."
+                }
+                set previous $index
+            }
+            set_sparse_user_channels $molid $selection $frame $atoms $indices $values
+        }
+        2 {
+            set values [read_binary $channel [expr {16 * $atoms}] r* [expr {4 * $atoms}] $subject]
+            set_user_channel_rows $selection $values
+        }
+        default { fail DATA "Unknown user-channel frame tag $tag in $subject." }
+    }
+}
+
+# Restore user channels and periodic cells from separate streams. Fresh frames
+# already supply zeros for omitted channels. Reject incomplete or extra records.
 proc ::portable_load::restore_auxiliary {molid selection data} {
     set frames [dict get $data entry frameCount]
     set atoms [dict get $data entry atomCount]
-    set channels [open [dict get $data channels] rb]
+    set encoding dense
+    if {[dict exists $data channelsEncoding]} {
+        set encoding [dict get $data channelsEncoding]
+    }
+    set channels {}
     try {
+        switch -- $encoding {
+            dense - framed-v1 { set channels [open [dict get $data channels] rb] }
+            zero {}
+            default { fail DATA "Unknown user-channel encoding '$encoding'." }
+        }
         set cells [open [dict get $data cells] rb]
         try {
             for {set frame 0} {$frame < $frames} {incr frame} {
-                set values [read_binary $channels [expr {16 * $atoms}] r* [expr {4 * $atoms}] \
-                    "molecule $molid user channels, frame $frame"]
-                set rows {}
-                foreach {user user2 user3 user4} $values {
-                    lappend rows [list $user $user2 $user3 $user4]
+                if {$channels ne ""} {
+                    set subject "molecule $molid user channels, frame $frame"
+                    $selection frame $frame
+                    if {$encoding eq "framed-v1"} {
+                        restore_user_channel_frame $channels $molid $selection $frame $atoms $subject
+                    } else {
+                        set values [read_binary $channels [expr {16 * $atoms}] r* [expr {4 * $atoms}] $subject]
+                        set_user_channel_rows $selection $values
+                    }
                 }
-                $selection frame $frame
-                $selection set {user user2 user3 user4} $rows
                 set cell [read_binary $cells 48 q6 6 "molecule $molid periodic cell, frame $frame"]
                 molinfo $molid set frame $frame
                 molinfo $molid set {a b c alpha beta gamma} $cell
             }
-            if {[read $channels 1] ne "" || [read $cells 1] ne ""} {
+            if {($channels ne "" && [read $channels 1] ne "") || [read $cells 1] ne ""} {
                 fail DATA "Extra binary records for molecule $molid."
             }
         } finally {
             close $cells
         }
     } finally {
-        close $channels
+        if {$channels ne ""} {
+            close $channels
+        }
     }
 }
 

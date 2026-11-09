@@ -27,4 +27,7 @@ treated as zero.
 
 The internal molecule exporter can stage this encoding. It writes each
 record as the frame is read and removes the staged channel file if every
-record is zero. The public commands still use the version 2 layout.
+record is zero. The internal loader skips assignment for zero records and
+uses a single bulk assignment for each sparse or dense record. It applies
+periodic cells independently, including for molecules with omitted channels.
+The public commands use the version 2 layout pending manifest integration.
