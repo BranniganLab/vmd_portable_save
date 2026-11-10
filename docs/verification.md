@@ -140,6 +140,60 @@ To log the actual failing scene, run in the **VMD Tk Console**.
    It contains versions, molecule counts, operation names, and Tcl errors—not
    coordinates. These helpers identify operation boundaries, not individual frames.
 
+### Diagnose ViewMaster switching after a save
+
+Run each command from the repository root in the **system terminal**.
+Pass the extracted configuration directory to the first command.
+
+```bash
+vmd -dispdev text -startup /dev/null -e diagnostics/viewmaster-switching.tcl \
+  -args configuration /path/to/figure_4
+
+vmd -dispdev text -startup /dev/null -e diagnostics/viewmaster-switching.tcl \
+  -args control native
+
+vmd -dispdev text -startup /dev/null -e diagnostics/viewmaster-switching.tcl \
+  -args control save
+```
+
+The configuration check rebuilds native ViewMaster 2.6 entries, restores them
+before and after a temporary `portable_save -views all`, and compares their
+frames and representations. The log reports molecule IDs, positional slot
+counts, and writes to VMD and ViewMaster variables during the save. It uses
+thumbnail placeholders in text mode. Look for `PASS: ViewMaster switching diagnostic`
+at the end of each run.
+
+Use a VMD build that accepts the configuration's representation settings for
+the default strict check. Append `best-effort` to the configuration arguments
+to log unsupported representations and check the settings that loaded. On
+VMD 1.9.4a57, `figure_4` needed best-effort mode for its Licorice settings. All
+four reconstructed ViewMaster views restored before and after the save, and
+the save preserved the ViewMaster records.
+
+The native control reproduced `expected integer but got ""` in ViewMaster 2.6.
+A failed thumbnail capture left an incomplete view. When VMD added another
+molecule, ViewMaster's update callback stopped at that entry and missed the
+addition. Views created with both molecules then retained an extra slot when
+the second molecule was deleted. Restoring such a view passes an empty molecule
+ID to `molinfo` before ViewMaster can restore the representations. With the
+portable adapter installed, both views restore after the deletion. The
+adapter skips incomplete entries when updating molecule slots and preserves
+each view's colors, note, and thumbnail.
+
+Open ViewMaster and source `portable_save.tcl` before adding or deleting
+molecules. If ViewMaster opens after the script is sourced, run
+`portable_save -list` in the **VMD Tk Console** to install the adapter.
+
+To recover the exported views, open a fresh VMD session and run these commands
+in the **VMD Tk Console**. Pick the view ID from the list.
+
+```tcl
+source {/path/to/vmd_portable_save/portable_save.tcl}
+portable_load {/path/to/figure_4}
+portable_load -list
+portable_load -view viewmaster:3
+```
+
 ## Remaining gaps
 
 - The user confirmed that the original graphical mapping dialog worked.

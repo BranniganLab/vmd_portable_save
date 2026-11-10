@@ -569,7 +569,60 @@ proc ::portable_snapshot::invalidate_view_slots {arrayName key operation} {
     }
 }
 
-# Observe saves and positional record changes without modifying ViewMaster data.
+# Align complete views to the live molecule order before ViewMaster processes a change.
+# Incomplete entries cannot supply slots. Colors, notes and thumbnails are global to a view.
+proc ::portable_snapshot::update_viewmaster_slots {command operation} {
+    set live [molinfo list]
+    set previous $::ViewMaster::oldlist
+    if {$live eq $previous} {
+        return
+    }
+    if {![llength $::ViewMaster::viewlist]} {
+        set ::ViewMaster::oldlist $live
+        return
+    }
+    upvar #0 ::ViewMaster::states states
+    set additions {}
+    foreach molid $live {
+        if {$molid in $previous} {
+            continue
+        }
+        foreach field {mols reps frames graphics} reader {save_molecules save_reps save_frames save_graphics} {
+            dict set additions $field [::ViewMaster::$reader]
+        }
+        break
+    }
+    foreach id $::ViewMaster::viewlist {
+        if {![info exists states($id,mols)] || ![info exists states($id,reps)] ||
+            ![info exists states($id,frames)] ||
+            [llength $states($id,mols)] != [llength $previous] ||
+            [llength $states($id,reps)] != [llength $previous] ||
+            [llength $states($id,frames)] != [llength $previous]} {
+            continue
+        }
+        foreach field {mols reps frames graphics} {
+            if {![info exists states($id,$field)]} {
+                continue
+            }
+            set slots {}
+            set index 0
+            foreach molid $live {
+                set oldIndex [lsearch -exact $previous $molid]
+                if {$oldIndex >= 0} {
+                    lappend slots [lindex $states($id,$field) $oldIndex]
+                } else {
+                    lappend slots [lindex [dict get $additions $field] $index]
+                }
+                incr index
+            }
+            set states($id,$field) $slots
+        }
+    }
+    # The native callback now sees the reconciled order and has no slots to edit.
+    set ::ViewMaster::oldlist $live
+}
+
+# Observe saves and keep ViewMaster 2.6 positional records aligned on molecule changes.
 proc ::portable_snapshot::watch_viewmaster {} {
     variable viewSlots
     if {![info exists viewSlots]} {
@@ -586,6 +639,10 @@ proc ::portable_snapshot::watch_viewmaster {} {
     set invalidationHook ::portable_snapshot::invalidate_view_slots
     if {[list {write unset} $invalidationHook] ni [trace info variable ::ViewMaster::states]} {
         trace add variable ::ViewMaster::states {write unset} $invalidationHook
+    }
+    set updateHook ::portable_snapshot::update_viewmaster_slots
+    if {[list enter $updateHook] ni [trace info execution ::ViewMaster::update_molecules]} {
+        trace add execution ::ViewMaster::update_molecules enter $updateHook
     }
 }
 

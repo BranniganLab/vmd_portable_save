@@ -228,7 +228,9 @@ ViewMaster saves and remembers their live molecule IDs. A catalog created
 before observation, imported or duplicated views without recorded IDs, a
 changed molecule list, or rewritten positional records can require explicit
 mapping. The mapping dialog asks for explicit assignments in graphical VMD.
-Observation leaves ViewMaster's saved data and autosave settings untouched.
+When VMD's molecule list changes, the adapter keeps complete ViewMaster
+entries aligned with the live molecule order. It skips incomplete entries
+and leaves view-wide fields such as colors and notes intact.
 
 The integration check `tests/load-views.tcl` passed on arm64 macOS 14.5 in
 VMD 1.9.4a57 text mode. It ran ViewMaster 2.6's installed save and data routines
