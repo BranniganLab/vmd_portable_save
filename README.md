@@ -114,9 +114,6 @@ every included molecule that has coordinates. `-all`, `-frame`, and a `-beg`/`-e
 range are mutually exclusive. Saved view indices are rebased to the retained
 range; views select the nearest retained frame, with ties going to the later frame.
 
-To migrate a version 1 full configuration, open it with its included loader
-and save it with the updated tool to a new configuration directory.
-
 ## Options
 
 **Save**
