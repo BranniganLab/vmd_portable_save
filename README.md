@@ -57,6 +57,8 @@ cp plugins/viewmaster/viewmaster.tcl /path/returned/by/vmd/viewmaster.tcl
 
 ## Command syntax
 
+Run these commands in the **VMD Tk Console** after sourcing the tool.
+
 **Save**
 
 ```text
@@ -64,55 +66,24 @@ portable_save outputdir [options]
 portable_save -list
 ```
 
+By default, save the current view and each molecule's displayed frame.
+To choose frames:
+
+```tcl
+portable_save outputdir -all                       ;# all loaded frames
+portable_save outputdir -frame $f                  ;# one frame (zero-based index)
+portable_save outputdir -beg 10 -end 100            ;# frames 10 through 100
+portable_save outputdir -beg 10 -end 100 -skip 5     ;# frames 10, 15, 20, ... 100
+```
+
 **Load**
 
 ```text
 portable_load inputdir [options]
-portable_load inputdir -list
-portable_load -list
-portable_load -view viewID
+portable_load inputdir -list     # list saved views without loading
+portable_load -list              # list views in the loaded configuration
+portable_load -view viewID       # switch views without reloading molecules
 ```
-
-The first selected view opens on load. Any included topology is loaded
-automatically, followed by the exported live trajectory. The loading VMD build
-must have the corresponding readers. Version 3 stores user channels in compact
-frame records and omits the channel file for all-zero molecules. Periodic cells
-have their own binary file. The loader also reads version 2 configuration
-directories. Missing or mixed source
-trajectory formats select DCD and report the fallback. Use `-validate 1` to check
-the staged trajectory in a separate VMD process before publication.
-
-By default, saving retains only each molecule's displayed frame. In the
-**VMD Tk Console**, these commands are equivalent:
-
-```tcl
-portable_save outputdir
-portable_save outputdir -frame now
-```
-
-The displayed frame is still written as a one-frame coordinate file. Loading
-requires no special option. With multiple saved views, their frame references
-all point to this retained frame; their original trajectory frames are omitted.
-Frame selection uses optional flags in the **VMD Tk Console**:
-
-```tcl
-portable_save outputdir -all              ;# all frames
-portable_save outputdir -frame now        ;# displayed frame (the default)
-portable_save outputdir -frame $f         ;# one frame by zero-based index
-portable_save outputdir -beg 10 -end 100    ;# inclusive range
-portable_save outputdir -all -skip 10       ;# frames 0, 10, 20, ...
-portable_save outputdir -beg 10 -end 100 -skip 5
-```
-
-Supplying `-all`, `-beg`, `-end`, or `-skip` selects trajectory export;
-`-skip` alone samples all frames. `-frame` selects a single frame.
-
-`-beg` defaults to `0`; `-end` defaults to `last`; `-skip` defaults to `1`.
-`-skip` is a positive stride, matching VMD trajectory writing: `-skip 2` writes
-every other frame, starting at `-beg`. Explicit indices must exist in
-every included molecule that has coordinates. `-all`, `-frame`, and a `-beg`/`-end`
-range are mutually exclusive. Saved view indices are rebased to the retained
-range; views select the nearest retained frame, with ties going to the later frame.
 
 ## Options
 
