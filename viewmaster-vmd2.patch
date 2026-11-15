@@ -1,0 +1,60 @@
+--- a/plugins/viewmaster/viewmaster.tcl
++++ b/plugins/viewmaster/viewmaster.tcl
+@@ -127,8 +127,8 @@
+ # This gets called whenever molecules are created or deleted.  If 
+ # molecules have been deleted, corresponding entries from each 
+ # key must be deleted as well.  If molecules have been added, default
+-# entries must be created for each molecule.  The exception is thumb and
+-# notes, for which there exists just one element for each view.
++# entries must be created for each molecule. The exceptions are thumb, note,
++# colors, colordefs, and colorscale, for which there is one element per view.
+ proc ViewMaster::update_molecules { args } {
+     variable oldlist
+     variable states
+@@ -146,7 +146,7 @@
+             incr ind
+         }
+         foreach key [array names states] {
+-            if {![string match *,thumb $key] || ![string match *,note $key]} {
++            if {[regexp {,(mols|reps|frames|graphics)$} $key]} {
+                 set states($key) [mask_list $states($key) $wentaway]
+             }
+         }
+@@ -159,6 +159,11 @@
+         set newreps [lrange [save_reps] $oldnum end]
+         set newframes [lrange [save_frames] $oldnum end]
+         foreach n $viewlist {
++            if {![info exists states($n,mols)] ||
++                ![info exists states($n,reps)] ||
++                ![info exists states($n,frames)]} {
++                continue
++            }
+             set states($n,mols) [concat $states($n,mols) $newmols]
+             set states($n,reps) [concat $states($n,reps) $newreps]
+             set states($n,frames) [concat $states($n,frames) $newframes]
+@@ -539,6 +544,7 @@
+    
+ 
+ 
++# Save a view using an optional ID. Thumbnail errors preserve the previous view.
+ proc ViewMaster::do_save { args } {
+     variable tmpdir
+     variable imageid
+@@ -559,6 +565,8 @@
+         incr imageid
+     }
+ 
++    set thumbnail [save_screenshot]
++
+     # If it's a new id, add it to viewlist
+     if { [lsearch $viewlist $id] < 0 } { lappend viewlist $id }
+ 
+@@ -567,7 +575,7 @@
+     if [info exists states($id,thumb)] {
+         catch {image delete $states($id,thumb)}
+     }
+-    set states($id,thumb) [save_screenshot]
++    set states($id,thumb) $thumbnail
+ 
+     # save viewpoints
+     set states($id,mols) [save_molecules]

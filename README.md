@@ -26,6 +26,25 @@ Run these commands in the VMD Tk Console.
    Sourcing the tool registers both commands. On a machine without the tool,
    source the full configuration's `load.tcl` to load it and register `portable_load`.
 
+## Recommended ViewMaster patch
+
+Applying [viewmaster-vmd2.patch](viewmaster-vmd2.patch) is recommended for
+ViewMaster users. It prevents a failed thumbnail capture from leaving an
+incomplete view and fixes molecule tracking around incomplete entries and
+molecule deletion.
+
+Run in the **system terminal** from the VMD2 source root containing
+`plugins/viewmaster/viewmaster.tcl`.
+
+```bash
+patch --dry-run -p1 < /path/to/vmd_portable_save/viewmaster-vmd2.patch
+patch -p1 < /path/to/vmd_portable_save/viewmaster-vmd2.patch
+```
+
+Use the patched `viewmaster.tcl` in your VMD installation and restart VMD.
+The patch was checked against the supplied VMD2 source and tested under
+VMD 1.9.4a57 with GUI callbacks stubbed. Full VMD2 GUI verification remains.
+
 ## Command syntax
 
 **Save**
