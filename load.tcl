@@ -849,6 +849,7 @@ proc ::portable_view {command args} {
 }
 
 # Parse a directory and named options, rejecting missing values and repeated flags.
+# Treat -list and, when supplied in defaults, -all as switches without values.
 proc ::portable_load::parse_options {arguments defaults} {
     set directory {}
     if {[llength $arguments] && ![string match -* [lindex $arguments 0]]} {
@@ -863,7 +864,7 @@ proc ::portable_load::parse_options {arguments defaults} {
             fail ARGUMENT "Unknown or repeated option '$option'."
         }
         lappend seen $option
-        if {$option eq "-list"} {
+        if {$option in {-list -all}} {
             dict set defaults $option 1
         } else {
             if {![llength $arguments] || [string match -* [lindex $arguments 0]]} {

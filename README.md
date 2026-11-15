@@ -82,6 +82,33 @@ directories. Missing or mixed source
 trajectory formats select DCD and report the fallback. Use `-validate 1` to check
 the staged trajectory in a separate VMD process before publication.
 
+In the **VMD Tk Console**, save only the displayed frame of each molecule:
+
+```tcl
+portable_save outputdir -frame now
+```
+
+The displayed frame is still written as a one-frame coordinate file. Loading
+requires no special option. With multiple saved views, their frame references
+all point to this retained frame; their original trajectory frames are omitted.
+Frame selection uses optional flags in the **VMD Tk Console**:
+
+```tcl
+portable_save outputdir -all              ;# all frames (the default)
+portable_save outputdir -frame now        ;# each molecule's displayed frame
+portable_save outputdir -frame $f         ;# one frame by zero-based index
+portable_save outputdir -beg 10 -end 100    ;# inclusive range
+portable_save outputdir -all -skip 10       ;# frames 0, 10, 20, ...
+portable_save outputdir -beg 10 -end 100 -skip 5
+```
+
+`-beg` defaults to `0`; `-end` defaults to `last`; `-skip` defaults to `1`.
+`-skip` is a positive stride, matching VMD trajectory writing: `-skip 2` writes
+every other frame, starting at `-beg`. Explicit indices must exist in
+every included molecule that has coordinates. `-all`, `-frame`, and a `-beg`/`-end`
+range are mutually exclusive. Saved view indices are rebased to the retained
+range; views select the nearest retained frame, with ties going to the later frame.
+
 To migrate a version 1 full configuration, open it with its included loader
 and save it with the updated tool to a new configuration directory.
 
@@ -95,6 +122,7 @@ and save it with the updated tool to a new configuration directory.
 | `-result` | `message` or `dict` | `message` | Returns a readable confirmation, or structured data for scripts. |
 | `-views` | `current`, `all`, or an ordered list of saved ViewMaster IDs | `current` | Selects views. `all` includes the current view first. |
 | `-overwrite` | `0` or `1` | `0` | Accepts new or empty directories. `1` also permits replacing a version 2 or 3 configuration directory containing exactly the expected files. |
+| `-all`, `-frame`, `-beg`, `-end`, `-skip` | See frame selection above | All frames | Selects exported coordinates, user channels, and periodic cells together. |
 | `-validate` | `0` or `1` | `0` | With `1`, reads back the staged trajectories and checks atom counts, frame counts, and coordinates before publication. |
 | `-psf` | Dictionary mapping live VMD molecule IDs to `auto` or absolute PSF paths | Empty dictionary | Includes PSF files as topology bases. |
 | `-topology` | Dictionary mapping live VMD molecule IDs to `auto` or absolute topology paths | Empty dictionary | Includes PSF, AMBER `.prmtop` or `.parm7`, or GROMACS `.tpr` files as topology bases. |

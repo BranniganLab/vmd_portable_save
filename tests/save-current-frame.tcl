@@ -1,0 +1,96 @@
+# Run from the repository root in VMD text mode with -e tests/save-current-frame.tcl.
+source portable_save.tcl
+
+# Raise an error when a condition in the caller's scope is false.
+proc assert {condition} {
+    if {![uplevel 1 [list expr $condition]]} { error "Assertion failed: $condition" }
+}
+
+# Round-trip a displayed frame and strided frames; verify range and default exports.
+proc check_current_frame {folder} {
+    set source [mol new tests/fixtures/three-atom.psf type psf waitfor all]
+    mol addfile tests/fixtures/three-atom.dcd type dcd waitfor all molid $source
+    set values [atomselect $source all]
+    foreach frame {0 2} {
+        $values frame $frame
+        $values set x [lrepeat 3 [expr {40.0 + $frame}]]
+        $values set user4 [lrepeat 3 [expr {50.0 + $frame}]]
+        molinfo $source set frame $frame
+        molinfo $source set {a b c alpha beta gamma} [list [expr {60 + $frame}] 31 32 80 85 95]
+    }
+    $values delete
+    molinfo $source set frame 1
+    set selection [atomselect $source all frame 1]
+    $selection set x {12.25 13.5 14.75}
+    $selection set user4 {1.25 2.5 3.75}
+    molinfo $source set {a b c alpha beta gamma} {30 31 32 80 85 95}
+    $selection delete
+    if {[molinfo $source get numreps] == 0} { mol addrep $source }
+    set full [file join $folder full]
+    portable_save $full
+    set manifest [::portable_load::read_data [file join $full manifest.tcldata]]
+    assert {[dict get $manifest molecules m0 frameCount] == 3}
+    set single [file join $folder single]
+    portable_save $single -frame now -validate 1
+    assert {[molinfo $source get frame] == 1}
+    assert {[molinfo $source get numframes] == 3}
+    set manifest [::portable_load::read_data [file join $single manifest.tcldata]]
+    assert {[dict get $manifest molecules m0 frameCount] == 1}
+    assert {[file size [file join $single molecules m0 cells.bin]] == 48}
+    assert {[catch {portable_save [file join $folder invalid] -frame invalid} message]}
+    assert {$message eq "Use -frame now or -frame with a nonnegative index."}
+    foreach selectionArgs {{-all} {-beg 1 -end 2} {-frame 2} {-beg 1} {-end 1} {-all -skip 2} {-beg 1 -end 2 -skip 2} {-skip 5}} expected {3 2 1 2 2 2 1 1} {
+        set target [file join $folder range$expected-[join $selectionArgs _]]
+        portable_save $target {*}$selectionArgs -validate 1
+        set data [::portable_load::read_data [file join $target manifest.tcldata]]
+        assert {[dict get $data molecules m0 frameCount] == $expected}
+        set checked [::portable_load::preflight $target]
+        assert {[molinfo $source get frame] == 1}
+    }
+    foreach selectionArgs {{-all -frame now} {-frame now -beg 0} {-beg 2 -end 1} {-frame 99} {-end 99} {-beg 1 -beg 2} {-skip 0} {-skip invalid} {-skip 1 -skip 2} {-skip} {all} {frame now} {beg 0 end 1} {skip 2} {-all -all}} {
+        assert {[catch {portable_save [file join $folder invalid-range] {*}$selectionArgs}]}
+    }
+    set strided [file join $folder strided]
+    portable_save $strided -all -skip 2 -validate 1
+    assert {[molinfo $source get frame] == 1}
+    mol delete $source
+    set restored [portable_load $strided -result dict]
+    set result [dict get $restored molecules m0]
+    assert {[molinfo $result get numframes] == 2}
+    assert {[molinfo $result get frame] == 1}
+    set values [atomselect $result all]
+    foreach frame {0 1} original {0 2} {
+        $values frame $frame
+        foreach value [$values get x] { assert {$value == 40.0 + $original} }
+        foreach value [$values get user4] { assert {$value == 50.0 + $original} }
+        molinfo $result set frame $frame
+        assert {[molinfo $result get a] == 60 + $original}
+    }
+    $values delete
+    mol delete $result
+    set loaded [portable_load $single -result dict]
+    set molid [dict get $loaded molecules m0]
+    assert {[molinfo $molid get numframes] == 1}
+    assert {[molinfo $molid get frame] == 0}
+    set selection [atomselect $molid all]
+    assert {[$selection get x] eq {12.25 13.5 14.75}}
+    assert {[$selection get user4] eq {1.25 2.5 3.75}}
+    foreach actual [molinfo $molid get {a b c alpha beta gamma}] expected {30 31 32 80 85 95} {
+        assert {abs($actual - $expected) < 1e-5}
+    }
+    $selection delete
+    mol delete $molid
+}
+
+if {[catch {
+    set channel [file tempfile folder]
+    close $channel
+    file delete -- $folder
+    file mkdir $folder
+    try { check_current_frame $folder } finally { file delete -force -- $folder }
+} message options]} {
+    puts stderr [dict get $options -errorinfo]
+    exit 1
+}
+puts {PASS: displayed-frame save and default full trajectory}
+quit

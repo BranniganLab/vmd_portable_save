@@ -32,13 +32,15 @@ proc ::portable_snapshot::trajectory_format {molid} {
     }
 }
 
-# Write all live frames in order to a new file in the staging folder.
+# Write the inclusive first/last range at positive stride skip; last -1 means the final frame.
 # Return format, fallback explanation, filename, and frame count. On writer failure,
 # remove partial output and report the molecule and format. Zero frames need no file.
-proc ::portable_snapshot::export_trajectory {folder molid} {
+proc ::portable_snapshot::export_trajectory {folder molid {first 0} {last -1} {skip 1}} {
     set result [trajectory_format $molid]
     set format [dict get $result format]
     set count [molinfo $molid get numframes]
+    if {$last == -1} { set last [expr {$count - 1}] }
+    set count [expr {$count == 0 ? 0 : ($last - $first) / $skip + 1}]
     dict set result frameCount $count
     dict set result file {}
     if {$count == 0} {
@@ -51,7 +53,7 @@ proc ::portable_snapshot::export_trajectory {folder molid} {
             "Cannot create the $format trajectory for molecule $molid at $path."
     }
     try {
-        set written [animate write $format $path beg 0 end [expr {$count - 1}] skip 1 waitfor all $molid]
+        set written [animate write $format $path beg $first end $last skip $skip waitfor all $molid]
         if {$written ne $count || ![file isfile $path] || [file size $path] == 0} {
             error "The writer did not produce the requested $count frames (reported $written)."
         }
@@ -206,6 +208,7 @@ proc ::portable_snapshot::capture_shared {} {
 # Write molecular records into a private staging directory with no molecules entry.
 # Return manifest-ready metadata and optionally write reference coordinates to scratch.
 # Enable framedUserChannels to stage the new user-channel layout for internal use.
+# Honor each entry's optional exportRange and report the exported frame count.
 # Remove the new molecule subtree on export failure. The caller owns scratch cleanup.
 proc ::portable_snapshot::export_molecules {stage molecules {scratch {}} {framedUserChannels 0}} {
     set root [file join $stage molecules]
@@ -233,7 +236,8 @@ proc ::portable_snapshot::export_molecules {stage molecules {scratch {}} {framed
             }
             set exported [export_molecule $folder $entry $framedUserChannels]
             set trajectory [dict get $exported trajectory]
-            set record [dict remove $entry sourceMolid]
+            set record [dict remove $entry sourceMolid exportRange exportSkip]
+            dict set record frameCount [dict get $trajectory frameCount]
             foreach field {atoms bonds} {
                 dict set record $field molecules/$id/$field.tcldata
             }
@@ -275,14 +279,31 @@ proc ::portable_snapshot::with_record_file {path channelVar body {mode text}} {
     }
 }
 
+# Return inclusive live frame bounds; zero-frame entries return 0 -1.
+# Honor an optional exportRange supplied by the save command.
+proc ::portable_snapshot::export_frame_range {entry} {
+    if {[dict get $entry frameCount] == 0} { return {0 -1} }
+    if {[dict exists $entry exportRange]} { return [dict get $entry exportRange] }
+    return [list 0 [expr {[dict get $entry frameCount] - 1}]]
+}
+
+# Return the entry's positive export stride, defaulting to every frame.
+proc ::portable_snapshot::export_frame_skip {entry} {
+    if {[dict exists $entry exportSkip]} { return [dict get $entry exportSkip] }
+    return 1
+}
+
 # Stream live coordinates in frame and atom order to a private float32 reference.
-# Leave the active frame unchanged and release the selection even on I/O failure.
+# Honor entry exportRange when present. Leave the active frame unchanged and
+# release the selection even on I/O failure.
 proc ::portable_snapshot::capture_coordinates {path entry} {
     set molid [dict get $entry sourceMolid]
     set selection [atomselect $molid all]
     try {
         with_record_file $path channel {
-            for {set frame 0} {$frame < [dict get $entry frameCount]} {incr frame} {
+            lassign [export_frame_range $entry] first last
+            set skip [export_frame_skip $entry]
+            for {set frame $first} {$frame <= $last} {incr frame $skip} {
                 $selection frame $frame
                 foreach row [$selection get {x y z}] {
                     ::portable_load::numbers $row 3 "molecule $molid coordinates, frame $frame"
@@ -332,6 +353,7 @@ proc ::portable_snapshot::encode_user_channel_frame {rows subject} {
 
 # Export one molecule and return its trajectory and user-channel encoding metadata.
 # If framedUserChannels is enabled, omit channels.bin for an all-zero molecule.
+# Honor entry exportRange when present; otherwise export every frame.
 # Release the selection and restore the original active frame even on failure.
 proc ::portable_snapshot::export_molecule {folder entry framedUserChannels} {
     set molid [dict get $entry sourceMolid]
@@ -361,12 +383,15 @@ proc ::portable_snapshot::export_molecule {folder entry framedUserChannels} {
             }
             puts $bonds $rows
         }
-        set trajectory [export_trajectory $folder $molid]
+        lassign [export_frame_range $entry] first last
+        set skip [export_frame_skip $entry]
+        set trajectory [export_trajectory $folder $molid $first $last $skip]
         set channelsPath [file join $folder channels.bin]
         set hasUserValues 0
         with_record_file $channelsPath channels {
             with_record_file [file join $folder cells.bin] cells {
-                for {set frame 0} {$frame < $frameCount} {incr frame} {
+                lassign [export_frame_range $entry] first last
+                for {set frame $first} {$frame <= $last} {incr frame $skip} {
                     $selection frame $frame
                     set subject "molecule $molid user channels, frame $frame"
                     set rows [$selection get {user user2 user3 user4}]
@@ -1146,12 +1171,74 @@ proc ::portable_snapshot::publish {stage destination exists} {
     return {}
 }
 
+# Parse save options with the shared loader parser; reject conflicting frame selectors.
+# Return directory/options/seen. -all is a switch; other frame options take values.
+proc ::portable_snapshot::parse_save_options {arguments} {
+    set parsed [::portable_load::parse_options $arguments \
+        [dict create -list 0 -views current -overwrite 0 -validate 0 -all 0 -frame all -beg 0 -end last -skip 1 -psf {} -topology {} -result message]]
+    lassign $parsed directory options seen
+    if {("-all" in $seen && ("-frame" in $seen || "-beg" in $seen || "-end" in $seen)) ||
+        ("-frame" in $seen && ("-beg" in $seen || "-end" in $seen))} {
+        ::portable_load::fail ARGUMENT "Use -all, -frame now|index, or -beg first -end last."
+    }
+    return $parsed
+}
+
+# Select an inclusive export range per molecule and remap saved view frames.
+# -frame now uses each molecule's displayed frame; explicit indices must be in range.
+# Views select the nearest retained frame (ties go to the later frame). Do not change VMD.
+proc ::portable_snapshot::select_export_frames {configuration options seen} {
+    set mode [dict get $options -frame]
+    set first [dict get $options -beg]
+    set last [dict get $options -end]
+    set skip [dict get $options -skip]
+    if {![string is integer -strict $skip] || $skip < 1} {
+        ::portable_load::fail ARGUMENT "Use -skip with a positive integer stride."
+    }
+    if {$mode ni {all now} && (![string is integer -strict $mode] || $mode < 0)} {
+        ::portable_load::fail ARGUMENT "Use -frame now or -frame with a nonnegative index."
+    }
+    if {![string is integer -strict $first] || $first < 0 ||
+        ($last ne "last" && (![string is integer -strict $last] || $last < $first))} {
+        ::portable_load::fail ARGUMENT "Use -beg first -end last with nonnegative inclusive indices (or -end last)."
+    }
+    if {"-frame" in $seen && ("-beg" in $seen || "-end" in $seen) && $mode ne "all"} {
+        ::portable_load::fail ARGUMENT "Use -all, -frame now|index, or -beg first -end last."
+    }
+    dict for {id entry} [dict get $configuration molecules] {
+        set count [dict get $entry frameCount]
+        set start $first
+        set stop [expr {$last eq "last" ? $count - 1 : $last}]
+        if {$mode ne "all"} {
+            set start [expr {$mode eq "now" ? [molinfo [dict get $entry sourceMolid] get frame] : $mode}]
+            set stop $start
+        }
+        if {$count == 0} {
+            set start 0
+            set stop -1
+        } elseif {$start < 0 || $start >= $count || $stop >= $count || $stop < $start} {
+            ::portable_load::fail ARGUMENT "Frame selection is outside molecule [dict get $entry sourceMolid]'s $count frames."
+        }
+        dict set configuration molecules $id exportRange [list $start $stop]
+        dict set configuration molecules $id exportSkip $skip
+        dict for {view state} [dict get $configuration views] {
+            if {[dict exists $state molecules $id]} {
+                set frame [dict get $state molecules $id frame]
+                dict set configuration views $view molecules $id frame \
+                    [expr {$count == 0 ? -1 : max(0, min(($stop - $start) / $skip, ($frame - $start + $skip / 2) / $skip))}]
+            }
+        }
+    }
+    return $configuration
+}
+
 # Capture and publish a full configuration, returning a readable confirmation.
+# Use -frame now for displayed frames, -frame index for one frame, or -beg/-end for a range.
+# Use -skip with a positive stride (default 1) to subsample the selected range.
 # Use -validate 1 to verify the staged trajectory before publication.
 # Use -result dict for structured directory, view, and diagnostic fields.
 proc ::portable_save {args} {
-    lassign [::portable_load::parse_options $args \
-        [dict create -list 0 -views current -overwrite 0 -validate 0 -psf {} -topology {} -result message]] directory options seen
+    lassign [::portable_snapshot::parse_save_options $args] directory options seen
     if {[dict get $options -list]} {
         if {$directory ne ""} {
             ::portable_load::fail ARGUMENT "Use portable_save -list without an output directory."
@@ -1178,6 +1265,7 @@ proc ::portable_save {args} {
     set destination [file join $parent $tail]
     ::portable_snapshot::check_destination $destination $overwrite
     set snapshot [::portable_snapshot::capture_views [dict get $options -views]]
+    set snapshot [::portable_snapshot::select_export_frames $snapshot $options $seen]
     set topology [::portable_snapshot::resolve_topology_paths $snapshot \
         [dict get $options -psf] [dict get $options -topology]]
     set lock [file join $parent .$tail.portable-save.lock]

@@ -92,7 +92,7 @@ def main():
     tests = ['probe-empty-shutdown', 'probe-native-delete', 'probe-native-shutdown',
              'probe-save-delete', 'probe-save-shutdown', 'probe-psf-dcd-delete',
              'capture-current', 'export-molecules', 'export-trajectory', 'load-single',
-             'load-topology', 'load-views', 'save-safety', 'load-channels']
+             'load-topology', 'load-views', 'save-safety', 'load-channels', 'save-current-frame']
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--test', choices=[*tests, 'load-large'],
                         help='run one check (load-large is opt-in)')

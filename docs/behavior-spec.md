@@ -28,11 +28,23 @@ checks. A target is not a claim of verified compatibility.
 - **Bundle:** a dedicated directory containing metadata, molecular data, view data,
   shared appearance settings, and its loading code.
 
-Retain every atom, loaded frame, and representation of included molecules, including
+By default, retain every atom, loaded frame, and representation of included molecules, including
 disabled representations. Preserve atom attributes and bond information required by
 supported representations. Preserve all four per-atom user channels for every
 loaded frame. Preserve cell lengths and angles for every frame and
 periodic replication settings for each representation.
+
+With `portable_save outputdir -frame now`, retain only each included molecule's live
+displayed frame, including its four user channels and periodic cell. All saved
+views refer to retained frame zero; molecules without coordinates remain without
+frames. Loading requires no additional option. The source molecule and its active
+frame remain unchanged. `-frame index` selects one zero-based frame instead;
+`-beg first -end last` selects an inclusive range. Range defaults are `-beg 0` and
+`-end last`. Saved view frame indices are rebased, with out-of-range views using
+the nearest retained frame (ties select the later frame). `-skip` specifies a
+positive stride from `-beg`, defaults to `1`, and applies equally to coordinates,
+user channels, cells, and validation references. Explicit indices must exist in every included
+molecule with coordinates.
 
 Materials and display settings are shared across views and captured at export time.
 These include supported projection, lighting, ambient occlusion, shadows, and depth-cueing settings. Per-view
