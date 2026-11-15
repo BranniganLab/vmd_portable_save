@@ -41,9 +41,19 @@ patch --dry-run -p1 < /path/to/vmd_portable_save/viewmaster-vmd2.patch
 patch -p1 < /path/to/vmd_portable_save/viewmaster-vmd2.patch
 ```
 
-Use the patched `viewmaster.tcl` in your VMD installation and restart VMD.
-The patch was checked against the supplied VMD2 source and tested under
-VMD 1.9.4a57 with GUI callbacks stubbed. Full VMD2 GUI verification remains.
+To locate the installed ViewMaster script, run in the **VMD Tk Console**.
+
+```tcl
+package require ViewMaster
+file join $env(VMDDIR) plugins noarch tcl viewmaster[package present ViewMaster] viewmaster.tcl
+```
+
+From the VMD2 source root in the **system terminal**, copy the patched script
+to that path, then restart VMD.
+
+```bash
+cp plugins/viewmaster/viewmaster.tcl /path/returned/by/vmd/viewmaster.tcl
+```
 
 ## Command syntax
 
