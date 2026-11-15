@@ -58,7 +58,7 @@ proc run_load_check {temp} {
     display projection Orthographic
     set snapshot [::portable_snapshot::capture_current]
     set stage [file join $temp stage]
-    portable_save $stage -psf [dict create $source auto]
+    portable_save $stage -all -psf [dict create $source auto]
     set manifest [::portable_load::read_data [file join $stage manifest.tcldata]]
     assert {[dict get $manifest version] == 3}
     assert {[dict get $manifest molecules m0 trajectory format] eq "dcd"}

@@ -27,11 +27,11 @@ proc check_current_frame {folder} {
     $selection delete
     if {[molinfo $source get numreps] == 0} { mol addrep $source }
     set full [file join $folder full]
-    portable_save $full
+    portable_save $full -all
     set manifest [::portable_load::read_data [file join $full manifest.tcldata]]
     assert {[dict get $manifest molecules m0 frameCount] == 3}
     set single [file join $folder single]
-    portable_save $single -frame now -validate 1
+    portable_save $single -validate 1
     assert {[molinfo $source get frame] == 1}
     assert {[molinfo $source get numframes] == 3}
     set manifest [::portable_load::read_data [file join $single manifest.tcldata]]
@@ -39,7 +39,7 @@ proc check_current_frame {folder} {
     assert {[file size [file join $single molecules m0 cells.bin]] == 48}
     assert {[catch {portable_save [file join $folder invalid] -frame invalid} message]}
     assert {$message eq "Use -frame now or -frame with a nonnegative index."}
-    foreach selectionArgs {{-all} {-beg 1 -end 2} {-frame 2} {-beg 1} {-end 1} {-all -skip 2} {-beg 1 -end 2 -skip 2} {-skip 5}} expected {3 2 1 2 2 2 1 1} {
+    foreach selectionArgs {{-frame now} {-all} {-beg 1 -end 2} {-frame 2} {-beg 1} {-end 1} {-all -skip 2} {-beg 1 -end 2 -skip 2} {-skip 5}} expected {1 3 2 1 2 2 2 1 1} {
         set target [file join $folder range$expected-[join $selectionArgs _]]
         portable_save $target {*}$selectionArgs -validate 1
         set data [::portable_load::read_data [file join $target manifest.tcldata]]
@@ -92,5 +92,5 @@ if {[catch {
     puts stderr [dict get $options -errorinfo]
     exit 1
 }
-puts {PASS: displayed-frame save and default full trajectory}
+puts {PASS: displayed-frame save and default displayed frame}
 quit

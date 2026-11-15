@@ -1175,7 +1175,7 @@ proc ::portable_snapshot::publish {stage destination exists} {
 # Return directory/options/seen. -all is a switch; other frame options take values.
 proc ::portable_snapshot::parse_save_options {arguments} {
     set parsed [::portable_load::parse_options $arguments \
-        [dict create -list 0 -views current -overwrite 0 -validate 0 -all 0 -frame all -beg 0 -end last -skip 1 -psf {} -topology {} -result message]]
+        [dict create -list 0 -views current -overwrite 0 -validate 0 -all 0 -frame now -beg 0 -end last -skip 1 -psf {} -topology {} -result message]]
     lassign $parsed directory options seen
     if {("-all" in $seen && ("-frame" in $seen || "-beg" in $seen || "-end" in $seen)) ||
         ("-frame" in $seen && ("-beg" in $seen || "-end" in $seen))} {
@@ -1189,6 +1189,9 @@ proc ::portable_snapshot::parse_save_options {arguments} {
 # Views select the nearest retained frame (ties go to the later frame). Do not change VMD.
 proc ::portable_snapshot::select_export_frames {configuration options seen} {
     set mode [dict get $options -frame]
+    if {"-frame" ni $seen && ("-all" in $seen || "-beg" in $seen || "-end" in $seen || "-skip" in $seen)} {
+        set mode all
+    }
     set first [dict get $options -beg]
     set last [dict get $options -end]
     set skip [dict get $options -skip]
@@ -1233,7 +1236,8 @@ proc ::portable_snapshot::select_export_frames {configuration options seen} {
 }
 
 # Capture and publish a full configuration, returning a readable confirmation.
-# Use -frame now for displayed frames, -frame index for one frame, or -beg/-end for a range.
+# Default to each molecule's displayed frame (-frame now).
+# Use -all for all frames, -frame index for one frame, or -beg/-end for a range.
 # Use -skip with a positive stride (default 1) to subsample the selected range.
 # Use -validate 1 to verify the staged trajectory before publication.
 # Use -result dict for structured directory, view, and diagnostic fields.

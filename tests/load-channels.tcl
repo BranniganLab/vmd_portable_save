@@ -103,7 +103,7 @@ proc check_channel_formats {root} {
         }
         $selection delete
         set compact [file join $root $case]
-        portable_save $compact
+        portable_save $compact -all
         mol delete $molid
         set legacy [file join $root $case-v2]
         make_dense_fixture $compact $legacy $case $atoms $frames

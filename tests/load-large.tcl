@@ -40,7 +40,7 @@ proc check_large_roundtrip {root atoms frames minimum} {
 
     set saved [file join $root configuration]
     large_step {Save the full configuration}
-    portable_save $saved
+    portable_save $saved -all
     assert {[molinfo $molid get frame] == $middle}
     set manifest [::portable_load::read_data [file join $saved manifest.tcldata]]
     set entry [dict get $manifest molecules m0]
