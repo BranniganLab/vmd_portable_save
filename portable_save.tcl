@@ -107,7 +107,7 @@ proc ::portable_snapshot::mapping_dialog {id reps frames live} {
 
 ::portable_snapshot::watch_viewmaster
 
-# Parse save options with the shared loader parser; reject conflicting frame selectors.
+# Parse save options with the shared command parser; reject conflicting frame selectors.
 # Return directory/options/seen. -all is a switch; other frame options take values.
 # Normalize Tcl booleans for -overwrite, -validate, and -timing to 0 or 1.
 proc ::portable_snapshot::parse_save_options {arguments} {
@@ -170,11 +170,10 @@ proc ::portable_save {args} {
     return $message
 }
 
-# Register the snapshot loader without loading a snapshot during tool setup.
+# Register reusable load commands without running the standalone startup wrapper.
 proc ::portable_snapshot::register_loader {} {
     variable loadSource
-    set portable_load_library_only 1
-    source $loadSource
+    source [file join [file dirname $loadSource] load-library.tcl]
 }
 
 ::portable_snapshot::register_loader

@@ -256,3 +256,35 @@ no-session/unknown-view errors, and unchanged switch-failure semantics.
 session. All 17 standard VMD checks passed on the installed VMD build. Tcl contract
 checks and Python runner tests passed; graphical QA and the opt-in large-trajectory
 check were not run.
+
+## Step 7: library registration and standalone startup
+
+`load-library.tcl` is the reusable registration entrypoint. It defines the ordered
+`library_sources root` list and `register_library root`, then registers the modules
+from its own directory. Registration defines the load commands and preserves the
+session; it does not inspect caller startup flags, reconstruct molecules, install
+ViewMaster hooks, or initiate a view switch. `load-commands.tcl` contains public
+load commands, presentation, and compatibility forwarding helpers.
+
+Repository setup and the isolated trajectory validator now use this library
+entrypoint directly. `load-startup.tcl` is the small standalone wrapper that loads
+its own directory. Policy/result overrides and legacy preflight/registration-only
+source controls remain there for compatibility. Repository `load.tcl` is a thin
+compatibility entrypoint that registers the library and invokes the wrapper.
+
+Configuration generation uses the same ordered source list as registration and
+appends the startup wrapper. The saved `load.tcl` therefore contains all required
+module definitions with no repository bootstrap or source-file dependencies. There
+is one implementation of loading, no additional configuration files, and no format
+version change. Existing source/save/load syntax and default behavior are unchanged.
+
+Run `tclsh tests/library-contracts.tcl` from the repository root in the **system
+terminal** to verify flag-independent library registration, state preservation,
+and generated startup in a fresh interpreter outside the repository. All other
+Tcl contract checks and both Python runner tests passed. All 17 standard VMD checks
+passed, including relocated loading, topology, views, and isolated validation.
+The opt-in large-trajectory check and graphical QA were not run.
+
+The seven structural steps are complete. Stronger rollback, stale-mapping checks,
+multiple active configurations, new compatibility policies, format changes, and
+performance changes remain separate operational work.

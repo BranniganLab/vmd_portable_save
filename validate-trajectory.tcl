@@ -1,4 +1,4 @@
-# Private VMD process entrypoint. Arguments are the trusted loader, stage, and scratch paths.
+# Private VMD process entrypoint. Arguments are the trusted load library, stage, and scratch paths.
 
 # Return the allowed absolute coordinate error in angstroms for this writer.
 proc coordinate_tolerance {format} {
@@ -87,10 +87,9 @@ proc validate_configuration {stage scratch} {
 
 if {[catch {
     if {[llength $argv] != 3} {
-        error "Expected loader, configuration, and scratch paths."
+        error "Expected load library, configuration, and scratch paths."
     }
     lassign $argv loader stage scratch
-    set portable_load_library_only 1
     source $loader
     validate_configuration $stage $scratch
 } message]} {

@@ -9,7 +9,7 @@ proc ::portable_snapshot::validate_trajectories {stage scratch} {
     set logfile [file join $scratch validator.log]
     set failed [catch {
         exec [info nameofexecutable] -dispdev text -startup /dev/null -e $validatorSource \
-            -args $loadSource $stage $scratch > $logfile 2>@1
+            -args [file join [file dirname $loadSource] load-library.tcl] $stage $scratch > $logfile 2>@1
     } message]
     set passed 0
     set detail {}

@@ -17,16 +17,13 @@ proc ::portable_snapshot::with_record_file {path channelVar body {mode text}} {
     }
 }
 
-# Write a self-contained loader by embedding shared utilities before repository load code.
+# Write a self-contained loader from the registered library source list and startup wrapper.
 # Read trusted sources as UTF-8; output failures propagate to staging cleanup.
 proc ::portable_snapshot::write_loader {path} {
     variable loadSource
     with_record_file $path output {
-        foreach sourcePath [list [file join [file dirname $loadSource] portable_common.tcl] \
-            [file join [file dirname $loadSource] portable_format.tcl] \
-            [file join [file dirname $loadSource] configuration-session.tcl] \
-            [file join [file dirname $loadSource] vmd-load.tcl] \
-            [file join [file dirname $loadSource] load-workflow.tcl] $loadSource] {
+        foreach sourcePath [concat [::portable_load::library_sources [file dirname $loadSource]] \
+            [list [file join [file dirname $loadSource] load-startup.tcl]]] {
             set input [open $sourcePath r]
             try {
                 fconfigure $input -encoding utf-8 -translation lf
