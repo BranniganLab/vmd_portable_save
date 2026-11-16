@@ -172,3 +172,34 @@ Run `tclsh tests/format-contracts.tcl` from the repository root in the **system
 terminal** for data-only preflight, exact inventory, and validation without loader
 redefinition. All 17 standard VMD checks passed after extraction on the installed
 VMD 1.9.4a57 build; the opt-in large-trajectory check was not run.
+
+## Step 4: workflows and environment adapters
+
+The entrypoints retain public parsing and presentation. `portable_save` now calls
+`save_configuration` with parsed options and receives the existing structured
+result; the workflow owns capture through publication and timing. The existing
+load workflow is now in its own module. Both workflows retain operation order,
+cleanup, and the current partial rollback behavior.
+
+| Module | Responsibility |
+| --- | --- |
+| `save-workflow.tcl` | Frame selection, staging/record assembly, optional validation, save orchestration |
+| `load-workflow.tcl` | Preflight, reconstruction, appearance restoration, active-state registration |
+| `vmd-capture.tcl` | Live scene queries and topology-source resolution |
+| `vmd-export.tcl` | Molecular/trajectory export, frame capture, channel encoders |
+| `vmd-load.tcl` | Reader capability checks, molecular reconstruction, streamed auxiliary restoration, appearance operations |
+| `configuration-files.tcl` | Record-file lifecycle, self-contained loader assembly, destination validation, publication/rollback |
+| `validator-process.tcl` | Isolated validator invocation, log reading, success/crash classification |
+
+These are procedure groups, retaining the existing namespaces and helper names
+so diagnostic traces, fault injection, and caller-variable timing continue to work.
+No generic adapter registry is introduced. Definitions do not perform scene work
+when sourced. The generated standalone loader embeds the load adapter and workflow
+in dependency order; configuration inventory and format versions are unchanged.
+The ViewMaster adapter and active-session API remain steps 5 and 6 respectively.
+
+All moved procedure definitions are unchanged from step 3 except loader assembly
+(which embeds the new load modules) and the public save command (which delegates
+to the extracted orchestration body). Encoding and trajectory loops are unchanged.
+All 17 standard VMD checks passed after extraction on the installed VMD build.
+The opt-in large-trajectory check and graphical QA were not run.
