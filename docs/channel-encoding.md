@@ -33,6 +33,16 @@ periodic cells independently, including for molecules with omitted channels.
 The loader also accepts the [version 2 dense layout](configuration-format-v2.md).
 
 
+## Load-time validation
+
+Both version 2 dense values and version 3 sparse/dense floating payloads are
+validated after binary decoding and before assignment. Decoding guarantees numeric
+values; one error boundary per payload checks every value for NaN and infinity.
+Record width and byte-length checks remain in place. Tags, counts, sparse indices,
+metadata, and periodic cells keep their existing validators; sparse ordering,
+bounds, and nonzero-entry checks are unchanged. Invalid payloads retain DATA
+errors with molecule/frame context and the offending value.
+
 ## Save-time extraction
 
 The saver updates a native VMD selection of atoms whose four user channels are

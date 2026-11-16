@@ -25,16 +25,29 @@ proc ::load_channel_profile::numbers {values width subject} {
     }
 }
 
+# Measure bulk channel validation using the same scope as the original validator.
+# Preserve results/errors and include the complete finite-value pass in validation.
+proc ::load_channel_profile::channel_numbers {values width subject} {
+    variable metrics
+    set started [clock clicks -microseconds]
+    try {
+        ::portable_load::profile_original_channel_numbers $values $width $subject
+    } finally {
+        dict incr metrics validation [expr {[clock clicks -microseconds] - $started}]
+        dict incr metrics validationCalls
+    }
+}
+
 # Time production binary reading/scanning including nested numeric validation.
 # Non-channel reads retain normal behavior without adding to these metrics.
-proc ::load_channel_profile::read_binary {channel bytes format width subject} {
+proc ::load_channel_profile::read_binary {channel bytes format width subject {validator numbers}} {
     variable metrics
     if {![string match {*user channels*} $subject]} {
-        return [::portable_load::profile_original_read_binary $channel $bytes $format $width $subject]
+        return [::portable_load::profile_original_read_binary $channel $bytes $format $width $subject $validator]
     }
     set started [clock clicks -microseconds]
     try {
-        ::portable_load::profile_original_read_binary $channel $bytes $format $width $subject
+        ::portable_load::profile_original_read_binary $channel $bytes $format $width $subject $validator
     } finally {
         dict incr metrics readInclusive [expr {[clock clicks -microseconds] - $started}]
         dict incr metrics readCalls
@@ -80,7 +93,7 @@ proc ::load_channel_profile::install {} {
     set metrics [dict create validation 0 readInclusive 0 rows 0 assignment 0 \
         validationCalls 0 readCalls 0 assignmentCalls 0]
     try {
-        foreach name {numbers read_binary set_user_channel_rows} {
+        foreach name {numbers channel_numbers read_binary set_user_channel_rows} {
             set original ::portable_load::$name
             set saved ::portable_load::profile_original_$name
             if {[llength [info commands $saved]]} { error "Saved profiling command already exists: $saved" }
@@ -194,7 +207,7 @@ proc profile_load_main {results storage atoms frames repeats} {
     set source {}
     try {
         set bodies {}
-        foreach name {numbers read_binary set_user_channel_rows} {
+        foreach name {numbers channel_numbers read_binary set_user_channel_rows} {
             dict set bodies $name [info body ::portable_load::$name]
         }
         set source [benchmark_molecule $atoms $frames]

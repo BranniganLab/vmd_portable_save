@@ -16,6 +16,7 @@ and Windows remain unverified.
 | `load-topology.tcl` | Passed with the checked-in AMBER topology. Checked a relocated full configuration and rejection of a missing topology file or unavailable TPR reader. |
 | `load-views.tcl` | Passed. Used ViewMaster 2.6 save routines with GUI callbacks stubbed. Public save wrote both an ordered selection and all views. A full configuration moved to a path with spaces and a non-ASCII character loaded without ViewMaster. Switching reproduced visibility, frames, transforms, colors, and periodic settings. The check also exercised mapping validation and simulated confirmation and cancellation. |
 | `save-safety.tcl` | Passed. Checked destination protection, overwrite, rollback after forced staging and publication errors, and strict and best-effort load behavior. |
+| `load-validation.tcl` | Passed. Checks version 2 dense and version 3 dense/sparse values, finite extremes, NaN/infinity rejection before assignment in the final frame, truncation, extra data, invalid sparse counts/indices, and preservation of existing molecules/selections on failure. |
 
 ## Run the local checks
 
@@ -338,3 +339,10 @@ are outside the timers. Reads are cached and the run uses text-mode VMD.
 
 See the [dense-channel breakdown](benchmarks/load-dense-channel-profile.md) and raw
 measurements for the relative cost of validation, construction, and assignment.
+
+
+The [bulk-validation follow-up](benchmarks/load-bulk-validation-10000-atoms-1000-frames.md)
+compares complete loads and the detailed profile after adopting one error boundary
+per decoded floating payload. It includes the version 2/version 3 corrupted-record
+checks and raw measurements. The profiler measures both the general validator and
+the bulk channel validator; its read wrapper forwards the internal validator argument.

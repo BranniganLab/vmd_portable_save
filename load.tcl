@@ -484,13 +484,30 @@ proc ::portable_load::timed {timingVar key body} {
     }
 }
 
+# Validate a fixed-width list of decoded user-channel floats in one error boundary.
+# binary scan already supplies numeric values; abs rejects NaN and the comparison
+# rejects infinities. Check every value before assignment and preserve DATA errors.
+proc ::portable_load::channel_numbers {values width subject} {
+    if {[llength $values] != $width} { fail DATA "Wrong record width in $subject." }
+    set value {}
+    if {[catch {
+        foreach value $values {
+            if {!(abs($value) < Inf)} { error nonfinite }
+        }
+    }]} {
+        fail DATA "Non-finite or invalid number in $subject: $value."
+    }
+}
+
 # Read and validate a fixed-width binary record from a channel.
-proc ::portable_load::read_binary {channel bytes format width subject} {
+# validator is an internal procedure name (default numbers); channel_numbers uses
+# bulk finite checks for decoded channel floats. Do not choose it from file data.
+proc ::portable_load::read_binary {channel bytes format width subject {validator numbers}} {
     set data [read $channel $bytes]
     if {[string length $data] != $bytes || [binary scan $data $format values] != 1} {
         fail DATA "Truncated binary record in $subject."
     }
-    numbers $values $width $subject
+    $validator $values $width $subject
     return $values
 }
 
@@ -553,7 +570,7 @@ proc ::portable_load::restore_user_channel_frame {channel molid selection frame 
                 fail DATA "Invalid sparse user-channel count in $subject."
             }
             set indices [read_binary $channel [expr {4 * $count}] iu* $count $subject]
-            set values [read_binary $channel [expr {4 * $count}] r* $count $subject]
+            set values [read_binary $channel [expr {4 * $count}] r* $count $subject channel_numbers]
             set previous -1
             foreach index $indices value $values {
                 if {$index <= $previous || $index >= $width || $value == 0.0} {
@@ -564,7 +581,7 @@ proc ::portable_load::restore_user_channel_frame {channel molid selection frame 
             set_sparse_user_channels $molid $selection $frame $atoms $indices $values
         }
         2 {
-            set values [read_binary $channel [expr {16 * $atoms}] r* [expr {4 * $atoms}] $subject]
+            set values [read_binary $channel [expr {16 * $atoms}] r* [expr {4 * $atoms}] $subject channel_numbers]
             set_user_channel_rows $selection $values
         }
         default { fail DATA "Unknown user-channel frame tag $tag in $subject." }
@@ -603,7 +620,7 @@ proc ::portable_load::restore_auxiliary {molid selection data {timingVar {}}} {
                         if {$encoding eq "framed-v1"} {
                             restore_user_channel_frame $channels $molid $selection $frame $atoms $subject
                         } else {
-                            set values [read_binary $channels [expr {16 * $atoms}] r* [expr {4 * $atoms}] $subject]
+                            set values [read_binary $channels [expr {16 * $atoms}] r* [expr {4 * $atoms}] $subject channel_numbers]
                             set_user_channel_rows $selection $values
                         }
                     }
