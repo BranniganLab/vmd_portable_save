@@ -252,3 +252,8 @@ layout also preserves emission RGB and emission power. Unknown layouts fail savi
 When loading on a VMD build without those properties, strict compatibility fails;
 `-compatibility best-effort` reports each omitted property and continues restoring
 the remaining material settings. Existing nine-property configurations remain supported.
+
+XTC and TRR source trajectories are exported as DCD because VMD's XTC/TRR
+plugins are read-only. The save result reports this format fallback. Export
+uses the live molecule frames, including coordinate edits; original trajectory
+files are not copied. Other writer failures still abort saving.

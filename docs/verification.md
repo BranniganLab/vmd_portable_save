@@ -368,3 +368,14 @@ all 17 standard integration checks passed on the installed arm64 macOS VMD
 1.9.4a57 (Tcl 8.6.12). Thirteen-value capture and restoration were verified with
 simulated commands; an actual VMD 2.1 executable was not available and remains
 unverified. The sibling VMD 2.0 distribution does not establish the 2.1 layout.
+
+## Read-only trajectory source formats
+
+The trajectory exporter selects DCD for XTC/TRR source metadata and reports the
+conversion using the existing trajectory-format diagnostic. The focused
+`export-trajectory` integration check simulates those source types, writes a
+selected live frame with the real DCD writer, and reloads it to compare coordinates.
+All seven Tcl contract scripts, both Python tests, and all 17 standard integration
+checks passed on local VMD 1.9.4a57. The user's VMD 2.1.0 probe independently
+confirmed that native XTC writing fails with an empty error and native DCD writing
+succeeds; the updated full save still needs verification on that executable.
