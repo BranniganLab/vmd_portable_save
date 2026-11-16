@@ -77,9 +77,7 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}}} {
             mol top $previousTop
         }
     }
-    variable active
-    set active [dict create catalog [dict get $bundle catalog] \
-        views [dict get $bundle views] mapping $mapping policy $policy directory $root]
+    ::portable_session::register [dict get $bundle catalog] [dict get $bundle views] $mapping $policy $root
     return [dict create directory $root view $viewID views [dict keys [dict get $bundle views]] \
         molecules $mapping diagnostics $diagnostics]
 }

@@ -31,11 +31,10 @@ proc check_source_contracts {} {
         foreach command {portable_save portable_load portable_view} {
             assert_source_contract {[$child eval [list info commands ::$command]] eq "::$command"}
         }
-        assert_source_contract {![$child eval {info exists ::portable_load::active}]}
-        $child eval {set ::portable_load::active sentinel}
+        assert_source_contract {[$child eval {catch {::portable_session::current}}]}
+        $child eval {::portable_session::register {} {} {} strict sentinel}
         $child eval [list source [file normalize portable_save.tcl]]
-        assert_source_contract {[$child eval {set ::portable_load::active}] eq "sentinel"}
-        $child eval {unset ::portable_load::active}
+        assert_source_contract {[$child eval {dict get [::portable_session::current] directory}] eq "sentinel"}
         $child eval [list proc intercept_source_startup {command operation} [info body intercept_source_startup]]
         $child eval [list proc watch_source_definition {command code result operation} [info body watch_source_definition]]
         $child eval {trace add execution ::proc leave watch_source_definition}

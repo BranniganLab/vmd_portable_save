@@ -41,7 +41,7 @@ proc check_common_contracts {} {
         $child eval [list source $path]
         assert_source_contract {[$child eval {info commands ::portable_load}] eq "::portable_load"}
         assert_source_contract {[$child eval {::portable_common::boolean_option -timing yes}] == 1}
-        assert_source_contract {![$child eval {info exists ::portable_load::active}]}
+        assert_source_contract {[$child eval {catch {::portable_session::current}}]}
     } finally {
         interp delete $child
         file delete -- $path

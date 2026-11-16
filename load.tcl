@@ -9,6 +9,11 @@ if {![llength [info commands ::portable_format::preflight]]} {
     source [file join [file dirname [file normalize [info script]]] portable_format.tcl]
 }
 
+# The registry owns active configuration state and preserves it across sourcing.
+if {![llength [info commands ::portable_session::current]]} {
+    source [file join [file dirname [file normalize [info script]]] configuration-session.tcl]
+}
+
 # Saved entrypoints embed these procedure groups before this entrypoint.
 if {![llength [info commands ::portable_load::require_reader]]} {
     source [file join [file dirname [file normalize [info script]]] vmd-load.tcl]
@@ -87,23 +92,13 @@ if {[info exists portable_load_preflight_only] && $portable_load_preflight_only}
 
 # List loaded views in catalog order or apply the requested view by ID.
 proc ::portable_view {command args} {
-    if {![info exists ::portable_load::active]} {
-        ::portable_load::fail ARGUMENT "No full configuration has been loaded."
-    }
-    set active $::portable_load::active
+    # Preserve the no-active-configuration error before legacy syntax validation.
+    ::portable_session::current
     if {$command eq "list" && [llength $args] == 0} {
-        return [dict get $active catalog]
+        return [::portable_session::catalog]
     }
     if {$command eq "show" && [llength $args] == 1} {
-        set id [lindex $args 0]
-        if {[dict exists $active views $id]} {
-            set diagnostics {}
-            ::portable_load::apply_view [dict get $active views $id] [dict get $active mapping] \
-                [dict get $active policy] diagnostics
-            return [dict create directory [dict get $active directory] view $id \
-                views [dict keys [dict get $active views]] molecules [dict get $active mapping] diagnostics $diagnostics]
-        }
-        ::portable_load::fail ARGUMENT "Unknown view '$id'. Available views: [dict keys [dict get $active views]]."
+        return [::portable_session::show [lindex $args 0]]
     }
     ::portable_load::fail ARGUMENT "Use portable_view list or portable_view show id."
 }
@@ -142,8 +137,8 @@ proc ::portable_load::format_result {result format message} {
     return $message
 }
 
-# Load a snapshot directory, inspect its catalog, or operate on the active snapshot.
-# Listing creates no molecules. Switching reuses the active snapshot's molecules.
+# Load a configuration directory, inspect its catalog, or operate on the active configuration.
+# Listing creates no molecules. Switching reuses the active configuration's molecules.
 # Return a readable confirmation by default, or structured data with -result dict.
 # -timing on adds load stages in milliseconds; timing is unavailable for view-only operations.
 proc ::portable_load {args} {
@@ -159,7 +154,7 @@ proc ::portable_load {args} {
     set timing [::portable_common::boolean_option -timing $timing]
     if {[dict get $options -list]} {
         if {$directory eq ""} {
-            set catalog [portable_view list]
+            set catalog [::portable_session::catalog]
         } else {
             set catalog [dict get [::portable_load::preflight $directory] catalog]
         }
@@ -172,7 +167,7 @@ proc ::portable_load {args} {
         if {"-view" ni $seen || "-compatibility" in $seen || [dict get $options -view] eq ""} {
             ::portable_load::fail ARGUMENT "Provide inputdir, or use -list or -view with an active full configuration."
         }
-        set result [portable_view show [dict get $options -view]]
+        set result [::portable_session::show [dict get $options -view]]
         set message "Switched to [dict get $result view]"
     } else {
         if {"-view" in $seen && [dict get $options -view] eq ""} {

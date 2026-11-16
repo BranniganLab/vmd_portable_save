@@ -24,6 +24,7 @@ proc ::portable_snapshot::write_loader {path} {
     with_record_file $path output {
         foreach sourcePath [list [file join [file dirname $loadSource] portable_common.tcl] \
             [file join [file dirname $loadSource] portable_format.tcl] \
+            [file join [file dirname $loadSource] configuration-session.tcl] \
             [file join [file dirname $loadSource] vmd-load.tcl] \
             [file join [file dirname $loadSource] load-workflow.tcl] $loadSource] {
             set input [open $sourcePath r]

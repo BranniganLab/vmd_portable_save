@@ -228,3 +228,31 @@ foreign-trace preservation, and teardown after plugin deletion. The existing
 incomplete entries, molecule changes, mapping confirmation/cancellation, and unchanged
 plugin records during capture. All 17 standard VMD checks passed; graphical dialog
 QA and rendered-scene inspection remain unverified.
+
+## Step 6: active configuration session
+
+`configuration-session.tcl` owns the single active record in `::portable_session`.
+Its API consists of `register catalog views mapping policy directory`, `current`,
+`catalog`, and `show id`. Registration replaces only cached state and occurs at
+the original successful-load boundary, after reconstruction and existing-molecule
+transform/top restoration. It neither deletes earlier molecules nor validates
+mapping liveness. Sourcing the module preserves registered state.
+
+The public load command routes active listing/switching directly through the
+session API. Legacy `portable_view list|show id` remains a forwarding command,
+including its original no-session-versus-invalid-syntax error precedence. Session
+switching calls the unchanged appearance adapter with cached views, molecule IDs,
+and policy, and returns the same structured result. It adds no rollback, selected
+view tracking, stale-mapping checks, or support for multiple active configurations.
+The old internal `::portable_load::active` variable is replaced by the session-owned
+record; repository callers and characterization checks use the API.
+
+Saved loaders embed the session definitions before the load workflow, retaining
+self-contained startup. Save behavior and ViewMaster integration are unchanged.
+Run `tclsh tests/session-contracts.tcl` from the repository root in the **system
+terminal** for registration replacement, ordered listing, dispatch/results,
+no-session/unknown-view errors, and unchanged switch-failure semantics.
+`load-timing` now also asserts that a failed directory load retains the previous
+session. All 17 standard VMD checks passed on the installed VMD build. Tcl contract
+checks and Python runner tests passed; graphical QA and the opt-in large-trajectory
+check were not run.

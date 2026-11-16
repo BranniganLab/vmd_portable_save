@@ -58,6 +58,7 @@ proc check_load_timings {root} {
     assert {[catch {portable_load -view current -timing on} message]}
     assert {$message eq "Use -timing only when loading a configuration directory."}
     set before [molinfo list]
+    set previousSession [::portable_session::current]
     trace add execution ::portable_load::load_trajectory enter fail_timed_load
     try {
         set failed [catch {portable_load $path -timing on} message]
@@ -65,6 +66,7 @@ proc check_load_timings {root} {
         trace remove execution ::portable_load::load_trajectory enter fail_timed_load
     }
     assert {$failed && [string match {*Forced timed trajectory failure*} $message]}
+    assert {[::portable_session::current] eq $previousSession}
     assert {[molinfo list] eq $before}
     assert {[lsort [atomselect list]] eq $selections}
     set manifest [::portable_load::read_data [file join $path manifest.tcldata]]
