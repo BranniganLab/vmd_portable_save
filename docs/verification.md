@@ -354,3 +354,17 @@ format, source-time, and session behavior and map those boundaries to tests.
 They separate behavior to preserve from operational improvements deferred to later work.
 The VMD-independent source check can be run from the repository root in the
 **system terminal** with `tclsh tests/source-contracts.tcl`.
+
+## VMD 2.1 material compatibility
+
+Run `tclsh tests/material-contracts.tcl` from the repository root in the
+**system terminal**. This VMD-independent check simulates the supplied VMD 2.1
+thirteen-value layout (including the reported Opaque values and nonzero RGB/power),
+the legacy nine-value layout, unknown layouts, exact emission setter arguments,
+record serialization and validation, and older-VMD strict/best-effort failures.
+
+For this change, all seven Tcl contract scripts, both Python runner tests, and
+all 17 standard integration checks passed on the installed arm64 macOS VMD
+1.9.4a57 (Tcl 8.6.12). Thirteen-value capture and restoration were verified with
+simulated commands; an actual VMD 2.1 executable was not available and remains
+unverified. The sibling VMD 2.0 distribution does not establish the 2.1 layout.

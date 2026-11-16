@@ -102,18 +102,23 @@ proc ::portable_snapshot::capture_colors {} {
 }
 
 # Read global materials, display settings, lights, and selection macros.
+# Accept nine legacy scalars or thirteen settings including emission RGB and power.
 # Raise a capability error if VMD returns an unknown material settings layout.
 proc ::portable_snapshot::capture_shared {} {
     set materials {}
     set properties {ambient specular diffuse shininess mirror opacity outline outlinewidth transmode}
     foreach name [material list] {
         set values [material settings $name]
-        if {[llength $values] != [llength $properties]} {
+        if {[llength $values] ni {9 13}} {
             return -code error -errorcode {PORTABLE_SNAPSHOT CAPABILITY} \
                 "Unsupported VMD material settings layout for $name."
         }
-        foreach property $properties value $values {
+        foreach property $properties value [lrange $values 0 8] {
             dict set materials $name $property $value
+        }
+        if {[llength $values] == 13} {
+            dict set materials $name emission [lrange $values 9 11]
+            dict set materials $name emissionpower [lindex $values 12]
         }
     }
 

@@ -284,6 +284,7 @@ proc ::portable_format::validate_configuration_records {root {readerCheck {}}} {
     }
     set shared [read_data [resolve_configuration_file $root [dict get $manifest shared] shared.tcldata]]
     require_keys $shared {materials display selectionMacros} shared
+    validate_material_records [dict get $shared materials]
     set molecules {}
     require_keys [dict get $manifest molecules] {} manifest-molecules
     dict for {id entry} [dict get $manifest molecules] {
@@ -354,6 +355,20 @@ proc ::portable_snapshot::write_loader {path} {
                 puts $output $code
             } finally {
                 close $input
+            }
+        }
+    }
+}
+
+# Validate material dictionaries and optional emission fields before scene changes.
+# Legacy records may omit either field; present values must be finite RGB/scalar data.
+proc ::portable_format::validate_material_records {materials} {
+    require_keys $materials {} materials
+    dict for {name properties} $materials {
+        require_keys $properties {} "material $name"
+        foreach {property width} {emission 3 emissionpower 1} {
+            if {[dict exists $properties $property]} {
+                require_finite_numbers [dict get $properties $property] $width "material $name $property"
             }
         }
     }
