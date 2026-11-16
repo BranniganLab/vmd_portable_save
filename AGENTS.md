@@ -43,3 +43,16 @@ rather than restricting callers to `0`/`1`. Keep switches such as `-all` and
 Commit completed changes after appropriate verification unless the user explicitly
 asks not to commit. Include only changes for the current task; leave unrelated
 files and changes untouched.
+
+## Local VMD verification
+
+VMD is installed outside PATH at:
+`/Applications/VMD_1.9.4a57-arm64-Rev12.app/Contents/vmd/vmd_MACOSXARM64`.
+Use this executable for local integration checks rather than treating a missing
+`vmd` command on PATH as an unavailable installation.
+
+Run from the repository root in the **system terminal**:
+
+```bash
+python3 diagnostics/run-tests.py --vmd /Applications/VMD_1.9.4a57-arm64-Rev12.app/Contents/vmd/vmd_MACOSXARM64
+```
