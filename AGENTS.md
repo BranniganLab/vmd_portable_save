@@ -31,3 +31,15 @@ and user-facing messages. Review the corresponding command when changing either.
 Tcl functions should parse and format results into readable user-facing
 messages instead of echoing raw Tcl data to the console. Keep structured
 results available through an explicit option for programmatic callers.
+
+Boolean options that take a value must accept Tcl boolean values, including
+`on`/`off`, `true`/`false`, `yes`/`no`, and `1`/`0`. Use `on`/`off` in user-facing
+documentation, examples, and error messages. Normalize accepted values internally
+rather than restricting callers to `0`/`1`. Keep switches such as `-all` and
+`-list` as flags without values.
+
+## Commits
+
+Commit completed changes after appropriate verification unless the user explicitly
+asks not to commit. Include only changes for the current task; leave unrelated
+files and changes untouched.
