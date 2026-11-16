@@ -199,13 +199,13 @@ proc check_safety {temp} {
     write_test_file $viewPath $view
 
     set before [molinfo list]
-    set failed [catch {source [file join $bundle load.tcl]} message options]
+    set failed [catch {source $bundle/load.tcl} message options]
     assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT CAPABILITY}}
     assert {[string match {*unsupported_test_setting*} $message]}
     assert {[molinfo list] eq $before}
     dict unset shared display unsupported_test_setting
     write_test_file $sharedPath $shared
-    set failed [catch {source [file join $bundle load.tcl]} message options]
+    set failed [catch {source $bundle/load.tcl} message options]
     assert {$failed && [string match {*representation 1*} $message]}
     assert {[molinfo list] eq $before}
     dict set shared display unsupported_test_setting on
@@ -213,7 +213,7 @@ proc check_safety {temp} {
 
     set portable_load_policy best-effort
     set portable_load_result dict
-    set result [source [file join $bundle load.tcl]]
+    set result [source $bundle/load.tcl]
     set subjects [lmap diagnostic [dict get $result diagnostics] {dict get $diagnostic subject}]
     assert {"display unsupported_test_setting" in $subjects}
     assert {"current m0 representation 1" in $subjects}
@@ -232,7 +232,7 @@ proc check_safety {temp} {
     }
     set before [molinfo list]
     foreach portable_load_policy {strict best-effort} {
-        set failed [catch {source [file join $bundle load.tcl]} message options]
+        set failed [catch {source $bundle/load.tcl} message options]
         assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT DATA}}
         assert {[molinfo list] eq $before}
     }

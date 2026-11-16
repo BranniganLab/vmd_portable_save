@@ -40,7 +40,7 @@ foreach command {mol animate} {
     trace add execution $command enter test_operation
 }
 ::portable_diagnostics::start stdout
-if {[catch {source [file join tests $test.tcl]} message options]} {
+if {[catch {source tests/$test.tcl} message options]} {
     puts stderr [dict get $options -errorinfo]
     exit 1
 }

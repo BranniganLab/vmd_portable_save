@@ -1,14 +1,15 @@
 # User entrypoint: define runtime procedures and install the existing ViewMaster hooks.
 namespace eval ::portable_snapshot {
-    variable loadSource [file join [file dirname [file normalize [info script]]] load.tcl]
-    variable validatorSource [file join [file dirname $loadSource] lib validation.tcl]
+    variable scriptDir [file dirname [file normalize [info script]]]
+    variable loadSource $scriptDir/load.tcl
+    variable validatorSource $scriptDir/lib/validation.tcl
 }
-source [file join [file dirname $::portable_snapshot::loadSource] lib common.tcl]
-source [file join [file dirname $::portable_snapshot::loadSource] lib format.tcl]
-source [file join [file dirname $::portable_snapshot::loadSource] lib load.tcl]
-source [file join [file dirname $::portable_snapshot::loadSource] lib save.tcl]
-source [file join [file dirname $::portable_snapshot::loadSource] lib viewmaster.tcl]
-source [file join [file dirname $::portable_snapshot::loadSource] lib validation.tcl]
+source $::portable_snapshot::scriptDir/lib/common.tcl
+source $::portable_snapshot::scriptDir/lib/format.tcl
+source $::portable_snapshot::scriptDir/lib/load.tcl
+source $::portable_snapshot::scriptDir/lib/save.tcl
+source $::portable_snapshot::scriptDir/lib/viewmaster.tcl
+source $::portable_snapshot::scriptDir/lib/validation.tcl
 
 ::portable_snapshot::watch_viewmaster
 
@@ -77,6 +78,6 @@ proc ::portable_save {args} {
 
 # Register reusable load commands without running the standalone startup wrapper.
 proc ::portable_snapshot::register_loader {} {
-    variable loadSource
-    source [file join [file dirname $loadSource] lib load.tcl]
+    variable scriptDir
+    source $scriptDir/lib/load.tcl
 }

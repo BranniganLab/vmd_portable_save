@@ -235,7 +235,7 @@ proc check_views {temp} {
         assert {$rejected && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT ARGUMENT}}
     }
     assert {[llength [portable_load -list -result dict]] == 3}
-    set confirmation [source [file join $allBundle load.tcl]]
+    set confirmation [source $allBundle/load.tcl]
     assert {[lindex [split $confirmation \n] 0] eq "Loaded full configuration from [file normalize $allBundle]"}
     foreach command {portable_save portable_load} {
         foreach arguments {{} {-unknown} {-result} {-result invalid} {-list -result dict -result dict}} {

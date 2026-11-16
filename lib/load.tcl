@@ -1,10 +1,13 @@
 # Load implementation: reconstruction, workflow, session ownership, and public commands.
 # Direct sourcing registers definitions only; standalone startup stays in the root entrypoint.
+namespace eval ::portable_load {
+    variable scriptDir [file dirname [file normalize [info script]]]
+}
 if {![llength [info commands ::portable_common::parse_options]]} {
-    source [file join [file dirname [file normalize [info script]]] common.tcl]
+    source $::portable_load::scriptDir/common.tcl
 }
 if {![llength [info commands ::portable_format::validate_configuration_records]]} {
-    source [file join [file dirname [file normalize [info script]]] format.tcl]
+    source $::portable_load::scriptDir/format.tcl
 }
 
 # Single active configuration registry; sourcing definitions preserves existing state.

@@ -1,6 +1,9 @@
 # Source in the VMD Tk Console to register parallel diagnostic save/load commands.
-source [file join [file dirname [info script]] .. portable_save.tcl]
-source [file join [file dirname [info script]] trace.tcl]
+namespace eval ::portable_diagnostics {
+    variable scriptDir [file dirname [file normalize [info script]]]
+}
+source $::portable_diagnostics::scriptDir/../portable_save.tcl
+source $::portable_diagnostics::scriptDir/trace.tcl
 
 # Run save or load with its usual arguments and a flushed log beside the configuration.
 # Returns the public result; errors retain their Tcl details. Existing logs are not replaced.
