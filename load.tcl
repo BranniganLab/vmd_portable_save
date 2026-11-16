@@ -1,9 +1,13 @@
-# Standalone load entrypoint copied verbatim into a staged snapshot.
+# Load entrypoint; shared command utilities are embedded when saved.
 namespace eval ::portable_load {}
+# Saved entrypoints embed these definitions; repository use loads the shared module.
+if {![llength [info commands ::portable_common::parse_options]]} {
+    source [file join [file dirname [file normalize [info script]]] portable_common.tcl]
+}
 
 # Raise a load error with a portable snapshot error code.
 proc ::portable_load::fail {code message} {
-    return -code error -errorcode [list PORTABLE_SNAPSHOT $code] $message
+    tailcall ::portable_common::fail $code $message
 }
 
 # Check a record's dictionary shape and required keys.
@@ -474,14 +478,7 @@ proc ::portable_load::populate {molid data {timingVar {}}} {
 # timingVar names the caller's timing dictionary, or is empty to disable clocks.
 # Preserve results/errors and record elapsed time even when the body fails.
 proc ::portable_load::timed {timingVar key body} {
-    if {$timingVar eq ""} { return [uplevel 1 $body] }
-    upvar 1 $timingVar timings
-    set started [clock clicks -microseconds]
-    try {
-        uplevel 1 $body
-    } finally {
-        dict incr timings $key [expr {[clock clicks -microseconds] - $started}]
-    }
+    tailcall ::portable_common::timed $timingVar $key $body
 }
 
 # Validate a fixed-width list of decoded user-channel floats in one error boundary.
@@ -910,60 +907,12 @@ proc ::portable_view {command args} {
 # Parse a directory and named options, rejecting missing values and repeated flags.
 # Treat -list and, when supplied in defaults, -all as switches without values.
 proc ::portable_load::parse_options {arguments defaults} {
-    set directory {}
-    if {[llength $arguments] && ![string match -* [lindex $arguments 0]]} {
-        set directory [lindex $arguments 0]
-        set arguments [lrange $arguments 1 end]
-    }
-    set seen {}
-    while {[llength $arguments]} {
-        set option [lindex $arguments 0]
-        set arguments [lrange $arguments 1 end]
-        if {![dict exists $defaults $option] || $option in $seen} {
-            fail ARGUMENT "Unknown or repeated option '$option'."
-        }
-        lappend seen $option
-        if {$option in {-list -all}} {
-            dict set defaults $option 1
-        } else {
-            if {![llength $arguments] || [string match -* [lindex $arguments 0]]} {
-                fail ARGUMENT "Option $option requires a value."
-            }
-            dict set defaults $option [lindex $arguments 0]
-            set arguments [lrange $arguments 1 end]
-        }
-    }
-    if {[dict get $defaults -result] ni {message dict}} {
-        fail ARGUMENT "Use -result message or dict."
-    }
-    if {[dict get $defaults -list]} {
-        foreach option $seen {
-            if {$option ni {-list -result}} {
-                fail ARGUMENT "Use -list alone or with -result message or dict."
-            }
-        }
-    }
-    return [list $directory $defaults $seen]
+    tailcall ::portable_common::parse_options $arguments $defaults
 }
 
 # Format a view catalog for the console, or return its records for scripts.
 proc ::portable_load::format_catalog {catalog format} {
-    if {$format eq "dict"} {
-        return $catalog
-    }
-    if {![llength $catalog]} {
-        return "No views available."
-    }
-    set lines [list "Available views"]
-    foreach entry $catalog {
-        set line "  [dict get $entry id]"
-        set note [dict get $entry note]
-        if {$note ne ""} {
-            append line " — [string map [list \n { } \r { } \t { }] $note]"
-        }
-        lappend lines $line
-    }
-    return [join $lines \n]
+    tailcall ::portable_common::format_catalog $catalog $format
 }
 
 # Format a successful load or switch, including diagnostics not already printed.
@@ -994,7 +943,7 @@ proc ::portable_load::format_result {result format message} {
 # Return a readable confirmation by default, or structured data with -result dict.
 # -timing on adds load stages in milliseconds; timing is unavailable for view-only operations.
 proc ::portable_load {args} {
-    lassign [::portable_load::parse_options $args \
+    lassign [::portable_common::parse_options $args \
         [dict create -list 0 -view {} -compatibility strict -timing 0 -result message]] directory options seen
     if {$directory ne ""} {
         set directory [file normalize $directory]
@@ -1003,17 +952,14 @@ proc ::portable_load {args} {
         ::portable_load::fail ARGUMENT "Use -compatibility strict or best-effort."
     }
     set timing [dict get $options -timing]
-    if {![string is boolean -strict $timing]} {
-        ::portable_load::fail ARGUMENT "Use -timing on or off."
-    }
-    set timing [expr {$timing ? 1 : 0}]
+    set timing [::portable_common::boolean_option -timing $timing]
     if {[dict get $options -list]} {
         if {$directory eq ""} {
             set catalog [portable_view list]
         } else {
             set catalog [dict get [::portable_load::preflight $directory] catalog]
         }
-        return [::portable_load::format_catalog $catalog [dict get $options -result]]
+        return [::portable_common::format_catalog $catalog [dict get $options -result]]
     }
     if {$directory eq ""} {
         if {"-timing" in $seen} {

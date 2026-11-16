@@ -68,7 +68,7 @@ the validation marker, clean process status, and no detected crash output.
 ## Source-time and session behavior
 
 The repository saver sources the repository loader in registration-only mode.
-A configuration includes a verbatim copy of `load.tcl`. Sourcing that copy normally
+At the baseline, a configuration includes a verbatim copy of `load.tcl`. Sourcing that copy normally
 loads its own directory and returns the public load result. Caller variables
 `portable_load_policy` and `portable_load_result` select policy and result format.
 Internal source controls `portable_load_library_only` and
@@ -138,3 +138,20 @@ that integration suite in VMD; pure Tcl/Python checks do not establish scene fid
 Known gaps include graphical QA, a successful TPR round trip on a capable build,
 late global-state rollback, and stale active mappings. Do not turn those gaps into
 new behavior during structural refactoring.
+
+## Step 2: shared command utilities
+
+`portable_common.tcl` now owns option parsing, boolean normalization, catalog
+formatting, timing execution, and categorized error construction. Save calls these
+utilities directly; loader helper names remain as compatibility wrappers, including
+caller-scope timing through `tailcall`. Command-specific defaults and result
+formatting remain with their respective commands.
+
+Repository setup sources the shared module. Saved `load.tcl` files embed that module
+before the loader code, preserving self-contained startup and the existing exact
+configuration inventory without an additional format version. This narrow packaging
+change is required by extraction; broader entrypoint restructuring remains deferred.
+
+Run `tclsh tests/common-contracts.tcl` from the repository root in the **system
+terminal** to check helper contracts, error preservation, caller-scope timing, and
+loading a generated entrypoint in a fresh interpreter without repository dependencies.

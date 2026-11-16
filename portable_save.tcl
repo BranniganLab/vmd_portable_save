@@ -1,3 +1,4 @@
+source [file join [file dirname [file normalize [info script]]] portable_common.tcl]
 # Scene capture and molecular record export for portable snapshots.
 namespace eval ::portable_snapshot {
     variable loadSource [file join [file dirname [file normalize [info script]]] load.tcl]
@@ -209,14 +210,7 @@ proc ::portable_snapshot::capture_shared {} {
 # timingVar names the caller's timing dictionary, or is empty to disable measurement.
 # Preserve the body's result and errors, recording elapsed time even on failure.
 proc ::portable_snapshot::timed {timingVar key body} {
-    if {$timingVar eq ""} { return [uplevel 1 $body] }
-    upvar 1 $timingVar timings
-    set started [clock clicks -microseconds]
-    try {
-        uplevel 1 $body
-    } finally {
-        dict incr timings $key [expr {[clock clicks -microseconds] - $started}]
-    }
+    tailcall ::portable_common::timed $timingVar $key $body
 }
 
 # Write molecular records into a private staging directory with no molecules entry.
@@ -348,7 +342,7 @@ proc ::portable_snapshot::validate_user_channel_values {values subject} {
             if {!(abs($value) < Inf)} { error nonfinite }
         }
     }]} {
-        ::portable_load::fail DATA "Non-finite or invalid number in $subject: $value."
+        ::portable_common::fail DATA "Non-finite or invalid number in $subject: $value."
     }
 }
 
@@ -358,7 +352,7 @@ proc ::portable_snapshot::validate_user_channel_values {values subject} {
 proc ::portable_snapshot::encode_user_channel_frame {rows subject} {
     foreach row $rows {
         if {[llength $row] != 4} {
-            ::portable_load::fail DATA "Wrong record width in $subject."
+            ::portable_common::fail DATA "Wrong record width in $subject."
         }
     }
     set dense [concat {*}$rows]
@@ -611,6 +605,23 @@ proc ::portable_snapshot::stage_views {stage snapshot {topologyPaths {}} {valida
     }
 }
 
+# Write a self-contained loader by embedding shared utilities before repository load code.
+# Read trusted sources as UTF-8; output failures propagate to staging cleanup.
+proc ::portable_snapshot::write_loader {path} {
+    variable loadSource
+    with_record_file $path output {
+        foreach sourcePath [list [file join [file dirname $loadSource] portable_common.tcl] $loadSource] {
+            set input [open $sourcePath r]
+            try {
+                fconfigure $input -encoding utf-8 -translation lf
+                puts $output [read $input]
+            } finally {
+                close $input
+            }
+        }
+    }
+}
+
 # Write a complete configuration in an empty private stage. Capture validation
 # references if scratch names a directory. Optional topology paths are keyed by configuration molecule ID.
 # If timingVar is supplied, accumulate stage durations in the caller's dictionary.
@@ -620,7 +631,6 @@ proc ::portable_snapshot::write_stage {stage snapshot topologyPaths scratch {tim
         upvar 1 $timingVar timings
         set timingTarget timings
     }
-    variable loadSource
     if {![file isdirectory $stage] || [llength [lsearch -all -inline -not -regexp \
         [glob -nocomplain -tails -directory $stage * .*] {^\.\.?$}]]} {
         return -code error -errorcode {PORTABLE_SNAPSHOT DESTINATION} \
@@ -680,7 +690,7 @@ proc ::portable_snapshot::write_stage {stage snapshot topologyPaths scratch {tim
             molecules $molecules views $catalog \
             shared shared.tcldata diagnostics $diagnostics]
     }
-    file copy -- $loadSource [file join $stage load.tcl]
+    write_loader [file join $stage load.tcl]
     return $diagnostics
 }
 
@@ -1327,19 +1337,16 @@ proc ::portable_snapshot::publish {stage destination exists} {
 # Return directory/options/seen. -all is a switch; other frame options take values.
 # Normalize Tcl booleans for -overwrite, -validate, and -timing to 0 or 1.
 proc ::portable_snapshot::parse_save_options {arguments} {
-    set parsed [::portable_load::parse_options $arguments \
+    set parsed [::portable_common::parse_options $arguments \
         [dict create -list 0 -views current -overwrite 0 -validate 0 -timing 0 -all 0 -frame now -beg 0 -end last -skip 1 -psf {} -topology {} -result message]]
     lassign $parsed directory options seen
     if {("-all" in $seen && ("-frame" in $seen || "-beg" in $seen || "-end" in $seen)) ||
         ("-frame" in $seen && ("-beg" in $seen || "-end" in $seen))} {
-        ::portable_load::fail ARGUMENT "Use -all, -frame now|index, or -beg first -end last."
+        ::portable_common::fail ARGUMENT "Use -all, -frame now|index, or -beg first -end last."
     }
     foreach option {-overwrite -validate -timing} {
         set value [dict get $options $option]
-        if {![string is boolean -strict $value]} {
-            ::portable_load::fail ARGUMENT "Use $option on or off."
-        }
-        dict set options $option [expr {$value ? 1 : 0}]
+        dict set options $option [::portable_common::boolean_option $option $value]
     }
     return [list $directory $options $seen]
 }
@@ -1356,17 +1363,17 @@ proc ::portable_snapshot::select_export_frames {configuration options seen} {
     set last [dict get $options -end]
     set skip [dict get $options -skip]
     if {![string is integer -strict $skip] || $skip < 1} {
-        ::portable_load::fail ARGUMENT "Use -skip with a positive integer stride."
+        ::portable_common::fail ARGUMENT "Use -skip with a positive integer stride."
     }
     if {$mode ni {all now} && (![string is integer -strict $mode] || $mode < 0)} {
-        ::portable_load::fail ARGUMENT "Use -frame now or -frame with a nonnegative index."
+        ::portable_common::fail ARGUMENT "Use -frame now or -frame with a nonnegative index."
     }
     if {![string is integer -strict $first] || $first < 0 ||
         ($last ne "last" && (![string is integer -strict $last] || $last < $first))} {
-        ::portable_load::fail ARGUMENT "Use -beg first -end last with nonnegative inclusive indices (or -end last)."
+        ::portable_common::fail ARGUMENT "Use -beg first -end last with nonnegative inclusive indices (or -end last)."
     }
     if {"-frame" in $seen && ("-beg" in $seen || "-end" in $seen) && $mode ne "all"} {
-        ::portable_load::fail ARGUMENT "Use -all, -frame now|index, or -beg first -end last."
+        ::portable_common::fail ARGUMENT "Use -all, -frame now|index, or -beg first -end last."
     }
     dict for {id entry} [dict get $configuration molecules] {
         set count [dict get $entry frameCount]
@@ -1380,7 +1387,7 @@ proc ::portable_snapshot::select_export_frames {configuration options seen} {
             set start 0
             set stop -1
         } elseif {$start < 0 || $start >= $count || $stop >= $count || $stop < $start} {
-            ::portable_load::fail ARGUMENT "Frame selection is outside molecule [dict get $entry sourceMolid]'s $count frames."
+            ::portable_common::fail ARGUMENT "Frame selection is outside molecule [dict get $entry sourceMolid]'s $count frames."
         }
         dict set configuration molecules $id exportRange [list $start $stop]
         dict set configuration molecules $id exportSkip $skip
@@ -1406,12 +1413,12 @@ proc ::portable_save {args} {
     lassign [::portable_snapshot::parse_save_options $args] directory options seen
     if {[dict get $options -list]} {
         if {$directory ne ""} {
-            ::portable_load::fail ARGUMENT "Use portable_save -list without an output directory."
+            ::portable_common::fail ARGUMENT "Use portable_save -list without an output directory."
         }
-        return [::portable_load::format_catalog [::portable_snapshot::list_views] [dict get $options -result]]
+        return [::portable_common::format_catalog [::portable_snapshot::list_views] [dict get $options -result]]
     }
     if {$directory eq ""} {
-        ::portable_load::fail ARGUMENT "Provide outputdir, or use portable_save -list."
+        ::portable_common::fail ARGUMENT "Provide outputdir, or use portable_save -list."
     }
     set overwrite [dict get $options -overwrite]
     set validate [dict get $options -validate]
