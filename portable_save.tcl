@@ -390,13 +390,15 @@ proc ::portable_snapshot::encode_user_channel_frame {rows subject} {
 # selection must yield atoms in index order and fit the sparse uint32/size limits
 # checked by the caller. Validate all four values per selected atom; reject nonfinite
 # values. Zero fields are omitted, and an empty record uses the zero tag.
-proc ::portable_snapshot::encode_sparse_user_channel_frame {selection subject} {
+# validated is internal: set only after a native check of all four fields in this
+# same frame; otherwise the default retains Tcl validation for every selected row.
+proc ::portable_snapshot::encode_sparse_user_channel_frame {selection subject {validated 0}} {
     set indices {}
     set values {}
     foreach row [$selection get {index user user2 user3 user4}] {
         set atom [lindex $row 0]
         set channels [lrange $row 1 end]
-        ::portable_load::numbers $channels 4 $subject
+        if {!$validated} { ::portable_load::numbers $channels 4 $subject }
         set index [expr {4 * $atom}]
         foreach value $channels {
             if {$value != 0.0} {
@@ -410,12 +412,40 @@ proc ::portable_snapshot::encode_sparse_user_channel_frame {selection subject} {
     return [binary format cii*r* 1 [llength $indices] $indices $values]
 }
 
+# Encode one nonzero live frame using caller-owned reusable native queries.
+# selection is all atoms; nonzero is its updated nonzero-atom subset. queries holds
+# the invalid predicate then four per-field counters, all for the same molecule.
+# Validate every field before bounded counting. Invalid data uses the general Tcl
+# encoder for its existing detailed error. Valid data skips Tcl validation/counting.
+# The caller owns all selections and must release them even if this procedure fails.
+proc ::portable_snapshot::encode_native_user_channel_frame {selection nonzero queries atoms frame subject} {
+    set invalid [lindex $queries 0]
+    $invalid frame $frame
+    $invalid update
+    if {[$invalid num]} {
+        return [encode_user_channel_frame [$selection get {user user2 user3 user4}] $subject]
+    }
+    set limit [expr {$atoms <= 0x40000000 ? (16 * $atoms - 5) / 8 : -1}]
+    set count 0
+    foreach counter [lrange $queries 1 end] {
+        $counter frame $frame
+        $counter update
+        incr count [$counter num]
+        if {$count > $limit} {
+            return [binary format cr* 2 [concat {*}[$selection get {user user2 user3 user4}]]]
+        }
+    }
+    if {!$count} { return [binary format c 0] }
+    return [encode_sparse_user_channel_frame $nonzero $subject 1]
+}
+
 # Export one molecule and return its trajectory and user-channel encoding metadata.
 # If framedUserChannels is enabled, omit channels.bin for an all-zero molecule.
 # Honor entry exportRange when present; otherwise export every frame.
 # Detect zero frames inside VMD; extract only selected atoms when at most 25%
 # have values and even their worst-case sparse record is smaller than dense.
-# Release both selections and restore the original active frame even on failure.
+# Lazily allocate native validation/counter queries for full-frame processing.
+# Release all selections and restore the original active frame even on failure.
 # If timingVar is supplied, accumulate stage durations in the caller's dictionary.
 proc ::portable_snapshot::export_molecule {folder entry framedUserChannels {timingVar {}}} {
     set timingTarget {}
@@ -435,6 +465,7 @@ proc ::portable_snapshot::export_molecule {folder entry framedUserChannels {timi
     set cellFields {a b c alpha beta gamma}
     set selection [atomselect $molid all]
     set nonzero {}
+    set channelQueries {}
     try {
         if {$framedUserChannels && $frameCount > 0} {
             set nonzero [atomselect $molid {
@@ -482,7 +513,17 @@ proc ::portable_snapshot::export_molecule {folder entry framedUserChannels {timi
                                 # subset only when it guarantees a smaller sparse record.
                                 set encoded [encode_sparse_user_channel_frame $nonzero $subject]
                             } else {
-                                set encoded [encode_user_channel_frame [$selection get {user user2 user3 user4}] $subject]
+                                if {![llength $channelQueries]} {
+                                    lappend channelQueries [atomselect $molid {
+                                        not ((user - user) == 0 and (user2 - user2) == 0 and
+                                            (user3 - user3) == 0 and (user4 - user4) == 0)
+                                    } frame $frame]
+                                    foreach field {user user2 user3 user4} {
+                                        lappend channelQueries [atomselect $molid "$field != 0" frame $frame]
+                                    }
+                                }
+                                set encoded [encode_native_user_channel_frame \
+                                    $selection $nonzero $channelQueries $atomCount $frame $subject]
                             }
                             # Only the zero record consists of a tag with no payload.
                             if {[string length $encoded] > 1} {
@@ -526,9 +567,13 @@ proc ::portable_snapshot::export_molecule {folder entry framedUserChannels {timi
             }
         } finally {
             try {
-                if {$nonzero ne ""} { $nonzero delete }
+                foreach query $channelQueries { $query delete }
             } finally {
-                $selection delete
+                try {
+                    if {$nonzero ne ""} { $nonzero delete }
+                } finally {
+                    $selection delete
+                }
             }
         }
     }

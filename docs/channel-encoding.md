@@ -44,16 +44,32 @@ atom index supplies the `4 * atomIndex + channelIndex` record index; individual
 zero fields are omitted. Every extracted value still receives finite-number
 validation.
 
-Other frames use the full-frame encoder, which can choose sparse or dense
-records based on the actual number of nonzero fields. The 25% extraction cutoff
-is a conservative processing choice, not a format constraint. Both paths write
-the same records for the same values. The native selection is reused across
-frames and deleted during cleanup, including on export failure.
+Other nonzero frames use reusable native queries to validate all four fields and
+count individual nonzero fields. A predicate checks that each value subtracted
+from itself equals zero; nonfinite values fail this check. Validation runs before
+counting, so an invalid value in a later channel cannot be hidden by an early
+dense decision. Four per-channel nonzero selections count fields rather than
+atoms. Counting stops once dense storage is inevitable.
 
+Valid dense frames are extracted, flattened, and packed without Tcl validation
+or counting loops. Valid sparse frames use their original atom indices and omit
+individual zero fields, without repeating finite-value validation in Tcl. The
+25% extraction cutoff remains a conservative processing choice, not a format
+constraint. The format's zero/sparse/dense choice is unchanged.
 
-For the full-frame path, row widths are checked before a single flattening
-operation. Finite-number validation runs over the complete flat list in one
-error boundary. Nonzero counting stops once a sparse record cannot beat dense
-storage; sparse index/value lists are allocated only when the frame remains
-sparse. All values are validated before that early decision, including values
-after the sparse-size cutoff. The format's zero/sparse/dense choice is unchanged.
+The validation/counter queries are allocated only when a frame first needs the
+full-frame path, reused thereafter, and released with the other selections in
+`finally`, including after partial query allocation or export failure. Zero and
+small-subset frames retain their existing paths.
+
+If a native query detects invalid data, the general Tcl encoder supplies the
+existing detailed error. It is not run again for valid native-checked frames.
+The general encoder remains available for direct callers: it checks row widths,
+flattens once, validates the complete list in one error boundary, and counts only
+until dense encoding is inevitable. It allocates sparse lists only for records
+that remain sparse. The sparse helper also retains validation by default; its
+internal validated mode is used only after the whole live frame passes the
+native predicate.
+
+The [native-query experiment](benchmarks/native-user-channel-queries.md) documents
+edge-value tests and the stored-NaN coverage limitation on the tested build.

@@ -270,3 +270,11 @@ vmd -dispdev text -startup /dev/null -e diagnostics/probe-native-user-channels.t
 Use a new results directory. The optional final arguments are atom count and
 repetitions per timing batch. All query selections are reused and cleaned up,
 including after an injected failure. No save or storage throughput is timed.
+
+
+The [integrated native-check benchmark](benchmarks/save-native-checks-10000-atoms-1000-frames.md)
+measures complete saves after adopting the queries in full-frame export. Valid
+frames skip Tcl channel validation/counting, while native-invalid frames use
+the general encoder for detailed errors. It records byte-for-byte checks,
+range/stride round trips, partial query-allocation cleanup, and the full-save
+speedup rather than extrapolating isolated query timings.

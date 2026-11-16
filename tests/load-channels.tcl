@@ -198,6 +198,113 @@ proc check_full_frame_encoder {} {
     }
 }
 
+# Reject calls to the Tcl validator while a valid frame takes the native path.
+proc forbid_tcl_channel_validation {command operation} {
+    error "Valid native frames must not run the Tcl validator."
+}
+
+# Reject per-row channel validation on a frame already validated natively.
+# Other numeric checks, including periodic cells, remain allowed.
+proc forbid_tcl_channel_row_validation {command operation} {
+    if {[string match {*user channels*} [lindex $command 3]]} {
+        error "Valid native frames must not run the Tcl row validator."
+    }
+}
+
+# Force a partial query-pool allocation failure to verify all selections are released.
+proc fail_native_counter_creation {command operation} {
+    if {[lindex $command 2] eq "user2 != 0"} { error "Forced native counter allocation failure." }
+}
+
+# Compare integrated native export with generic encoding and loaded values.
+# Cover high-occupancy sparse/dense decisions, strides, invalid data after the dense
+# cutoff, no duplicate validation on valid frames, and partial-allocation cleanup.
+proc check_native_frame_export {root} {
+    set molid [mol new atoms 16]
+    set all {}
+    try {
+        for {set frame 0} {$frame < 5} {incr frame} { animate dup $molid }
+        mol addrep $molid
+        set all [atomselect $molid all]
+        set rowsByFrame [list \
+            [lrepeat 16 {0 0 0 0}] \
+            [lrepeat 16 {1.25 0 0 0}] \
+            [lrepeat 16 {1.25 -2.5 0 0}] \
+            [lrepeat 16 {1.25 -2.5 3.75 -4.125}] \
+            [concat [lrepeat 15 {1 2 3 4}] {{1e-45 -1e-45 -0.0 3.4028234663852886e38}}]]
+        set expected {}
+        foreach rows $rowsByFrame frame {0 1 2 3 4} {
+            $all frame $frame
+            $all set {user user2 user3 user4} $rows
+            lappend expected [$all get {user user2 user3 user4}]
+        }
+        molinfo $molid set frame 2
+        set selections [lsort [atomselect list]]
+        foreach name {full strided} args {{-all} {-beg 1 -end 4 -skip 2}} frames {{0 1 2 3 4} {1 3}} {
+            set path [file join $root native-$name]
+            trace add execution ::portable_snapshot::validate_user_channel_values enter forbid_tcl_channel_validation
+            trace add execution ::portable_load::numbers enter forbid_tcl_channel_row_validation
+            try {
+                portable_save $path {*}$args -timing on
+            } finally {
+                trace remove execution ::portable_snapshot::validate_user_channel_values enter forbid_tcl_channel_validation
+                trace remove execution ::portable_load::numbers enter forbid_tcl_channel_row_validation
+            }
+            assert {[lsort [atomselect list]] eq $selections}
+            assert {[molinfo $molid get frame] == 2}
+            set channel [open [file join $path molecules m0 channels.bin] rb]
+            try { set bytes [read $channel] } finally { close $channel }
+            set reference {}
+            foreach frame $frames {
+                append reference [::portable_snapshot::encode_user_channel_frame [lindex $expected $frame] check]
+            }
+            assert {$bytes eq $reference}
+            set restored [portable_load $path -result dict]
+            set loaded [dict get $restored molecules m0]
+            set check [atomselect $loaded all]
+            try {
+                assert {[molinfo $loaded get numframes] == [llength $frames]}
+                set index 0
+                foreach original $frames {
+                    $check frame $index
+                    foreach row [$check get {user user2 user3 user4}] wanted [lindex $expected $original] {
+                        foreach value $row reference $wanted { assert {$value == $reference} }
+                    }
+                    incr index
+                }
+            } finally {
+                $check delete
+                mol delete $loaded
+            }
+        }
+        # First two channels already force dense encoding; user4 must still be checked.
+        $all frame 4
+        foreach value {Inf -Inf} {
+            $all set user4 [concat [lrepeat 15 0] [list $value]]
+            set failed [catch {portable_save [file join $root invalid-native] -all} message options]
+            assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT DATA}}
+            assert {[string match "*Non-finite or invalid number in molecule $molid user channels, frame 4: $value.*" $message]}
+            assert {[lsort [atomselect list]] eq $selections}
+            assert {[molinfo $molid get frame] == 2}
+            assert {![file exists [file join $root invalid-native]]}
+        }
+        $all set user4 [lrepeat 16 4]
+        trace add execution atomselect enter fail_native_counter_creation
+        try {
+            set failed [catch {portable_save [file join $root partial-native] -all} message]
+        } finally {
+            trace remove execution atomselect enter fail_native_counter_creation
+        }
+        assert {$failed && [string match {*Forced native counter allocation failure*} $message]}
+        assert {[lsort [atomselect list]] eq $selections}
+        assert {[molinfo $molid get frame] == 2}
+        assert {![file exists [file join $root partial-native]]}
+    } finally {
+        if {$all ne ""} { $all delete }
+        mol delete $molid
+    }
+}
+
 # Compare optimized records byte-for-byte with the original full-frame encoder.
 # Cover noncontiguous atoms, each channel, signed zeros, threshold boundaries,
 # tiny values, and range/stride export; verify loaded rows and selection cleanup.
@@ -281,6 +388,7 @@ if {[catch {
         check_channel_formats $root
         check_invalid_channels $root
         check_sparse_extraction $root
+        check_native_frame_export $root
     } finally {
         file delete -force -- $root
     }
