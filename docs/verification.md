@@ -311,3 +311,30 @@ results, disabled timing, and cleanup after a forced failure.
 
 See the [local load results](benchmarks/load-local-10000-atoms-1000-frames.md) for
 the measured stage breakdown, raw data, and next optimization targets.
+
+
+## Dense load-channel profile
+
+Run from the repository root in the **system terminal**:
+
+```bash
+vmd -dispdev text -startup /dev/null -e diagnostics/profile-load-channels.tcl \
+    -args /tmp/load-channel-profile /tmp 10000 1000 3
+```
+
+Arguments are a new results directory, an existing storage directory, atom count,
+frame count, and repetitions. The profiler alternates ordinary complete loads
+with loads using temporary diagnostic wrappers. It separates numeric validation,
+binary reading/scanning, row construction, VMD assignment, and other channel work.
+Nested validation time is subtracted from the inclusive read timer, so reported
+components do not overlap. Each run starts with no molecules.
+
+The loader source is unchanged. Original procedures are restored after each
+profiled load, including on failure. A guard refuses profiling if the copied
+row-assignment algorithm no longer matches production code. Loaded-data checks,
+call counts, and an injected corrupt-value failure verify coverage and cleanup.
+Fixture setup, wrapper installation/removal, verification, and molecule deletion
+are outside the timers. Reads are cached and the run uses text-mode VMD.
+
+See the [dense-channel breakdown](benchmarks/load-dense-channel-profile.md) and raw
+measurements for the relative cost of validation, construction, and assignment.
