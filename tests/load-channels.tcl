@@ -103,7 +103,9 @@ proc check_channel_formats {root} {
         }
         $selection delete
         set compact [file join $root $case]
+        set selections [lsort [atomselect list]]
         portable_save $compact -all
+        assert {[lsort [atomselect list]] eq $selections}
         mol delete $molid
         set legacy [file join $root $case-v2]
         make_dense_fixture $compact $legacy $case $atoms $frames
@@ -121,6 +123,43 @@ proc check_channel_formats {root} {
     }
 }
 
+# Preserve tiny nonzero values and reject infinities through the native zero check.
+# Ensure failed saves release selections and restore the original displayed frame.
+proc check_invalid_channels {root} {
+    set molid [mol new atoms 3]
+    animate dup $molid
+    animate dup $molid
+    mol addrep $molid
+    set selection [atomselect $molid all frame 0]
+    try {
+        molinfo $molid set frame 1
+        foreach field {user user2 user3 user4} {
+            foreach value {Inf -Inf} {
+                $selection set $field [lrepeat 3 $value]
+                set selections [lsort [atomselect list]]
+                set failed [catch {portable_save [file join $root invalid] -all} message options]
+                assert {$failed}
+                assert {[dict get $options -errorcode] eq {PORTABLE_SNAPSHOT DATA}}
+                assert {[string match {*Non-finite*} $message]}
+                assert {[lsort [atomselect list]] eq $selections}
+                assert {[molinfo $molid get frame] == 1}
+                $selection set $field {0 0 0}
+            }
+            $selection set $field {0 1e-30 0}
+            set path [file join $root tiny-$field]
+            set selections [lsort [atomselect list]]
+            portable_save $path -all
+            set manifest [::portable_load::read_data [file join $path manifest.tcldata]]
+            assert {[dict get $manifest molecules m0 channelsEncoding] eq "framed-v1"}
+            assert {[lsort [atomselect list]] eq $selections}
+            $selection set $field {0 0 0}
+        }
+    } finally {
+        $selection delete
+        mol delete $molid
+    }
+}
+
 if {[catch {
     set channel [file tempfile root]
     close $channel
@@ -128,6 +167,7 @@ if {[catch {
     file mkdir $root
     try {
         check_channel_formats $root
+        check_invalid_channels $root
     } finally {
         file delete -force -- $root
     }

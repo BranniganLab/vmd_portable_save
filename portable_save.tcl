@@ -354,7 +354,8 @@ proc ::portable_snapshot::encode_user_channel_frame {rows subject} {
 # Export one molecule and return its trajectory and user-channel encoding metadata.
 # If framedUserChannels is enabled, omit channels.bin for an all-zero molecule.
 # Honor entry exportRange when present; otherwise export every frame.
-# Release the selection and restore the original active frame even on failure.
+# Detect zero frames inside VMD before extracting user values into Tcl.
+# Release both selections and restore the original active frame even on failure.
 proc ::portable_snapshot::export_molecule {folder entry framedUserChannels} {
     set molid [dict get $entry sourceMolid]
     set atomCount [dict get $entry atomCount]
@@ -367,7 +368,13 @@ proc ::portable_snapshot::export_molecule {folder entry framedUserChannels} {
     set atomFields {name type element atomicnumber resname resid insertion chain segname altloc occupancy beta mass charge radius}
     set cellFields {a b c alpha beta gamma}
     set selection [atomselect $molid all]
+    set nonzero {}
     try {
+        if {$framedUserChannels && $frameCount > 0} {
+            set nonzero [atomselect $molid {
+                not (user == 0 and user2 == 0 and user3 == 0 and user4 == 0)
+            }]
+        }
         with_record_file [file join $folder atoms.tcldata] atoms {
             puts $atoms [dict create fields $atomFields rows [$selection get $atomFields]]
         }
@@ -394,9 +401,14 @@ proc ::portable_snapshot::export_molecule {folder entry framedUserChannels} {
                 for {set frame $first} {$frame <= $last} {incr frame $skip} {
                     $selection frame $frame
                     set subject "molecule $molid user channels, frame $frame"
-                    set rows [$selection get {user user2 user3 user4}]
                     if {$framedUserChannels} {
-                        set encoded [encode_user_channel_frame $rows $subject]
+                        $nonzero frame $frame
+                        $nonzero update
+                        if {[$nonzero num] == 0} {
+                            set encoded [binary format c 0]
+                        } else {
+                            set encoded [encode_user_channel_frame [$selection get {user user2 user3 user4}] $subject]
+                        }
                         # Only the zero record consists of a tag with no payload.
                         if {[string length $encoded] > 1} {
                             set hasUserValues 1
@@ -404,12 +416,13 @@ proc ::portable_snapshot::export_molecule {folder entry framedUserChannels} {
                         puts -nonewline $channels $encoded
                         unset encoded
                     } else {
+                        set rows [$selection get {user user2 user3 user4}]
                         foreach row $rows {
                             ::portable_load::numbers $row 4 $subject
                             puts -nonewline $channels [binary format r4 $row]
                         }
+                        unset rows
                     }
-                    unset rows
                     if {$frame != [molinfo $molid get frame]} {
                         molinfo $molid set frame $frame
                     }
@@ -434,7 +447,11 @@ proc ::portable_snapshot::export_molecule {folder entry framedUserChannels} {
                 molinfo $molid set frame $originalFrame
             }
         } finally {
-            $selection delete
+            try {
+                if {$nonzero ne ""} { $nonzero delete }
+            } finally {
+                $selection delete
+            }
         }
     }
 }
