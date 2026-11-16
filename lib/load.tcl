@@ -420,6 +420,8 @@ proc ::portable_load::apply_shared {shared policy diagnosticsVar} {
 }
 
 # Load the global palette, limiting molecule-name assignments to imported molecules.
+# Create missing category entries with their saved colors; apply strict/best-effort
+# handling to both creation and updates, recording failures in diagnosticsVar.
 proc ::portable_load::apply_colors {colors mapping policy diagnosticsVar} {
     upvar 1 $diagnosticsVar diagnostics
     dict for {name rgb} [dict get $colors rgb] {
@@ -434,8 +436,13 @@ proc ::portable_load::apply_colors {colors mapping policy diagnosticsVar} {
             if {$category eq "Molecule" && $item ni $names} {
                 continue
             }
-            # Some VMD categories list historical items that are not present in a fresh session.
-            apply_visual_with_policy $policy diagnostics "color assignment $category $item" {color $category $item $value}
+            apply_visual_with_policy $policy diagnostics "color assignment $category $item" {
+                if {$item ni [colorinfo category $category]} {
+                    color add item $category $item $value
+                } else {
+                    color $category $item $value
+                }
+            }
         }
     }
     dict for {setting value} [dict get $colors scale] {

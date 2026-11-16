@@ -189,6 +189,8 @@ Run these examples in the VMD Tk Console.
 In the **VMD Tk Console**, message output identifies each skipped visual setting,
 for example: `Warning: Skipped color assignment Name G: Unable to change color name`.
 Structured diagnostics retain separate `subject`, `action`, and `message` fields.
+Loading creates missing color-category entries with their saved colors in either
+compatibility mode. Molecule-name assignments remain limited to imported molecules.
 
 1. Set the load policy and capture the result.
 
