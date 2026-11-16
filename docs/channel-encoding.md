@@ -31,3 +31,21 @@ channel file if every record is zero. The loader skips assignment for zero recor
 uses a single bulk assignment for each sparse or dense record. It applies
 periodic cells independently, including for molecules with omitted channels.
 The loader also accepts the [version 2 dense layout](configuration-format-v2.md).
+
+
+## Save-time extraction
+
+The saver updates a native VMD selection of atoms whose four user channels are
+not all zero. Empty selections use the zero record without extracting values
+into Tcl. If at most 25% of atoms are selected, the indices fit uint32, and even
+four nonzero fields per selected atom would produce a smaller sparse record,
+it extracts only `{index user user2 user3 user4}` for those atoms. Each original
+atom index supplies the `4 * atomIndex + channelIndex` record index; individual
+zero fields are omitted. Every extracted value still receives finite-number
+validation.
+
+Other frames use the full-frame encoder, which can choose sparse or dense
+records based on the actual number of nonzero fields. The 25% extraction cutoff
+is a conservative processing choice, not a format constraint. Both paths write
+the same records for the same values. The native selection is reused across
+frames and deleted during cleanup, including on export failure.

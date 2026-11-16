@@ -160,6 +160,79 @@ proc check_invalid_channels {root} {
     }
 }
 
+# Compare optimized records byte-for-byte with the original full-frame encoder.
+# Cover noncontiguous atoms, each channel, signed zeros, threshold boundaries,
+# tiny values, and range/stride export; verify loaded rows and selection cleanup.
+proc check_sparse_extraction {root} {
+    set molid [mol new atoms 16]
+    set all {}
+    set subset {}
+    try {
+        for {set frame 0} {$frame < 5} {incr frame} { animate dup $molid }
+        mol addrep $molid
+        set all [atomselect $molid all]
+        set subset [atomselect $molid {not (user == 0 and user2 == 0 and user3 == 0 and user4 == 0)}]
+        set expected {}
+        foreach frame {0 1 2 3 4} rows [list \
+            [lrepeat 16 {0 0 0 0}] \
+            [lreplace [lrepeat 16 {0 0 0 0}] 15 15 {0 -0.0 0 1e-30}] \
+            [concat {{1 0 0 0} {0 -2 0 0} {0 0 3 0} {0 0 0 -4}} [lrepeat 12 {0 0 0 0}]] \
+            [concat [lrepeat 5 {1 2 3 4}] [lrepeat 11 {0 0 0 0}]] \
+            [lreplace [lreplace [lrepeat 16 {0 0 0 0}] 2 2 {0 -2 0 0}] 13 13 {3 0 -4 0}]] {
+            $all frame $frame
+            $all set {user user2 user3 user4} $rows
+            set actual [$all get {user user2 user3 user4}]
+            lappend expected $actual
+            $subset frame $frame
+            $subset update
+            set full [::portable_snapshot::encode_user_channel_frame $actual check]
+            set sparse [::portable_snapshot::encode_sparse_user_channel_frame $subset check]
+            assert {$full eq $sparse}
+        }
+        molinfo $molid set frame 2
+        set selections [lsort [atomselect list]]
+        set path [file join $root subset-frames]
+        portable_save $path -beg 1 -end 4 -skip 2
+        assert {[lsort [atomselect list]] eq $selections}
+        assert {[molinfo $molid get frame] == 2}
+        set channel [open [file join $path molecules m0 channels.bin] rb]
+        try { set bytes [read $channel] } finally { close $channel }
+        set reference {}
+        foreach frame {1 3} {
+            append reference [::portable_snapshot::encode_user_channel_frame [lindex $expected $frame] check]
+        }
+        assert {$bytes eq $reference}
+        set restored [portable_load $path -result dict]
+        set loaded [dict get $restored molecules m0]
+        set check [atomselect $loaded all]
+        try {
+            assert {[molinfo $loaded get numframes] == 2}
+            foreach frame {0 1} original {1 3} {
+                $check frame $frame
+                foreach row [$check get {user user2 user3 user4}] reference [lindex $expected $original] {
+                    foreach value $row wanted $reference { assert {$value == $wanted} }
+                }
+            }
+        } finally {
+            $check delete
+            mol delete $loaded
+        }
+        # Force invalid data through the subset path, not the dense fallback.
+        $all frame 0
+        foreach value {Inf -Inf} {
+            $all set user4 [concat [lrepeat 15 0] [list $value]]
+            assert {[catch {portable_save [file join $root invalid-subset] -frame 0} message]}
+            assert {[string match {*Non-finite*} $message]}
+            assert {[lsort [atomselect list]] eq $selections}
+            assert {[molinfo $molid get frame] == 2}
+        }
+    } finally {
+        if {$subset ne ""} { $subset delete }
+        if {$all ne ""} { $all delete }
+        mol delete $molid
+    }
+}
+
 if {[catch {
     set channel [file tempfile root]
     close $channel
@@ -168,6 +241,7 @@ if {[catch {
     try {
         check_channel_formats $root
         check_invalid_channels $root
+        check_sparse_extraction $root
     } finally {
         file delete -force -- $root
     }

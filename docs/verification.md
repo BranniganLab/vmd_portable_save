@@ -236,3 +236,6 @@ predict graphical VMD frame-update costs.
 
 See the [local 10,000-atom, 1,000-frame results](benchmarks/save-local-10000-atoms-1000-frames.md)
 for measured timings and limitations.
+
+The [sparse-extraction follow-up](benchmarks/save-sparse-extraction-10000-atoms-1000-frames.md)
+compares the optimized saver with that baseline using the same workload.

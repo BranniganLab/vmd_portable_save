@@ -373,10 +373,35 @@ proc ::portable_snapshot::encode_user_channel_frame {rows subject} {
     return [binary format cr* 2 $dense]
 }
 
+# Encode selected nonzero atoms as a sparse frame, retaining original atom indices.
+# selection must yield atoms in index order and fit the sparse uint32/size limits
+# checked by the caller. Validate all four values per selected atom; reject nonfinite
+# values. Zero fields are omitted, and an empty record uses the zero tag.
+proc ::portable_snapshot::encode_sparse_user_channel_frame {selection subject} {
+    set indices {}
+    set values {}
+    foreach row [$selection get {index user user2 user3 user4}] {
+        set atom [lindex $row 0]
+        set channels [lrange $row 1 end]
+        ::portable_load::numbers $channels 4 $subject
+        set index [expr {4 * $atom}]
+        foreach value $channels {
+            if {$value != 0.0} {
+                lappend indices $index
+                lappend values $value
+            }
+            incr index
+        }
+    }
+    if {![llength $indices]} { return [binary format c 0] }
+    return [binary format cii*r* 1 [llength $indices] $indices $values]
+}
+
 # Export one molecule and return its trajectory and user-channel encoding metadata.
 # If framedUserChannels is enabled, omit channels.bin for an all-zero molecule.
 # Honor entry exportRange when present; otherwise export every frame.
-# Detect zero frames inside VMD before extracting user values into Tcl.
+# Detect zero frames inside VMD; extract only selected atoms when at most 25%
+# have values and even their worst-case sparse record is smaller than dense.
 # Release both selections and restore the original active frame even on failure.
 # If timingVar is supplied, accumulate stage durations in the caller's dictionary.
 proc ::portable_snapshot::export_molecule {folder entry framedUserChannels {timingVar {}}} {
@@ -435,8 +460,14 @@ proc ::portable_snapshot::export_molecule {folder entry framedUserChannels {timi
                         if {$framedUserChannels} {
                             $nonzero frame $frame
                             $nonzero update
-                            if {[$nonzero num] == 0} {
+                            set nonzeroAtoms [$nonzero num]
+                            if {$nonzeroAtoms == 0} {
                                 set encoded [binary format c 0]
+                            } elseif {$atomCount <= 0x40000000 && $nonzeroAtoms <= $atomCount / 4 &&
+                                5 + 32 * $nonzeroAtoms < 1 + 16 * $atomCount} {
+                                # At most four nonzero fields per selected atom. Use the
+                                # subset only when it guarantees a smaller sparse record.
+                                set encoded [encode_sparse_user_channel_frame $nonzero $subject]
                             } else {
                                 set encoded [encode_user_channel_frame [$selection get {user user2 user3 user4}] $subject]
                             }
