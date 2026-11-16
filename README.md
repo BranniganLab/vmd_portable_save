@@ -114,6 +114,7 @@ loaded file list. Graphical VMD can prompt for a file if autodiscovery fails.
 | `-list` | No value | — | Lists views in `inputdir` without loading molecules. Without a directory, lists views in the active full configuration. Add `-result dict` for structured output. |
 | `-view` | One view ID | Full configuration's initial view | Chooses the view to open. Without a directory, switches the active full configuration's view using its existing molecules. |
 | `-result` | `message` or `dict` | `message` | Returns a readable confirmation, or structured data for scripts. |
+| `-timing` | `on` or `off` | `off` | Adds load stage timings in milliseconds; `-result dict` returns them under `timings`. Requires an input directory. |
 | `-compatibility` | `strict` or `best-effort` | `strict` | Controls compatibility checks when loading a directory. Best effort reports visual omissions in `diagnostics`. |
 
 Required molecular data must pass validation under either policy.
@@ -221,6 +222,20 @@ For scripts, add `-result dict`. The `timings` dictionary contains millisecond
 values for `trajectory`, `userChannels`, `cells`, `validationReference`,
 `validation`, and `total`. Timings are returned only when requested and are not
 stored in the configuration directory.
+
+
+To measure loading in the **VMD Tk Console**:
+
+```tcl
+portable_load inputdir -timing on
+```
+
+Load timings cover preflight checks, trajectory reading, molecular metadata,
+user-channel restoration, periodic cells, appearance, and total elapsed time.
+With `-result dict`, their millisecond values are under `timings` as `preflight`,
+`trajectory`, `metadata`, `userChannels`, `cells`, `appearance`, and `total`.
+Normal output is unchanged when timing is off. Reads may use the operating-system
+cache; these times do not establish cold-storage throughput.
 
 
 Run `python3 diagnostics/run-tests.py` from the repository root in the **system

@@ -427,38 +427,60 @@ proc ::portable_load::preflight_visual {bundle policy diagnosticsVar} {
 }
 
 # Populate a newly allocated molecule from validated molecular records.
-proc ::portable_load::populate {molid data} {
+# Optional timingVar names a caller-owned dictionary of stage microseconds.
+proc ::portable_load::populate {molid data {timingVar {}}} {
+    set timingTarget {}
+    if {$timingVar ne ""} {
+        upvar 1 $timingVar timings
+        set timingTarget timings
+    }
     set atoms [dict get $data atoms]
     set rows [dict get $atoms rows]
     set selection [atomselect $molid all]
     try {
-        if {[$selection num] != [llength $rows]} {
-            fail DATA "Loaded atom count differs from the captured records."
-        }
-        set index 0
-        foreach field [dict get $atoms fields] {
-            if {$field ne "insertion"} {
-                $selection set $field [lmap row $rows {lindex $row $index}]
+        timed $timingTarget metadata {
+            if {[$selection num] != [llength $rows]} {
+                fail DATA "Loaded atom count differs from the captured records."
             }
-            incr index
+            set index 0
+            foreach field [dict get $atoms fields] {
+                if {$field ne "insertion"} {
+                    $selection set $field [lmap row $rows {lindex $row $index}]
+                }
+                incr index
+            }
+            set neighbors {}
+            set orders {}
+            set types {}
+            foreach row [dict get $data bonds] {
+                lappend neighbors [lmap triple $row {lindex $triple 0}]
+                lappend orders [lmap triple $row {lindex $triple 1}]
+                lappend types [lmap triple $row {lindex $triple 2}]
+            }
+            $selection setbonds $neighbors
+            $selection setbondorders $orders
+            $selection setbondtypes $types
+            mol reanalyze $molid
         }
-        set neighbors {}
-        set orders {}
-        set types {}
-        foreach row [dict get $data bonds] {
-            lappend neighbors [lmap triple $row {lindex $triple 0}]
-            lappend orders [lmap triple $row {lindex $triple 1}]
-            lappend types [lmap triple $row {lindex $triple 2}]
-        }
-        $selection setbonds $neighbors
-        $selection setbondorders $orders
-        $selection setbondtypes $types
-        mol reanalyze $molid
         if {[dict get $data entry frameCount] > 0} {
-            restore_auxiliary $molid $selection $data
+            restore_auxiliary $molid $selection $data $timingTarget
         }
     } finally {
         $selection delete
+    }
+}
+
+# Evaluate body in the caller and optionally accumulate elapsed microseconds.
+# timingVar names the caller's timing dictionary, or is empty to disable clocks.
+# Preserve results/errors and record elapsed time even when the body fails.
+proc ::portable_load::timed {timingVar key body} {
+    if {$timingVar eq ""} { return [uplevel 1 $body] }
+    upvar 1 $timingVar timings
+    set started [clock clicks -microseconds]
+    try {
+        uplevel 1 $body
+    } finally {
+        dict incr timings $key [expr {[clock clicks -microseconds] - $started}]
     }
 }
 
@@ -551,7 +573,13 @@ proc ::portable_load::restore_user_channel_frame {channel molid selection frame 
 
 # Restore user channels and periodic cells from separate streams. Fresh frames
 # already supply zeros for omitted channels. Reject incomplete or extra records.
-proc ::portable_load::restore_auxiliary {molid selection data} {
+# Optional timingVar names a caller-owned dictionary of stage microseconds.
+proc ::portable_load::restore_auxiliary {molid selection data {timingVar {}}} {
+    set timingTarget {}
+    if {$timingVar ne ""} {
+        upvar 1 $timingVar timings
+        set timingTarget timings
+    }
     set frames [dict get $data entry frameCount]
     set atoms [dict get $data entry atomCount]
     set encoding dense
@@ -568,19 +596,23 @@ proc ::portable_load::restore_auxiliary {molid selection data} {
         set cells [open [dict get $data cells] rb]
         try {
             for {set frame 0} {$frame < $frames} {incr frame} {
-                if {$channels ne ""} {
-                    set subject "molecule $molid user channels, frame $frame"
-                    $selection frame $frame
-                    if {$encoding eq "framed-v1"} {
-                        restore_user_channel_frame $channels $molid $selection $frame $atoms $subject
-                    } else {
-                        set values [read_binary $channels [expr {16 * $atoms}] r* [expr {4 * $atoms}] $subject]
-                        set_user_channel_rows $selection $values
+                timed $timingTarget userChannels {
+                    if {$channels ne ""} {
+                        set subject "molecule $molid user channels, frame $frame"
+                        $selection frame $frame
+                        if {$encoding eq "framed-v1"} {
+                            restore_user_channel_frame $channels $molid $selection $frame $atoms $subject
+                        } else {
+                            set values [read_binary $channels [expr {16 * $atoms}] r* [expr {4 * $atoms}] $subject]
+                            set_user_channel_rows $selection $values
+                        }
                     }
                 }
-                set cell [read_binary $cells 48 q6 6 "molecule $molid periodic cell, frame $frame"]
-                molinfo $molid set frame $frame
-                molinfo $molid set {a b c alpha beta gamma} $cell
+                timed $timingTarget cells {
+                    set cell [read_binary $cells 48 q6 6 "molecule $molid periodic cell, frame $frame"]
+                    molinfo $molid set frame $frame
+                    molinfo $molid set {a b c alpha beta gamma} $cell
+                }
             }
             if {($channels ne "" && [read $channels 1] ne "") || [read $cells 1] ne ""} {
                 fail DATA "Extra binary records for molecule $molid."
@@ -747,13 +779,19 @@ proc ::portable_load::apply_view {view mapping policy diagnosticsVar} {
     }
 }
 
-# Load the bundle. On reconstruction failure remove newly created molecules.
-proc ::portable_load::load {root policy {viewID {}}} {
+# Load a full configuration; remove newly created molecules on reconstruction failure.
+# Optional timingVar accumulates stage microseconds in the caller's dictionary.
+proc ::portable_load::load {root policy {viewID {}} {timingVar {}}} {
+    set timingTarget {}
+    if {$timingVar ne ""} {
+        upvar 1 $timingVar timings
+        set timingTarget timings
+    }
     if {$policy ni {strict best-effort}} {
         fail ARGUMENT "Unknown load policy '$policy'."
     }
     try {
-        set bundle [preflight $root]
+        set bundle [timed $timingTarget preflight { preflight $root }]
     } on error {message options} {
         if {[lindex [dict get $options -errorcode] 0] eq "PORTABLE_SNAPSHOT"} {
             return -options $options $message
@@ -768,7 +806,7 @@ proc ::portable_load::load {root policy {viewID {}}} {
         fail ARGUMENT "Unknown view '$viewID'. Available views: [dict keys [dict get $bundle views]]."
     }
     set diagnostics [dict get $manifest diagnostics]
-    set bundle [preflight_visual $bundle $policy diagnostics]
+    set bundle [timed $timingTarget preflight { preflight_visual $bundle $policy diagnostics }]
     set existing [molinfo list]
     set transforms {rotate_matrix center_matrix scale_matrix global_matrix}
     set previous {}
@@ -784,20 +822,24 @@ proc ::portable_load::load {root policy {viewID {}}} {
     set mapping {}
     try {
         dict for {id data} [dict get $bundle molecules] {
-            if {[dict exists $data topology]} {
-                set topology [dict get $data topology]
-                set molid [mol new [dict get $topology file] type [dict get $topology type] waitfor all]
-                prepare_topology $molid $data
-            } else {
-                set molid [mol new atoms [dict get $data entry atomCount]]
+            timed $timingTarget metadata {
+                if {[dict exists $data topology]} {
+                    set topology [dict get $data topology]
+                    set molid [mol new [dict get $topology file] type [dict get $topology type] waitfor all]
+                    prepare_topology $molid $data
+                } else {
+                    set molid [mol new atoms [dict get $data entry atomCount]]
+                }
+                dict set mapping $id $molid
+                mol rename $molid [dict get $data entry name]
             }
-            dict set mapping $id $molid
-            mol rename $molid [dict get $data entry name]
-            load_trajectory $molid $id $data
-            populate $molid $data
+            timed $timingTarget trajectory { load_trajectory $molid $id $data }
+            populate $molid $data $timingTarget
         }
-        apply_shared [dict get $bundle shared] $policy diagnostics
-        apply_view [dict get $bundle views $viewID] $mapping $policy diagnostics
+        timed $timingTarget appearance {
+            apply_shared [dict get $bundle shared] $policy diagnostics
+            apply_view [dict get $bundle views $viewID] $mapping $policy diagnostics
+        }
     } on error {message options} {
         foreach molid [molinfo list] {
             if {$molid ni $existing} {
@@ -908,6 +950,7 @@ proc ::portable_load::format_catalog {catalog format} {
 }
 
 # Format a successful load or switch, including diagnostics not already printed.
+# Append requested stage timings in milliseconds; retain structured results for dict mode.
 proc ::portable_load::format_result {result format message} {
     if {$format eq "dict"} {
         return $result
@@ -917,21 +960,36 @@ proc ::portable_load::format_result {result format message} {
             append message "\n[dict get $diagnostic message]"
         }
     }
+    if {[dict exists $result timings]} {
+        append message "\nLoad timings (milliseconds):"
+        foreach key {preflight trajectory metadata userChannels cells appearance total} label {
+            {Preflight checks} {Trajectory reading} {Molecular metadata} {User channels}
+            {Periodic cells} {Appearance restoration} {Total load}
+        } {
+            append message [format "\n  %s: %.3f" $label [dict get $result timings $key]]
+        }
+    }
     return $message
 }
 
 # Load a snapshot directory, inspect its catalog, or operate on the active snapshot.
 # Listing creates no molecules. Switching reuses the active snapshot's molecules.
 # Return a readable confirmation by default, or structured data with -result dict.
+# -timing on adds load stages in milliseconds; timing is unavailable for view-only operations.
 proc ::portable_load {args} {
     lassign [::portable_load::parse_options $args \
-        [dict create -list 0 -view {} -compatibility strict -result message]] directory options seen
+        [dict create -list 0 -view {} -compatibility strict -timing 0 -result message]] directory options seen
     if {$directory ne ""} {
         set directory [file normalize $directory]
     }
     if {[dict get $options -compatibility] ni {strict best-effort}} {
         ::portable_load::fail ARGUMENT "Use -compatibility strict or best-effort."
     }
+    set timing [dict get $options -timing]
+    if {![string is boolean -strict $timing]} {
+        ::portable_load::fail ARGUMENT "Use -timing on or off."
+    }
+    set timing [expr {$timing ? 1 : 0}]
     if {[dict get $options -list]} {
         if {$directory eq ""} {
             set catalog [portable_view list]
@@ -941,6 +999,9 @@ proc ::portable_load {args} {
         return [::portable_load::format_catalog $catalog [dict get $options -result]]
     }
     if {$directory eq ""} {
+        if {"-timing" in $seen} {
+            ::portable_load::fail ARGUMENT "Use -timing only when loading a configuration directory."
+        }
         if {"-view" ni $seen || "-compatibility" in $seen || [dict get $options -view] eq ""} {
             ::portable_load::fail ARGUMENT "Provide inputdir, or use -list or -view with an active full configuration."
         }
@@ -950,7 +1011,20 @@ proc ::portable_load {args} {
         if {"-view" in $seen && [dict get $options -view] eq ""} {
             ::portable_load::fail ARGUMENT "Option -view requires a view ID."
         }
-        set result [::portable_load::load $directory [dict get $options -compatibility] [dict get $options -view]]
+        set timingTarget {}
+        if {$timing} {
+            set started [clock clicks -microseconds]
+            set timings [dict create preflight 0 trajectory 0 metadata 0 userChannels 0 cells 0 appearance 0]
+            set timingTarget timings
+        }
+        set result [::portable_load::load $directory [dict get $options -compatibility] [dict get $options -view] $timingTarget]
+        if {$timing} {
+            dict set timings total [expr {[clock clicks -microseconds] - $started}]
+            dict for {key microseconds} $timings {
+                dict set timings $key [expr {$microseconds / 1000.0}]
+            }
+            dict set result timings $timings
+        }
         set message "Loaded full configuration from [dict get $result directory]"
     }
     return [::portable_load::format_result $result [dict get $options -result] $message]

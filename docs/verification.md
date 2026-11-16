@@ -278,3 +278,36 @@ frames skip Tcl channel validation/counting, while native-invalid frames use
 the general encoder for detailed errors. It records byte-for-byte checks,
 range/stride round trips, partial query-allocation cleanup, and the full-save
 speedup rather than extrapolating isolated query timings.
+
+
+## Load performance benchmarks
+
+Run from the repository root in the **system terminal**:
+
+```bash
+vmd -dispdev text -startup /dev/null -e diagnostics/benchmark-load.tcl \
+    -args /tmp/load-results /tmp 10000 1000 3
+```
+
+Arguments are a new results directory, an existing storage directory, atom count,
+source frame count, and measured repetitions. The same synthetic fixtures as the
+save benchmark are prepared before measurement. The source molecule is deleted;
+each public `portable_load` runs into an empty workspace, with `-timing on`.
+One warm-up per case precedes the measured repetitions, and case order reverses
+between repetitions. File caches are not flushed. Fixture generation, loaded-data
+verification, and deletion are outside the timers.
+
+The script checks dimensions, displayed frame, coordinates, all four user
+channels on populated and unpopulated atoms, periodic cells, and selection cleanup
+after every load. Temporary configurations are removed after the run. Raw
+`timings.tsv` reports elapsed milliseconds across preflight, native trajectory
+reading, molecular metadata, user channels, periodic cells, appearance, total
+load time, and an outer timer. Stage intervals do not overlap.
+
+Use a network directory as the second argument for a storage comparison. Text-mode
+results do not establish graphical frame-update overhead or cold-storage throughput.
+The `load-timing` diagnostic separately checks boolean options, readable/structured
+results, disabled timing, and cleanup after a forced failure.
+
+See the [local load results](benchmarks/load-local-10000-atoms-1000-frames.md) for
+the measured stage breakdown, raw data, and next optimization targets.
