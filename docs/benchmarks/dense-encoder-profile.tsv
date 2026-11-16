@@ -1,0 +1,13 @@
+version	stage	microseconds
+before	extraction	1934.3138666666666
+before	rowValidation	8531.036100000001
+before	flattening	181.3972
+before	bulkValidation	6344.845833333334
+before	packing	372.37083333333334
+before	encoding	14960.508333333333
+after	extraction	1770.9152666666666
+after	rowValidation	8421.965266666668
+after	flattening	180.04583333333332
+after	bulkValidation	3636.6916666666666
+after	packing	356.43333333333334
+after	encoding	5751.976366666667

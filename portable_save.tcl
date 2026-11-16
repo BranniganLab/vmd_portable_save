@@ -338,39 +338,52 @@ proc ::portable_snapshot::capture_coordinates {path entry} {
     }
 }
 
-# Encode one frame of atom-ordered {user user2 user3 user4} rows as a binary
-# channel record. Reject malformed or non-finite input with the supplied subject.
+# Validate a flat list of user-channel values in one Tcl error boundary.
+# abs requires numeric input and rejects NaN; the comparison also rejects infinities.
+# Report the offending value with the same DATA error as the general validator.
+proc ::portable_snapshot::validate_user_channel_values {values subject} {
+    set value {}
+    if {[catch {
+        foreach value $values {
+            if {!(abs($value) < Inf)} { error nonfinite }
+        }
+    }]} {
+        ::portable_load::fail DATA "Non-finite or invalid number in $subject: $value."
+    }
+}
+
+# Encode atom-ordered four-channel rows, rejecting malformed or nonfinite values.
+# Validate the flattened frame once; count only until dense encoding is inevitable.
+# Allocate sparse index/value lists only if the complete record will be sparse.
 proc ::portable_snapshot::encode_user_channel_frame {rows subject} {
-    set width [expr {4 * [llength $rows]}]
-    # Sparse records add a four-byte count and eight bytes per nonzero.
-    # Cap collection at the largest count that would beat a dense record.
-    set limit [expr {$width <= 0x100000000 ? (4 * $width - 5) / 8 : -1}]
-    set indices {}
-    set nonzero {}
-    set dense {}
-    set index 0
-    set hasValues 0
     foreach row $rows {
-        ::portable_load::numbers $row 4 $subject
-        lappend dense {*}$row
-        foreach value $row {
-            if {$value != 0.0} {
-                set hasValues 1
-                if {[llength $indices] <= $limit} {
-                    lappend indices $index
-                    lappend nonzero $value
-                }
-            }
-            incr index
+        if {[llength $row] != 4} {
+            ::portable_load::fail DATA "Wrong record width in $subject."
         }
     }
-    if {!$hasValues} {
-        return [binary format c 0]
+    set dense [concat {*}$rows]
+    validate_user_channel_values $dense $subject
+    set width [llength $dense]
+    set limit [expr {$width <= 0x100000000 ? (4 * $width - 5) / 8 : -1}]
+    set count 0
+    foreach value $dense {
+        if {$value != 0.0} {
+            incr count
+            if {$count > $limit} { return [binary format cr* 2 $dense] }
+        }
     }
-    if {$limit >= 0 && [llength $indices] <= $limit} {
-        return [binary format cii*r* 1 [llength $indices] $indices $nonzero]
+    if {!$count} { return [binary format c 0] }
+    set indices {}
+    set values {}
+    set index 0
+    foreach value $dense {
+        if {$value != 0.0} {
+            lappend indices $index
+            lappend values $value
+        }
+        incr index
     }
-    return [binary format cr* 2 $dense]
+    return [binary format cii*r* 1 $count $indices $values]
 }
 
 # Encode selected nonzero atoms as a sparse frame, retaining original atom indices.

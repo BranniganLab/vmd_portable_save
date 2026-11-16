@@ -160,6 +160,44 @@ proc check_invalid_channels {root} {
     }
 }
 
+# Check full-frame encoding against independently specified binary records.
+# Exercise the sparse/dense boundary, sparse fallback with many selected atoms,
+# signed/tiny values, and invalid data after dense encoding becomes inevitable.
+proc check_full_frame_encoder {} {
+    set zero [lrepeat 16 {0 -0.0 0.0 0}]
+    assert {[::portable_snapshot::encode_user_channel_frame $zero check] eq [binary format c 0]}
+    assert {[::portable_snapshot::encode_user_channel_frame {} check] eq [binary format c 0]}
+    foreach count {31 32 64} {
+        set flat [concat [lrepeat $count 1.25] [lrepeat [expr {64 - $count}] 0]]
+        set rows {}
+        foreach {a b c d} $flat { lappend rows [list $a $b $c $d] }
+        if {$count == 31} {
+            set indices {}
+            for {set index 0} {$index < $count} {incr index} { lappend indices $index }
+            set expected [binary format cii*r* 1 $count $indices [lrepeat $count 1.25]]
+        } else {
+            set expected [binary format cr* 2 $flat]
+        }
+        assert {[::portable_snapshot::encode_user_channel_frame $rows check] eq $expected}
+    }
+    set rows [concat [lrepeat 8 {0 -2.5 0 0}] [lrepeat 8 {0 0 0 0}]]
+    set expected [binary format cii*r* 1 8 {1 5 9 13 17 21 25 29} [lrepeat 8 -2.5]]
+    assert {[::portable_snapshot::encode_user_channel_frame $rows check] eq $expected}
+    set rows [concat [lrepeat 15 {1.25 -2.5 3.75 -4.125}] {{0 -0.0 1e-30 -1e-30}}]
+    assert {[::portable_snapshot::encode_user_channel_frame $rows check] eq [binary format cr* 2 [concat {*}$rows]]}
+    foreach value {Inf -Inf NaN invalid {1 + 2} {}} {
+        set rows [concat [lrepeat 15 {1 2 3 4}] [list [list 1 2 3 $value]]]
+        assert {[catch {::portable_snapshot::encode_user_channel_frame $rows check} message options]}
+        assert {[dict get $options -errorcode] eq {PORTABLE_SNAPSHOT DATA}}
+        assert {[string match {*Non-finite or invalid number*} $message]}
+    }
+    foreach rows {{{1 2 3} {4 5 6 7 8}} {{1 2 3 4} {5 6 7}}} {
+        assert {[catch {::portable_snapshot::encode_user_channel_frame $rows check} message options]}
+        assert {[dict get $options -errorcode] eq {PORTABLE_SNAPSHOT DATA}}
+        assert {$message eq "Wrong record width in check."}
+    }
+}
+
 # Compare optimized records byte-for-byte with the original full-frame encoder.
 # Cover noncontiguous atoms, each channel, signed zeros, threshold boundaries,
 # tiny values, and range/stride export; verify loaded rows and selection cleanup.
@@ -239,6 +277,7 @@ if {[catch {
     file delete -- $root
     file mkdir $root
     try {
+        check_full_frame_encoder
         check_channel_formats $root
         check_invalid_channels $root
         check_sparse_extraction $root

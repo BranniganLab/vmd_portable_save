@@ -239,3 +239,17 @@ for measured timings and limitations.
 
 The [sparse-extraction follow-up](benchmarks/save-sparse-extraction-10000-atoms-1000-frames.md)
 compares the optimized saver with that baseline using the same workload.
+
+The [dense-encoding follow-up](benchmarks/save-dense-encoding-10000-atoms-1000-frames.md)
+compares full-frame encoding changes with the sparse-extraction baseline. To
+profile the encoder without file I/O, run from the repository root in the
+**system terminal**:
+
+```bash
+vmd -dispdev text -startup /dev/null -e diagnostics/profile-user-channels.tcl \
+    -args 10000 30
+```
+
+The arguments are atom count and repetitions (defaults: 10,000 and 30).
+The probes reuse extracted values and report microseconds per iteration;
+setup is excluded and stage times must not be added together.

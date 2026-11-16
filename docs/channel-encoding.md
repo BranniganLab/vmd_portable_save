@@ -49,3 +49,11 @@ records based on the actual number of nonzero fields. The 25% extraction cutoff
 is a conservative processing choice, not a format constraint. Both paths write
 the same records for the same values. The native selection is reused across
 frames and deleted during cleanup, including on export failure.
+
+
+For the full-frame path, row widths are checked before a single flattening
+operation. Finite-number validation runs over the complete flat list in one
+error boundary. Nonzero counting stops once a sparse record cannot beat dense
+storage; sparse index/value lists are allocated only when the frame remains
+sparse. All values are validated before that early decision, including values
+after the sparse-size cutoff. The format's zero/sparse/dense choice is unchanged.
