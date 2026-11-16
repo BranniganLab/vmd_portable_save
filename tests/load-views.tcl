@@ -72,9 +72,9 @@ proc check_mapping {a b c} {
     proc ::grab {args} {}
     # Provide a placeholder Tk wait command for capability detection.
     proc ::tkwait {args} {}
-    rename ::portable_snapshot::mapping_dialog ::portable_snapshot::fixture_original_dialog
+    rename ::portable_viewmaster::mapping_dialog ::portable_viewmaster::fixture_original_dialog
     # Return the injected mapping exactly as a completed dialog would.
-    proc ::portable_snapshot::mapping_dialog {id reps frames live} {return $::fixture_mapping}
+    proc ::portable_viewmaster::mapping_dialog {id reps frames live} {return $::fixture_mapping}
     try {
         set ::fixture_mapping {}
         set failed [catch {::portable_snapshot::capture_views {viewmaster:2}} reason options]
@@ -83,8 +83,8 @@ proc check_mapping {a b c} {
         set mapped [::portable_snapshot::capture_views {viewmaster:2}]
         assert {[dict get $mapped molecules m0 sourceMolid] == $b}
     } finally {
-        rename ::portable_snapshot::mapping_dialog {}
-        rename ::portable_snapshot::fixture_original_dialog ::portable_snapshot::mapping_dialog
+        rename ::portable_viewmaster::mapping_dialog {}
+        rename ::portable_viewmaster::fixture_original_dialog ::portable_viewmaster::mapping_dialog
         foreach command {::toplevel ::ttk::combobox ::grab ::tkwait} {
             rename $command {}
         }

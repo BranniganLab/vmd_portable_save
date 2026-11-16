@@ -203,3 +203,28 @@ All moved procedure definitions are unchanged from step 3 except loader assembly
 to the extracted orchestration body). Encoding and trajectory loops are unchanged.
 All 17 standard VMD checks passed after extraction on the installed VMD build.
 The opt-in large-trajectory check and graphical QA were not run.
+
+## Step 5: ViewMaster adapter
+
+`viewmaster-adapter.tcl` owns all access to ViewMaster's internal records, positional
+identity evidence, record conversion, and the mapping dialog. Its private state is
+in `::portable_viewmaster`. Save view assembly now calls `catalog` and
+`capture_saved` for normalized catalog/state records; file-ID assignment and molecule
+inclusion stay in `save-workflow.tcl`.
+
+`::portable_viewmaster::install` preserves the existing ViewMaster 2.6 check and
+idempotent trace installation. Entry-point setup and catalog discovery call it at
+the same times as before. `uninstall` explicitly removes only adapter-owned traces
+and clears identity evidence that could become stale while detached; it does not
+change plugin records or invoke plugin callbacks. No automatic teardown was added.
+Existing helper names remain forwarding entrypoints. Installed trace callback names
+are retained for diagnostic compatibility; mapping-driver fault injection now targets
+the adapter's procedure. GUI callback paths resolve in the adapter namespace.
+
+Run `tclsh tests/viewmaster-adapter-contracts.tcl` from the repository root in the
+**system terminal** for version guarding, late/repeated installation, re-sourcing,
+foreign-trace preservation, and teardown after plugin deletion. The existing
+`load-views` VMD check still exercises actual ViewMaster 2.6 record conversion,
+incomplete entries, molecule changes, mapping confirmation/cancellation, and unchanged
+plugin records during capture. All 17 standard VMD checks passed; graphical dialog
+QA and rendered-scene inspection remain unverified.

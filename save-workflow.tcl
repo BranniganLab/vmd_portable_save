@@ -216,3 +216,88 @@ proc ::portable_snapshot::save_configuration {directory options seen} {
     }
     return $result
 }
+
+# Capture requested views in request order and assign configuration-local IDs to their union.
+proc ::portable_snapshot::capture_views {{request current}} {
+    set available {}
+    if {$request eq "current"} {
+        set catalog {{id current note {}}}
+    } else {
+        set catalog [::portable_viewmaster::catalog]
+    }
+    foreach entry $catalog {
+        dict set available [dict get $entry id] $entry
+    }
+    if {$request eq "all"} {
+        set request [dict keys $available]
+    } elseif {![llength $request] || ($request ne "current" && "current" in $request)} {
+        return -code error -errorcode {PORTABLE_SNAPSHOT ARGUMENT} "Use current, all, or a list of saved view IDs."
+    }
+    set selected {}
+    foreach id $request {
+        if {![dict exists $available $id]} {
+            return -code error -errorcode {PORTABLE_SNAPSHOT ARGUMENT} \
+                "Unknown view '$id'. Available views: [dict keys $available]."
+        }
+        dict set selected $id [dict get $available $id]
+    }
+
+    set molecules {}
+    set localIDs {}
+    set rawViews {}
+    set diagnostics {}
+    foreach id [dict keys $selected] {
+        if {$id eq "current"} {
+            set raw [capture_live]
+        } else {
+            set raw [::portable_viewmaster::capture_saved $id]
+        }
+        dict set rawViews $id $raw
+        lappend diagnostics {*}[dict get $raw diagnostics]
+        dict for {molid state} [dict get $raw molecules] {
+            if {![dict get $state displayed] || [dict exists $localIDs $molid]} {
+                continue
+            }
+            foreach rep [dict get $state reps] {
+                if {[dict get $rep enabled]} {
+                    lassign [molinfo $molid get {name numatoms numframes}] name atomCount frameCount
+                    if {$atomCount > 0} {
+                        set localID m[dict size $molecules]
+                        dict set localIDs $molid $localID
+                        dict set molecules $localID [dict create sourceMolid $molid name $name \
+                            atomCount $atomCount frameCount $frameCount]
+                    } else {
+                        check_rep_dependency $molid 0 [dict get $rep style] [dict get $rep color]
+                    }
+                    break
+                }
+            }
+        }
+    }
+
+    set views {}
+    dict for {id raw} $rawViews {
+        set states {}
+        dict for {molid state} [dict get $raw molecules] {
+            if {![dict exists $localIDs $molid]} {
+                continue
+            }
+            set localID [dict get $localIDs $molid]
+            set count [dict get $molecules $localID frameCount]
+            set frame [dict get $state frame]
+            if {($count == 0 && $frame != -1) || ($count > 0 && ($frame < 0 || $frame >= $count))} {
+                return -code error -errorcode {PORTABLE_SNAPSHOT MAPPING} \
+                    "Unavailable frame $frame for molecule $molid in $id."
+            }
+            set index 0
+            foreach rep [dict get $state reps] {
+                check_rep_dependency $molid $index [dict get $rep style] [dict get $rep color]
+                incr index
+            }
+            dict set states $localID $state
+        }
+        dict set views $id [dict create molecules $states colors [dict get $raw colors]]
+    }
+    return [dict create molecules $molecules views $views catalog [dict values $selected] \
+        shared [capture_shared] diagnostics $diagnostics]
+}
