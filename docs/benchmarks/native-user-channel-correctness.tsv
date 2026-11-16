@@ -1,0 +1,53 @@
+user-edge	user	0	invalid=0 count=0
+user-edge	user	-0.0	invalid=0 count=0
+user-edge	user	1e-45	invalid=0 count=1
+user-edge	user	-1e-45	invalid=0 count=1
+user-edge	user	1e-30	invalid=0 count=1
+user-edge	user	-1e-30	invalid=0 count=1
+user-edge	user	3.4028234663852886e38	invalid=0 count=1
+user-edge	user	-3.4028234663852886e38	invalid=0 count=1
+user-edge	user	Inf	invalid=1 count=1
+user-edge	user	-Inf	invalid=1 count=1
+user-NaN-setter	user	rejected	atomsel: set: bad data in 0th element
+user-edge	user2	0	invalid=0 count=0
+user-edge	user2	-0.0	invalid=0 count=0
+user-edge	user2	1e-45	invalid=0 count=1
+user-edge	user2	-1e-45	invalid=0 count=1
+user-edge	user2	1e-30	invalid=0 count=1
+user-edge	user2	-1e-30	invalid=0 count=1
+user-edge	user2	3.4028234663852886e38	invalid=0 count=1
+user-edge	user2	-3.4028234663852886e38	invalid=0 count=1
+user-edge	user2	Inf	invalid=1 count=1
+user-edge	user2	-Inf	invalid=1 count=1
+user-NaN-setter	user2	rejected	atomsel: set: bad data in 0th element
+user-edge	user3	0	invalid=0 count=0
+user-edge	user3	-0.0	invalid=0 count=0
+user-edge	user3	1e-45	invalid=0 count=1
+user-edge	user3	-1e-45	invalid=0 count=1
+user-edge	user3	1e-30	invalid=0 count=1
+user-edge	user3	-1e-30	invalid=0 count=1
+user-edge	user3	3.4028234663852886e38	invalid=0 count=1
+user-edge	user3	-3.4028234663852886e38	invalid=0 count=1
+user-edge	user3	Inf	invalid=1 count=1
+user-edge	user3	-Inf	invalid=1 count=1
+user-NaN-setter	user3	rejected	atomsel: set: bad data in 0th element
+user-edge	user4	0	invalid=0 count=0
+user-edge	user4	-0.0	invalid=0 count=0
+user-edge	user4	1e-45	invalid=0 count=1
+user-edge	user4	-1e-45	invalid=0 count=1
+user-edge	user4	1e-30	invalid=0 count=1
+user-edge	user4	-1e-30	invalid=0 count=1
+user-edge	user4	3.4028234663852886e38	invalid=0 count=1
+user-edge	user4	-3.4028234663852886e38	invalid=0 count=1
+user-edge	user4	Inf	invalid=1 count=1
+user-edge	user4	-Inf	invalid=1 count=1
+user-NaN-setter	user4	rejected	atomsel: set: bad data in 0th element
+frame-update	0	count=0	passed
+frame-update	1	count=16	passed
+frame-update	0	count=0	passed
+frame-update	1	count=16	passed
+user-NaN-setter	accepted-cases	0	4 channels tested
+stored-beta	subtract	NaN Inf -Inf	indices=1,2,3 passed
+stored-beta	bounds	NaN Inf -Inf	indices=1,2,3 passed
+stored-beta	nonzero	NaN Inf -Inf	count=3 passed
+forced-failure	selection-cleanup	passed	trace removed in finally

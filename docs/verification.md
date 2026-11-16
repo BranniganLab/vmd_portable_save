@@ -253,3 +253,20 @@ vmd -dispdev text -startup /dev/null -e diagnostics/profile-user-channels.tcl \
 The arguments are atom count and repetitions (defaults: 10,000 and 30).
 The probes reuse extracted values and report microseconds per iteration;
 setup is excluded and stage times must not be added together.
+
+
+## Native user-channel query experiment
+
+The [native-query report](benchmarks/native-user-channel-queries.md) tests
+invalid-value detection and exact nonzero-field counts without changing the
+saver. It includes NaN coverage limitations and separate timings for native
+queries versus Tcl loops. Run from the repository root in the **system terminal**:
+
+```bash
+vmd -dispdev text -startup /dev/null -e diagnostics/probe-native-user-channels.tcl \
+    -args /tmp/native-channel-results 10000 100
+```
+
+Use a new results directory. The optional final arguments are atom count and
+repetitions per timing batch. All query selections are reused and cleaned up,
+including after an injected failure. No save or storage throughput is timed.
