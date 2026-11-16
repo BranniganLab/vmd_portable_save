@@ -610,7 +610,8 @@ proc ::portable_snapshot::stage_views {stage snapshot {topologyPaths {}} {valida
 proc ::portable_snapshot::write_loader {path} {
     variable loadSource
     with_record_file $path output {
-        foreach sourcePath [list [file join [file dirname $loadSource] portable_common.tcl] $loadSource] {
+        foreach sourcePath [list [file join [file dirname $loadSource] portable_common.tcl] \
+            [file join [file dirname $loadSource] portable_format.tcl] $loadSource] {
             set input [open $sourcePath r]
             try {
                 fconfigure $input -encoding utf-8 -translation lf
@@ -1224,16 +1225,12 @@ proc ::portable_snapshot::mapping_dialog {id reps frames live} {
 
 # List real entries, including dotfiles, in a destination or staging directory.
 proc ::portable_snapshot::directory_entries {path} {
-    tailcall ::portable_load::directory_entries $path
+    tailcall ::portable_format::directory_entries $path
 }
 
-# Read a bundle through the repository validator without executing destination code.
+# Validate a configuration through the format module without sourcing loader code.
 proc ::portable_snapshot::validate_stage {directory} {
-    variable loadSource
-    # Evaluate the trusted repository code with the staged location passed separately.
-    set portable_load_preflight_only 1
-    set portable_load_validation_root $directory
-    return [source $loadSource]
+    return [::portable_format::preflight $directory [list ::portable_load::require_reader]]
 }
 
 # Accept absent or empty destinations, or an exact recognized bundle with overwrite enabled.

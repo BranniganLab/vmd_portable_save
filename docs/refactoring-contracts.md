@@ -155,3 +155,20 @@ change is required by extraction; broader entrypoint restructuring remains defer
 Run `tclsh tests/common-contracts.tcl` from the repository root in the **system
 terminal** to check helper contracts, error preservation, caller-scope timing, and
 loading a generated entrypoint in a fresh interpreter without repository dependencies.
+
+## Step 3: configuration format boundary
+
+`portable_format.tcl` owns metadata decoding, version/layout/inventory checks,
+atom/bond records, PSF identity checks, and view schema validation. It depends only
+on shared utilities and Tcl. A trusted optional reader-check command prefix runs
+at the original trajectory/topology capability-check points; the loader supplies
+the VMD implementation. This preserves error ordering without importing VMD into
+the format module. Insertion-code restrictions remain unchanged.
+
+Save-side validation invokes format preflight directly and no longer re-sources
+loader definitions. Loader helper names remain forwarding boundaries for existing
+callers. Generated entrypoints embed the format module as well as shared utilities.
+Run `tclsh tests/format-contracts.tcl` from the repository root in the **system
+terminal** for data-only preflight, exact inventory, and validation without loader
+redefinition. All 17 standard VMD checks passed after extraction on the installed
+VMD 1.9.4a57 build; the opt-in large-trajectory check was not run.
