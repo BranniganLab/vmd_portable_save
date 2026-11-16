@@ -11,14 +11,14 @@ namespace eval ::load_channel_profile {
 
 # Retain production numeric checks and time only user-channel validation calls.
 # Do not stringify/copy value lists for tracing; preserve normal errors and results.
-proc ::load_channel_profile::numbers {values width subject} {
+proc ::load_channel_profile::require_finite_numbers {values width subject} {
     variable metrics
     if {![string match {*user channels*} $subject]} {
-        return [::portable_load::profile_original_numbers $values $width $subject]
+        return [::portable_load::profile_original_require_finite_numbers $values $width $subject]
     }
     set started [clock clicks -microseconds]
     try {
-        ::portable_load::profile_original_numbers $values $width $subject
+        ::portable_load::profile_original_require_finite_numbers $values $width $subject
     } finally {
         dict incr metrics validation [expr {[clock clicks -microseconds] - $started}]
         dict incr metrics validationCalls
@@ -27,11 +27,11 @@ proc ::load_channel_profile::numbers {values width subject} {
 
 # Measure bulk channel validation using the same scope as the original validator.
 # Preserve results/errors and include the complete finite-value pass in validation.
-proc ::load_channel_profile::channel_numbers {values width subject} {
+proc ::load_channel_profile::require_finite_channel_values {values width subject} {
     variable metrics
     set started [clock clicks -microseconds]
     try {
-        ::portable_load::profile_original_channel_numbers $values $width $subject
+        ::portable_load::profile_original_require_finite_channel_values $values $width $subject
     } finally {
         dict incr metrics validation [expr {[clock clicks -microseconds] - $started}]
         dict incr metrics validationCalls
@@ -40,7 +40,7 @@ proc ::load_channel_profile::channel_numbers {values width subject} {
 
 # Time production binary reading/scanning including nested numeric validation.
 # Non-channel reads retain normal behavior without adding to these metrics.
-proc ::load_channel_profile::read_binary {channel bytes format width subject {validator numbers}} {
+proc ::load_channel_profile::read_binary {channel bytes format width subject {validator require_finite_numbers}} {
     variable metrics
     if {![string match {*user channels*} $subject]} {
         return [::portable_load::profile_original_read_binary $channel $bytes $format $width $subject $validator]
@@ -56,7 +56,7 @@ proc ::load_channel_profile::read_binary {channel bytes format width subject {va
 
 # Match the production row-building/assignment algorithm, adding two timer boundaries.
 # Preserve validation upstream; rows are temporary and released when the proc returns.
-proc ::load_channel_profile::set_user_channel_rows {selection values} {
+proc ::load_channel_profile::set_user_channels_from_flat_values {selection values} {
     variable metrics
     set started [clock clicks -microseconds]
     set rows {}
@@ -87,13 +87,13 @@ proc ::load_channel_profile::install {} {
     }
     $selection set {user user2 user3 user4} $rows
 }
-    if {[info body ::portable_load::set_user_channel_rows] ne $expected} {
+    if {[info body ::portable_load::set_user_channels_from_flat_values] ne $expected} {
         error "Row assignment changed; update the diagnostic profiler before measuring it."
     }
     set metrics [dict create validation 0 readInclusive 0 rows 0 assignment 0 \
         validationCalls 0 readCalls 0 assignmentCalls 0]
     try {
-        foreach name {numbers channel_numbers read_binary set_user_channel_rows} {
+        foreach name {require_finite_numbers require_finite_channel_values read_binary set_user_channels_from_flat_values} {
             set original ::portable_load::$name
             set saved ::portable_load::profile_original_$name
             if {[llength [info commands $saved]]} { error "Saved profiling command already exists: $saved" }
@@ -207,7 +207,7 @@ proc profile_load_main {results storage atoms frames repeats} {
     set source {}
     try {
         set bodies {}
-        foreach name {numbers channel_numbers read_binary set_user_channel_rows} {
+        foreach name {require_finite_numbers require_finite_channel_values read_binary set_user_channels_from_flat_values} {
             dict set bodies $name [info body ::portable_load::$name]
         }
         set source [benchmark_molecule $atoms $frames]

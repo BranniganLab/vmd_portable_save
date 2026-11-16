@@ -56,7 +56,7 @@ proc run_load_check {temp} {
     color Molecule {PSF fixture} red
     color Display Background white
     display projection Orthographic
-    set snapshot [::portable_snapshot::capture_current]
+    set snapshot [::portable_snapshot::capture_current_configuration]
     set stage [file join $temp stage]
     portable_save $stage -all -psf [dict create $source auto]
     set manifest [::portable_load::read_data [file join $stage manifest.tcldata]]

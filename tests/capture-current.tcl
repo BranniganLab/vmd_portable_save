@@ -30,7 +30,7 @@ proc live_state {molid} {
 # Populate a fresh VMD session and check capture results and scene preservation.
 # Raise an error on any failed assertion.
 proc run_capture_check {} {
-    set empty [::portable_snapshot::capture_current]
+    set empty [::portable_snapshot::capture_current_configuration]
     assert {[dict size [dict get $empty molecules]] == 0}
 
     set visible [fixture_molecule {Visible molecule}]
@@ -73,7 +73,7 @@ proc run_capture_check {} {
     proc ::save_state {args} {error "VMD built-in state saver called"}
 
     set before [live_state $visible]
-    set snapshot [::portable_snapshot::capture_current]
+    set snapshot [::portable_snapshot::capture_current_configuration]
     set molecules [dict get $snapshot molecules]
     assert {[dict keys $molecules] eq {m0 m1}}
     assert {[dict get $molecules m0 sourceMolid] == $visible}
@@ -106,7 +106,7 @@ proc run_capture_check {} {
     # Inject a display query error to exercise the capture failure path.
     proc ::display {args} {error "forced display query failure"}
     try {
-        set failed [catch {::portable_snapshot::capture_current} reason]
+        set failed [catch {::portable_snapshot::capture_current_configuration} reason]
         assert {$failed && $reason eq "forced display query failure"}
     } finally {
         rename ::display {}
@@ -115,7 +115,7 @@ proc run_capture_check {} {
     assert {[live_state $visible] eq $before}
     mol modstyle 1 $visible Isosurface
     set before [live_state $visible]
-    set failed [catch {::portable_snapshot::capture_current} reason options]
+    set failed [catch {::portable_snapshot::capture_current_configuration} reason options]
     assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT CAPABILITY}}
     assert {[string match {*representation 1*volumetric*} $reason]}
     assert {[live_state $visible] eq $before}

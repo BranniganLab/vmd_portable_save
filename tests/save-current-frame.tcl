@@ -31,7 +31,7 @@ proc check_save_timings {folder} {
         }
         set manifest [::portable_load::read_data [file join $path manifest.tcldata]]
         assert {![dict exists $manifest timings]}
-        ::portable_load::preflight $path
+        ::portable_load::validate_configuration_records $path
     }
     set message [portable_save [file join $folder timed-message] -timing 1]
     assert {[string match {*Save timings (milliseconds):*Trajectory writing:*User channels:*Periodic cells:*Validation reference capture:*Validation process:*Total save:*} $message]}
@@ -113,7 +113,7 @@ proc check_current_frame {folder} {
         portable_save $target {*}$selectionArgs -validate 1
         set data [::portable_load::read_data [file join $target manifest.tcldata]]
         assert {[dict get $data molecules m0 frameCount] == $expected}
-        set checked [::portable_load::preflight $target]
+        set checked [::portable_load::validate_configuration_records $target]
         assert {[molinfo $source get frame] == 1}
     }
     foreach selectionArgs {{-all -frame now} {-frame now -beg 0} {-beg 2 -end 1} {-frame 99} {-end 99} {-beg 1 -beg 2} {-skip 0} {-skip invalid} {-skip 1 -skip 2} {-skip} {all} {frame now} {beg 0 end 1} {skip 2} {-all -all}} {

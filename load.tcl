@@ -5,7 +5,7 @@ source [file join [file dirname [file normalize [info script]]] lib load.tcl]
 # Standalone startup wrapper; uses already registered load commands.
 # Preserve legacy source controls here; reusable libraries do not inspect them.
 if {[info exists portable_load_preflight_only] && $portable_load_preflight_only} {
-    return [::portable_load::preflight $portable_load_validation_root]
+    return [::portable_load::validate_configuration_records $portable_load_validation_root]
 }
 
 # Honor the legacy registration-only control; repository setup uses lib/load.tcl.

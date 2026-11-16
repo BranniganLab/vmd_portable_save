@@ -3,7 +3,7 @@ namespace eval ::portable_snapshot {}
 
 # Run the isolated VMD reader and require a success marker, clean status, and no
 # crash text. Read the redirected log one line at a time and report the failure.
-proc ::portable_snapshot::validate_trajectories {stage scratch} {
+proc ::portable_snapshot::run_coordinate_verification {stage scratch} {
     variable loadSource
     variable validatorSource
     set logfile [file join $scratch validator.log]
@@ -109,8 +109,8 @@ proc ::portable_validation::validate_batch {reference path format atoms first la
 }
 
 # Validate each staged trajectory against its reference without accumulating frames.
-proc ::portable_validation::validate_configuration {stage scratch} {
-    set configuration [::portable_load::preflight $stage]
+proc ::portable_validation::verify_exported_coordinates {stage scratch} {
+    set configuration [::portable_load::validate_configuration_records $stage]
     dict for {id data} [dict get $configuration molecules] {
         if {![dict exists $data trajectory]} {
             continue
@@ -147,7 +147,7 @@ proc ::portable_validation::main {arguments} {
         }
         lassign $arguments loader stage scratch
         source $loader
-        validate_configuration $stage $scratch
+        verify_exported_coordinates $stage $scratch
     } message]} {
         puts "PORTABLE_VALIDATOR_FAIL [string map [list \n { } \r { }] $message]"
         flush stdout

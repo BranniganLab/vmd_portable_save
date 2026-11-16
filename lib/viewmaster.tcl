@@ -130,7 +130,7 @@ proc ::portable_viewmaster::catalog {} {
 }
 
 # Decode ViewMaster 2.6's list of key/value pairs into a dictionary.
-proc ::portable_viewmaster::viewmaster_dict {pairs} {
+proc ::portable_viewmaster::decode_record_pairs {pairs} {
     set result {}
     foreach pair $pairs {
         lassign $pair key value
@@ -173,10 +173,10 @@ proc ::portable_viewmaster::capture_saved {id} {
     set diagnostics {}
     set molecules {}
     foreach molid $slots mol $records(mols) reps $records(reps) frame $records(frames) {
-        set state [viewmaster_dict $mol]
+        set state [decode_record_pairs $mol]
         set outputReps {}
         foreach rep $reps {
-            set rep [viewmaster_dict $rep]
+            set rep [decode_record_pairs $rep]
             set item [dict create clipPlanes unavailable]
             foreach {key field} {
                 style rep selection selection color color material material enabled showrep
@@ -253,7 +253,7 @@ proc ::portable_viewmaster::validate_mapping {id reps frames live slots} {
                 "Slot $index in $id requires frame $frame, which molecule $molid does not have."
         }
         foreach rep $slotReps {
-            set expression [dict get [viewmaster_dict $rep] selection]
+            set expression [dict get [decode_record_pairs $rep] selection]
             if {[catch {atomselect $molid $expression frame [expr {max(0, $frame)}]} selection]} {
                 return -code error -errorcode {PORTABLE_SNAPSHOT MAPPING} \
                     "Slot $index in $id has an invalid selection for molecule $molid: $expression ($selection)"
@@ -272,7 +272,7 @@ proc ::portable_viewmaster::show_mapping_slot {window reps frames} {
     }
     set details "Slot [expr {$index + 1}], saved frame [lindex $frames $index]"
     foreach record [lindex $reps $index] {
-        set rep [viewmaster_dict $record]
+        set rep [decode_record_pairs $record]
         append details "\n[dict get $rep rep]\nSelection: [dict get $rep selection]"
     }
     $window.details configure -state normal
@@ -449,8 +449,8 @@ proc ::portable_snapshot::list_views {} {
 
 # Decode ViewMaster 2.6's list of key/value pairs into a dictionary.
 # Compatibility forwarding entrypoint; implementation and state belong to the adapter.
-proc ::portable_snapshot::viewmaster_dict {pairs} {
-    tailcall ::portable_viewmaster::viewmaster_dict $pairs
+proc ::portable_snapshot::decode_record_pairs {pairs} {
+    tailcall ::portable_viewmaster::decode_record_pairs $pairs
 }
 
 # Convert saved colors, molecule state and reps using verified or confirmed molecule IDs.

@@ -161,7 +161,7 @@ cross-platform testing from a single macOS run.
 ## Checkpoint 2 verification
 
 Source `portable_save.tcl` in VMD and call
-`::portable_snapshot::capture_current` to inspect the capture. This internal
+`::portable_snapshot::capture_current_configuration` to inspect the capture. This internal
 entry point returns the current view, shared settings, inclusion metadata, and
 omission diagnostics as Tcl dictionaries. The inclusion metadata temporarily
 keeps live VMD IDs for later molecular export. Selection macros accompany
@@ -179,7 +179,7 @@ were sentinels. No GUI or rendered scene comparison was performed.
 
 The internal `::portable_snapshot::export_molecules stage molecules` command
 takes an existing private staging directory and the inclusion dictionary from
-`capture_current`. It writes atom, bond, frame, and cell files and returns
+`capture_current_configuration`. It writes atom, bond, frame, and cell files and returns
 relative references for the manifest. A structure with zero loaded frames
 has empty frame and cell files. Publication, the public save command, PSF
 discovery and copying, and the load entrypoint are later work.
@@ -202,7 +202,7 @@ and other VMD versions and platforms remain unverified.
 
 In VMD, source the repository's `portable_save.tcl`, then call
 `::portable_snapshot::stage_current` with an empty private directory, the
-result of `capture_current`, and optionally a dictionary of bundle molecule
+result of `capture_current_configuration`, and optionally a dictionary of bundle molecule
 IDs to explicit PSF paths. This is an internal staging interface. The caller
 owns staging cleanup. Source the staged bundle's `load.tcl` to load it.
 The public save command, PSF discovery and save-time file selection,
@@ -231,7 +231,7 @@ remain unverified.
 `portable_save -list` lists the current view and the ViewMaster 2.6 catalog.
 The internal `::portable_snapshot::capture_views` accepts `current`, `all`,
 or an ordered list of saved IDs. Pass its result to
-`::portable_snapshot::stage_views` to write the selected views. The staged
+`::portable_snapshot::write_and_verify_staged_configuration` to write the selected views. The staged
 load program loads the first view and supports `portable_view list` and
 `portable_view show id` without ViewMaster.
 

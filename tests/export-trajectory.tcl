@@ -50,7 +50,7 @@ proc check_trajectory_export {folder} {
     }
     $selection delete
     mol addfile $xyz type xyz waitfor all molid $loaded
-    set mixed [::portable_snapshot::trajectory_format $loaded]
+    set mixed [::portable_snapshot::select_trajectory_export_format $loaded]
     assert {[dict get $mixed format] eq "dcd" && [dict get $mixed fallback] ne {}}
     mol delete $loaded
 }

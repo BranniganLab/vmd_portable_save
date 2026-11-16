@@ -3,14 +3,14 @@ namespace eval ::portable_snapshot {}
 
 # Return inclusion metadata, current view, shared settings, and omission diagnostics.
 # Read the live VMD scene without changing it. Unsupported rep dependencies raise an error.
-proc ::portable_snapshot::capture_current {} {
+proc ::portable_snapshot::capture_current_configuration {} {
     set snapshot [capture_views current]
     dict set snapshot view [dict get $snapshot views current]
     return [dict remove $snapshot catalog views]
 }
 
 # Read live molecule state keyed by VMD ID, including hidden states needed for a view union.
-proc ::portable_snapshot::capture_live {} {
+proc ::portable_snapshot::capture_live_view {} {
     set viewMolecules {}
     set diagnostics {}
     set planeCount [mol clipplane num]
@@ -190,7 +190,7 @@ namespace eval ::portable_snapshot {}
 
 # Select a format from VMD's loaded-file types and return it with any fallback explanation.
 # Prefer trajectory inputs over coordinate formats commonly loaded as structures.
-proc ::portable_snapshot::trajectory_format {molid} {
+proc ::portable_snapshot::select_trajectory_export_format {molid} {
     set trajectories {}
     set coordinates {}
     foreach type [lindex [molinfo $molid get filetype] 0] {
@@ -220,7 +220,7 @@ proc ::portable_snapshot::trajectory_format {molid} {
 # Return format, fallback explanation, filename, and frame count. On writer failure,
 # remove partial output and report the molecule and format. Zero frames need no file.
 proc ::portable_snapshot::export_trajectory {folder molid {first 0} {last -1} {skip 1}} {
-    set result [trajectory_format $molid]
+    set result [select_trajectory_export_format $molid]
     set format [dict get $result format]
     set count [molinfo $molid get numframes]
     if {$last == -1} { set last [expr {$count - 1}] }
@@ -284,7 +284,7 @@ proc ::portable_snapshot::export_molecules {stage molecules {scratch {}} {framed
             file mkdir $folder
             if {$scratch ne "" && [dict get $entry frameCount] > 0} {
                 timed $timingTarget validationReference {
-                    capture_coordinates [file join $scratch $id.bin] $entry
+                    write_coordinate_reference [file join $scratch $id.bin] $entry
                 }
             }
             set exported [export_molecule $folder $entry $framedUserChannels $timingTarget]
@@ -333,7 +333,7 @@ proc ::portable_snapshot::export_frame_skip {entry} {
 # Stream live coordinates in frame and atom order to a private float32 reference.
 # Honor entry exportRange when present. Leave the active frame unchanged and
 # release the selection even on I/O failure.
-proc ::portable_snapshot::capture_coordinates {path entry} {
+proc ::portable_snapshot::write_coordinate_reference {path entry} {
     set molid [dict get $entry sourceMolid]
     set selection [atomselect $molid all]
     try {
@@ -343,7 +343,7 @@ proc ::portable_snapshot::capture_coordinates {path entry} {
             for {set frame $first} {$frame <= $last} {incr frame $skip} {
                 $selection frame $frame
                 foreach row [$selection get {x y z}] {
-                    ::portable_load::numbers $row 3 "molecule $molid coordinates, frame $frame"
+                    ::portable_load::require_finite_numbers $row 3 "molecule $molid coordinates, frame $frame"
                     puts -nonewline $channel [binary format r3 $row]
                 }
             }
@@ -413,7 +413,7 @@ proc ::portable_snapshot::encode_sparse_user_channel_frame {selection subject {v
     foreach row [$selection get {index user user2 user3 user4}] {
         set atom [lindex $row 0]
         set channels [lrange $row 1 end]
-        if {!$validated} { ::portable_load::numbers $channels 4 $subject }
+        if {!$validated} { ::portable_load::require_finite_numbers $channels 4 $subject }
         set index [expr {4 * $atom}]
         foreach value $channels {
             if {$value != 0.0} {
@@ -549,7 +549,7 @@ proc ::portable_snapshot::export_molecule {folder entry framedUserChannels {timi
                         } else {
                             set rows [$selection get {user user2 user3 user4}]
                             foreach row $rows {
-                                ::portable_load::numbers $row 4 $subject
+                                ::portable_load::require_finite_numbers $row 4 $subject
                                 puts -nonewline $channels [binary format r4 $row]
                             }
                             unset rows
@@ -560,7 +560,7 @@ proc ::portable_snapshot::export_molecule {folder entry framedUserChannels {timi
                             molinfo $molid set frame $frame
                         }
                         set cell [molinfo $molid get $cellFields]
-                        ::portable_load::numbers $cell 6 "molecule $molid periodic cell, frame $frame"
+                        ::portable_load::require_finite_numbers $cell 6 "molecule $molid periodic cell, frame $frame"
                         puts -nonewline $cells [binary format q6 $cell]
                     }
                 }
@@ -601,13 +601,13 @@ namespace eval ::portable_snapshot {}
 proc ::portable_snapshot::stage_current {stage snapshot {topologyPaths {}}} {
     dict set snapshot catalog {{id current note {}}}
     dict set snapshot views current [dict get $snapshot view]
-    stage_views $stage $snapshot $topologyPaths
+    write_and_verify_staged_configuration $stage $snapshot $topologyPaths
 }
 
 # Write a private stage and return diagnostics. Run trajectory readback when validate is 1.
 # Remove scratch coordinates and logs even on failure. The caller owns the stage.
 # If timingVar is supplied, accumulate stage durations in the caller's dictionary.
-proc ::portable_snapshot::stage_views {stage snapshot {topologyPaths {}} {validate 0} {timingVar {}}} {
+proc ::portable_snapshot::write_and_verify_staged_configuration {stage snapshot {topologyPaths {}} {validate 0} {timingVar {}}} {
     set timingTarget {}
     if {$timingVar ne ""} {
         upvar 1 $timingVar timings
@@ -622,7 +622,7 @@ proc ::portable_snapshot::stage_views {stage snapshot {topologyPaths {}} {valida
         file delete -- $scratch
         file mkdir $scratch
         set diagnostics [write_stage $stage $snapshot $topologyPaths $scratch $timingTarget]
-        timed $timingTarget validation { validate_trajectories $stage $scratch }
+        timed $timingTarget validation { run_coordinate_verification $stage $scratch }
         return $diagnostics
     } finally {
         file delete -force -- $scratch
@@ -786,7 +786,7 @@ proc ::portable_snapshot::save_configuration {directory options seen} {
         close $channel
         file delete -- $stage
         file mkdir $stage
-        set diagnostics [::portable_snapshot::stage_views $stage $snapshot $topology $validate $timingTarget]
+        set diagnostics [::portable_snapshot::write_and_verify_staged_configuration $stage $snapshot $topology $validate $timingTarget]
         set exists [::portable_snapshot::check_destination $destination $overwrite]
         set diagnostics [concat $diagnostics \
             [::portable_snapshot::publish $stage $destination $exists]]
@@ -844,7 +844,7 @@ proc ::portable_snapshot::capture_views {{request current}} {
     set diagnostics {}
     foreach id [dict keys $selected] {
         if {$id eq "current"} {
-            set raw [capture_live]
+            set raw [capture_live_view]
         } else {
             set raw [::portable_viewmaster::capture_saved $id]
         }
@@ -904,8 +904,8 @@ proc ::portable_snapshot::directory_entries {path} {
 }
 
 # Validate a configuration through the format module without sourcing loader code.
-proc ::portable_snapshot::validate_stage {directory} {
-    return [::portable_format::preflight $directory [list ::portable_load::require_reader]]
+proc ::portable_snapshot::validate_configuration_records {directory} {
+    return [::portable_format::validate_configuration_records $directory [list ::portable_load::require_reader]]
 }
 
 # Accept absent or empty destinations, or an exact recognized bundle with overwrite enabled.
@@ -920,7 +920,7 @@ proc ::portable_snapshot::check_destination {path overwrite} {
         return 1
     }
     if {$type eq "directory" && $overwrite} {
-        if {![catch {validate_stage $path} reason options]} {
+        if {![catch {validate_configuration_records $path} reason options]} {
             return 1
         }
         if {[dict get $options -errorcode] eq {PORTABLE_SNAPSHOT VERSION}} {

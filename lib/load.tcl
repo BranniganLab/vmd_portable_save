@@ -3,7 +3,7 @@
 if {![llength [info commands ::portable_common::parse_options]]} {
     source [file join [file dirname [file normalize [info script]]] common.tcl]
 }
-if {![llength [info commands ::portable_format::preflight]]} {
+if {![llength [info commands ::portable_format::validate_configuration_records]]} {
     source [file join [file dirname [file normalize [info script]]] format.tcl]
 }
 
@@ -58,7 +58,7 @@ proc ::portable_load::require_reader {format id kind} {
 }
 
 # Validate the topology reader's atom order and discard any embedded coordinates.
-proc ::portable_load::prepare_topology {molid data} {
+proc ::portable_load::validate_topology_and_clear_frames {molid data} {
     set selection [atomselect $molid all]
     try {
         set expected {}
@@ -85,7 +85,7 @@ proc ::portable_load::prepare_topology {molid data} {
 
 # Check VMD's queryable visual capabilities before creating any molecules.
 # In best effort, remove unsupported settings and reps and record the omissions.
-proc ::portable_load::preflight_visual {bundle policy diagnosticsVar} {
+proc ::portable_load::check_and_filter_visual_settings {bundle policy diagnosticsVar} {
     upvar 1 $diagnosticsVar diagnostics
     set displaySettings [dict get $bundle shared display]
     dict for {setting value} $displaySettings {
@@ -93,7 +93,7 @@ proc ::portable_load::preflight_visual {bundle policy diagnosticsVar} {
             if {![catch {light num} count]} {
                 dict for {index light} $value {
                     if {$index >= $count} {
-                        visual $policy diagnostics "light $index" {error "Light index is unavailable."}
+                        apply_visual_with_policy $policy diagnostics "light $index" {error "Light index is unavailable."}
                         dict unset bundle shared display lights $index
                     }
                 }
@@ -103,7 +103,7 @@ proc ::portable_load::preflight_visual {bundle policy diagnosticsVar} {
         } elseif {![catch {display get $setting} reason]} {
             continue
         }
-        visual $policy diagnostics "display $setting" {error $reason}
+        apply_visual_with_policy $policy diagnostics "display $setting" {error $reason}
         dict unset bundle shared display $setting
     }
 
@@ -120,7 +120,7 @@ proc ::portable_load::preflight_visual {bundle policy diagnosticsVar} {
                     incr index
                     set subject "$viewID $id representation $index"
                     set before [llength $diagnostics]
-                    visual $policy diagnostics $subject {
+                    apply_visual_with_policy $policy diagnostics $subject {
                         foreach property {style color} {
                             mol default $property [dict get $rep $property]
                         }
@@ -153,9 +153,9 @@ proc ::portable_load::preflight_visual {bundle policy diagnosticsVar} {
     return $bundle
 }
 
-# Populate a newly allocated molecule from validated molecular records.
+# Restore atom metadata, bonds, user channels, and cells from validated records.
 # Optional timingVar names a caller-owned dictionary of stage microseconds.
-proc ::portable_load::populate {molid data {timingVar {}}} {
+proc ::portable_load::restore_molecular_records {molid data {timingVar {}}} {
     set timingTarget {}
     if {$timingVar ne ""} {
         upvar 1 $timingVar timings
@@ -190,7 +190,7 @@ proc ::portable_load::populate {molid data {timingVar {}}} {
             mol reanalyze $molid
         }
         if {[dict get $data entry frameCount] > 0} {
-            restore_auxiliary $molid $selection $data $timingTarget
+            restore_user_channels_and_cells $molid $selection $data $timingTarget
         }
     } finally {
         $selection delete
@@ -200,7 +200,7 @@ proc ::portable_load::populate {molid data {timingVar {}}} {
 # Validate a fixed-width list of decoded user-channel floats in one error boundary.
 # binary scan already supplies numeric values; abs rejects NaN and the comparison
 # rejects infinities. Check every value before assignment and preserve DATA errors.
-proc ::portable_load::channel_numbers {values width subject} {
+proc ::portable_load::require_finite_channel_values {values width subject} {
     if {[llength $values] != $width} { fail DATA "Wrong record width in $subject." }
     set value {}
     if {[catch {
@@ -213,9 +213,9 @@ proc ::portable_load::channel_numbers {values width subject} {
 }
 
 # Read and validate a fixed-width binary record from a channel.
-# validator is an internal procedure name (default numbers); channel_numbers uses
-# bulk finite checks for decoded channel floats. Do not choose it from file data.
-proc ::portable_load::read_binary {channel bytes format width subject {validator numbers}} {
+# validator is a trusted internal procedure name, defaulting to require_finite_numbers.
+# require_finite_channel_values checks decoded floats in bulk. Never select it from file data.
+proc ::portable_load::read_binary {channel bytes format width subject {validator require_finite_numbers}} {
     set data [read $channel $bytes]
     if {[string length $data] != $bytes || [binary scan $data $format values] != 1} {
         fail DATA "Truncated binary record in $subject."
@@ -225,7 +225,7 @@ proc ::portable_load::read_binary {channel bytes format width subject {validator
 }
 
 # Apply an atom-ordered flat list of user-channel values to a selection.
-proc ::portable_load::set_user_channel_rows {selection values} {
+proc ::portable_load::set_user_channels_from_flat_values {selection values} {
     set rows {}
     foreach {user user2 user3 user4} $values {
         lappend rows [list $user $user2 $user3 $user4]
@@ -266,7 +266,7 @@ proc ::portable_load::set_sparse_user_channels {molid selection frame atoms indi
         foreach index $indices value $values {
             lset flat $index $value
         }
-        set_user_channel_rows $selection $flat
+        set_user_channels_from_flat_values $selection $flat
     }
 }
 
@@ -283,7 +283,7 @@ proc ::portable_load::restore_user_channel_frame {channel molid selection frame 
                 fail DATA "Invalid sparse user-channel count in $subject."
             }
             set indices [read_binary $channel [expr {4 * $count}] iu* $count $subject]
-            set values [read_binary $channel [expr {4 * $count}] r* $count $subject channel_numbers]
+            set values [read_binary $channel [expr {4 * $count}] r* $count $subject require_finite_channel_values]
             set previous -1
             foreach index $indices value $values {
                 if {$index <= $previous || $index >= $width || $value == 0.0} {
@@ -294,8 +294,8 @@ proc ::portable_load::restore_user_channel_frame {channel molid selection frame 
             set_sparse_user_channels $molid $selection $frame $atoms $indices $values
         }
         2 {
-            set values [read_binary $channel [expr {16 * $atoms}] r* [expr {4 * $atoms}] $subject channel_numbers]
-            set_user_channel_rows $selection $values
+            set values [read_binary $channel [expr {16 * $atoms}] r* [expr {4 * $atoms}] $subject require_finite_channel_values]
+            set_user_channels_from_flat_values $selection $values
         }
         default { fail DATA "Unknown user-channel frame tag $tag in $subject." }
     }
@@ -304,7 +304,7 @@ proc ::portable_load::restore_user_channel_frame {channel molid selection frame 
 # Restore user channels and periodic cells from separate streams. Fresh frames
 # already supply zeros for omitted channels. Reject incomplete or extra records.
 # Optional timingVar names a caller-owned dictionary of stage microseconds.
-proc ::portable_load::restore_auxiliary {molid selection data {timingVar {}}} {
+proc ::portable_load::restore_user_channels_and_cells {molid selection data {timingVar {}}} {
     set timingTarget {}
     if {$timingVar ne ""} {
         upvar 1 $timingVar timings
@@ -333,8 +333,8 @@ proc ::portable_load::restore_auxiliary {molid selection data {timingVar {}}} {
                         if {$encoding eq "framed-v1"} {
                             restore_user_channel_frame $channels $molid $selection $frame $atoms $subject
                         } else {
-                            set values [read_binary $channels [expr {16 * $atoms}] r* [expr {4 * $atoms}] $subject channel_numbers]
-                            set_user_channel_rows $selection $values
+                            set values [read_binary $channels [expr {16 * $atoms}] r* [expr {4 * $atoms}] $subject require_finite_channel_values]
+                            set_user_channels_from_flat_values $selection $values
                         }
                     }
                 }
@@ -373,7 +373,7 @@ proc ::portable_load::load_trajectory {molid id data} {
 }
 
 # Apply a visual operation or record its failure under best-effort policy.
-proc ::portable_load::visual {policy diagnosticsVar subject script} {
+proc ::portable_load::apply_visual_with_policy {policy diagnosticsVar subject script} {
     upvar 1 $diagnosticsVar diagnostics
     if {[catch {uplevel 1 $script} message]} {
         if {$policy eq "strict"} {
@@ -387,7 +387,7 @@ proc ::portable_load::visual {policy diagnosticsVar subject script} {
 proc ::portable_load::apply_shared {shared policy diagnosticsVar} {
     upvar 1 $diagnosticsVar diagnostics
     dict for {name properties} [dict get $shared materials] {
-        visual $policy diagnostics "material $name" {
+        apply_visual_with_policy $policy diagnostics "material $name" {
             if {$name ni [material list]} {
                 material add $name
             }
@@ -399,20 +399,20 @@ proc ::portable_load::apply_shared {shared policy diagnosticsVar} {
     dict for {setting value} [dict get $shared display] {
         if {$setting eq "lights"} {
             dict for {index light} $value {
-                visual $policy diagnostics "light $index" {
+                apply_visual_with_policy $policy diagnostics "light $index" {
                     light $index pos [dict get $light position]
                     light $index [dict get $light enabled]
                     light $index [dict get $light highlighted]
                 }
             }
         } elseif {$setting in {nearclip farclip}} {
-            visual $policy diagnostics "display $setting" {display $setting set $value}
+            apply_visual_with_policy $policy diagnostics "display $setting" {display $setting set $value}
         } else {
-            visual $policy diagnostics "display $setting" {display $setting $value}
+            apply_visual_with_policy $policy diagnostics "display $setting" {display $setting $value}
         }
     }
     dict for {name selection} [dict get $shared selectionMacros] {
-        visual $policy diagnostics "selection macro $name" {atomselect macro $name $selection}
+        apply_visual_with_policy $policy diagnostics "selection macro $name" {atomselect macro $name $selection}
     }
 }
 
@@ -420,7 +420,7 @@ proc ::portable_load::apply_shared {shared policy diagnosticsVar} {
 proc ::portable_load::apply_colors {colors mapping policy diagnosticsVar} {
     upvar 1 $diagnosticsVar diagnostics
     dict for {name rgb} [dict get $colors rgb] {
-        visual $policy diagnostics "color $name" {color change rgb $name {*}$rgb}
+        apply_visual_with_policy $policy diagnostics "color $name" {color change rgb $name {*}$rgb}
     }
     set names {}
     dict for {id molid} $mapping {
@@ -432,11 +432,11 @@ proc ::portable_load::apply_colors {colors mapping policy diagnosticsVar} {
                 continue
             }
             # Some VMD categories list historical items that are not present in a fresh session.
-            visual $policy diagnostics "color assignment $category $item" {color $category $item $value}
+            apply_visual_with_policy $policy diagnostics "color assignment $category $item" {color $category $item $value}
         }
     }
     dict for {setting value} [dict get $colors scale] {
-        visual $policy diagnostics "color scale $setting" {color scale $setting $value}
+        apply_visual_with_policy $policy diagnostics "color scale $setting" {color scale $setting $value}
     }
 }
 
@@ -495,7 +495,7 @@ proc ::portable_load::apply_view {view mapping policy diagnosticsVar} {
         }
         foreach rep [dict get $state reps] {
             set index [molinfo $molid get numreps]
-            visual $policy diagnostics "$id representation $index" {
+            apply_visual_with_policy $policy diagnostics "$id representation $index" {
                 try {
                     add_rep $molid $index $rep
                 } on error {message options} {
@@ -524,7 +524,7 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}}} {
         fail ARGUMENT "Unknown load policy '$policy'."
     }
     try {
-        set bundle [timed $timingTarget preflight { preflight $root }]
+        set bundle [timed $timingTarget preflight { validate_configuration_records $root }]
     } on error {message options} {
         if {[lindex [dict get $options -errorcode] 0] eq "PORTABLE_SNAPSHOT"} {
             return -options $options $message
@@ -539,7 +539,7 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}}} {
         fail ARGUMENT "Unknown view '$viewID'. Available views: [dict keys [dict get $bundle views]]."
     }
     set diagnostics [dict get $manifest diagnostics]
-    set bundle [timed $timingTarget preflight { preflight_visual $bundle $policy diagnostics }]
+    set bundle [timed $timingTarget preflight { check_and_filter_visual_settings $bundle $policy diagnostics }]
     set existing [molinfo list]
     set transforms {rotate_matrix center_matrix scale_matrix global_matrix}
     set previous {}
@@ -559,7 +559,7 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}}} {
                 if {[dict exists $data topology]} {
                     set topology [dict get $data topology]
                     set molid [mol new [dict get $topology file] type [dict get $topology type] waitfor all]
-                    prepare_topology $molid $data
+                    validate_topology_and_clear_frames $molid $data
                 } else {
                     set molid [mol new atoms [dict get $data entry atomCount]]
                 }
@@ -567,7 +567,7 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}}} {
                 mol rename $molid [dict get $data entry name]
             }
             timed $timingTarget trajectory { load_trajectory $molid $id $data }
-            populate $molid $data $timingTarget
+            restore_molecular_records $molid $data $timingTarget
         }
         timed $timingTarget appearance {
             apply_shared [dict get $bundle shared] $policy diagnostics
@@ -608,8 +608,8 @@ proc ::portable_load::require_keys {value keys subject} {
 }
 
 # Resolve an exact layout reference and reject missing files and symlinks.
-proc ::portable_load::bundle_file {root path expected} {
-    tailcall ::portable_format::bundle_file $root $path $expected
+proc ::portable_load::resolve_configuration_file {root path expected} {
+    tailcall ::portable_format::resolve_configuration_file $root $path $expected
 }
 
 # Read a UTF-8 record without evaluating it.
@@ -618,19 +618,19 @@ proc ::portable_load::read_data {path} {
 }
 
 # Require a fixed-width list of finite numbers.
-proc ::portable_load::numbers {values width subject} {
-    tailcall ::portable_format::numbers $values $width $subject
+proc ::portable_load::require_finite_numbers {values width subject} {
+    tailcall ::portable_format::require_finite_numbers $values $width $subject
 }
 
 # Check the PSF atom table against the captured atom order before VMD loads it.
-proc ::portable_load::check_psf {path atoms count} {
-    tailcall ::portable_format::check_psf $path $atoms $count
+proc ::portable_load::validate_psf_atom_order {path atoms count} {
+    tailcall ::portable_format::validate_psf_atom_order $path $atoms $count
 }
 
 # Validate topology and file metadata for the given configuration version.
 # Return resolved paths without reading trajectories.
-proc ::portable_load::read_molecule {root id entry {version 2}} {
-    tailcall ::portable_format::read_molecule $root $id $entry $version [list ::portable_load::require_reader]
+proc ::portable_load::validate_molecule_records {root id entry {version 2}} {
+    tailcall ::portable_format::validate_molecule_records $root $id $entry $version [list ::portable_load::require_reader]
 }
 
 # List real entries including dotfiles, excluding the directory navigation entries.
@@ -644,13 +644,13 @@ proc ::portable_load::check_inventory {directory manifest} {
 }
 
 # Preflight the ordered view catalog, molecule files, and all frame references.
-proc ::portable_load::preflight {root} {
-    tailcall ::portable_format::preflight $root [list ::portable_load::require_reader]
+proc ::portable_load::validate_configuration_records {root} {
+    tailcall ::portable_format::validate_configuration_records $root [list ::portable_load::require_reader]
 }
 
 # Validate a view's molecule references, frames, transforms, and rep records.
-proc ::portable_load::validate_view {view molecules} {
-    tailcall ::portable_format::validate_view $view $molecules
+proc ::portable_load::validate_view_record {view molecules} {
+    tailcall ::portable_format::validate_view_record $view $molecules
 }
 
 # Evaluate body in the caller and optionally accumulate elapsed microseconds.
@@ -726,7 +726,7 @@ proc ::portable_load {args} {
         if {$directory eq ""} {
             set catalog [::portable_session::catalog]
         } else {
-            set catalog [dict get [::portable_load::preflight $directory] catalog]
+            set catalog [dict get [::portable_load::validate_configuration_records $directory] catalog]
         }
         return [::portable_common::format_catalog $catalog [dict get $options -result]]
     }

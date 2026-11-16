@@ -109,12 +109,12 @@ proc check_binary_channel_validation {root} {
                     set bytes [string replace $original end-3 end [binary format H* $bits]]
                     write_channel_bytes $path $bytes
                     set ::load_validation_assignments 0
-                    trace add execution ::portable_load::set_user_channel_rows enter guard_invalid_channel_assignment
+                    trace add execution ::portable_load::set_user_channels_from_flat_values enter guard_invalid_channel_assignment
                     try {
                         require_channel_load_failure $directory {*Non-finite or invalid number*user channels, frame 2:*}
                         assert {$::load_validation_assignments == 2}
                     } finally {
-                        trace remove execution ::portable_load::set_user_channel_rows enter guard_invalid_channel_assignment
+                        trace remove execution ::portable_load::set_user_channels_from_flat_values enter guard_invalid_channel_assignment
                     }
                 }
                 write_channel_bytes $path [string range $original 0 end-1]
@@ -135,7 +135,7 @@ proc check_binary_channel_validation {root} {
                 }
             } finally { write_channel_bytes $path $original }
         }
-        assert {[catch {::portable_load::channel_numbers {1 2} 3 check} message options]}
+        assert {[catch {::portable_load::require_finite_channel_values {1 2} 3 check} message options]}
         assert {$message eq "Wrong record width in check."}
         assert {[dict get $options -errorcode] eq {PORTABLE_SNAPSHOT DATA}}
     } finally {

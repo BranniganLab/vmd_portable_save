@@ -60,11 +60,11 @@ proc check_reload {stage source record} {
         assert {[file pathtype [dict get $record $field]] eq "relative"}
     }
     set frameCount [dict get $record frameCount]
-    set data [::portable_load::read_molecule $stage [file tail [file dirname [dict get $record atoms]]] $record]
+    set data [::portable_load::validate_molecule_records $stage [file tail [file dirname [dict get $record atoms]]] $record]
     set target [mol new atoms [dict get $record atomCount]]
     assert {$target != $source}
     ::portable_load::load_trajectory $target scratch $data
-    ::portable_load::populate $target $data
+    ::portable_load::restore_molecular_records $target $data
     set from [atomselect $source all]
     set to [atomselect $target all]
     set fields [dict get $data atoms fields]
@@ -98,7 +98,7 @@ proc check_reload {stage source record} {
 proc run_export_check {stage} {
     set moving [make_molecule {Trajectory fixture} 3]
     set static [make_molecule {Structure only} 0]
-    set snapshot [::portable_snapshot::capture_current]
+    set snapshot [::portable_snapshot::capture_current_configuration]
     set molecules [dict get $snapshot molecules]
     assert {[dict size $molecules] == 2}
     set frame [molinfo $moving get frame]

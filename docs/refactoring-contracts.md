@@ -326,3 +326,26 @@ The opt-in large-trajectory check and graphical QA were not run.
 The seven structural steps are complete. Stronger rollback, stale-mapping checks,
 multiple active configurations, new compatibility policies, format changes, and
 performance changes remain separate operational work.
+
+## Internal procedure naming
+
+Internal names now distinguish configuration-record validation from native VMD
+loading and exported-coordinate verification. `validate_molecule_records`,
+`validate_view_record`, and `validate_configuration_records` check saved records;
+`load_trajectory` continues to invoke VMD. `run_coordinate_verification` launches
+the isolated verifier, whose `verify_exported_coordinates` compares trajectories
+against their reference files.
+
+Names also expose file writes (`write_coordinate_reference`), filtering
+(`check_and_filter_visual_settings`), error-policy handling (`apply_visual_with_policy`),
+and the specific restored data (`restore_molecular_records`,
+`restore_user_channels_and_cells`). `capture_live_view` returns raw live view state;
+`capture_current_configuration` returns the current configuration ready for export.
+Forwarding helpers, diagnostic traces/profiler aliases, tests, and documented
+internal calls use the same names. Public command syntax, serialized records,
+error categories, and timing keys (including `preflight`) are unchanged.
+
+All six Tcl contract scripts, both Python runner tests, and all 17 standard VMD
+checks passed after renaming. The load-channel profiler also passed on a small
+20-atom, three-frame fixture, including corrupted-value rejection and exceptional
+cleanup; this is instrumentation verification, not a performance comparison.

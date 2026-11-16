@@ -27,7 +27,7 @@ Finite-value validation is the largest target. Assignment itself is only about 2
 
 ## What was measured
 
-- Numeric validation wraps the original `numbers` procedure and measures only calls whose subject is a user-channel record. Production validation is retained.
+- Numeric validation wraps the original `require_finite_numbers` procedure and measures only calls whose subject is a user-channel record. Production validation is retained.
 - Binary reading/scanning wraps the original `read_binary`. Its inclusive timer contains validation; the reported read/scan category subtracts that nested validation time. It also includes the read-helper and diagnostic-call overhead outside validation.
 - Row construction runs the same `foreach`/`list`/`lappend` algorithm as production, with timers around construction and the VMD setter separately. A guard rejects profiling if the production body has changed, avoiding silently stale copied instrumentation.
 - Assignment includes the VMD call and allocation of previously unset user fields on newly loaded frames.

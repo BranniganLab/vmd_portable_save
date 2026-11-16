@@ -19,7 +19,7 @@ proc ::portable_format::require_keys {value keys subject} {
 }
 
 # Resolve an exact layout reference and reject missing files and symlinks.
-proc ::portable_format::bundle_file {root path expected} {
+proc ::portable_format::resolve_configuration_file {root path expected} {
     if {$path ne $expected} {
         fail DATA "Unexpected file reference '$path'; expected $expected."
     }
@@ -48,7 +48,7 @@ proc ::portable_format::read_data {path} {
 }
 
 # Require a fixed-width list of finite numbers.
-proc ::portable_format::numbers {values width subject} {
+proc ::portable_format::require_finite_numbers {values width subject} {
     if {[llength $values] != $width} {
         fail DATA "Wrong record width in $subject."
     }
@@ -60,7 +60,7 @@ proc ::portable_format::numbers {values width subject} {
 }
 
 # Check the PSF atom table against the captured atom order before VMD loads it.
-proc ::portable_format::check_psf {path atoms count} {
+proc ::portable_format::validate_psf_atom_order {path atoms count} {
     set data [read_data $path]
     if {![regexp -line {^\s*PSF(?:\s|$)} $data] ||
         ![regexp -line -indices {^[ \t]*([0-9]+)[ \t]+!NATOM[^\n]*} $data header size] ||
@@ -78,14 +78,14 @@ proc ::portable_format::check_psf {path atoms count} {
             [list [lindex $row 0] [lindex $row 4] [lindex $row 5] [lindex $row 8]]} {
             fail DATA "PSF atom $index does not match captured atom order in $path."
         }
-        numbers [lrange $fields 6 7] 2 "PSF atom $index in $path"
+        require_finite_numbers [lrange $fields 6 7] 2 "PSF atom $index in $path"
     }
 }
 
 # Validate topology and file metadata for the given configuration version.
 # Return resolved paths without reading trajectories. Optional readerCheck is a trusted
 # command prefix called with format, molecule ID, and trajectory/topology at the original check points.
-proc ::portable_format::read_molecule {root id entry {version 2} {readerCheck {}}} {
+proc ::portable_format::validate_molecule_records {root id entry {version 2} {readerCheck {}}} {
     require_keys $entry {name atomCount frameCount atoms bonds trajectory cells} $id
     set count [dict get $entry atomCount]
     set frameCount [dict get $entry frameCount]
@@ -96,7 +96,7 @@ proc ::portable_format::read_molecule {root id entry {version 2} {readerCheck {}
     set data {}
     foreach field {atoms bonds} {
         set path [dict get $entry $field]
-        dict set data $field [read_data [bundle_file $root $path molecules/$id/$field.tcldata]]
+        dict set data $field [read_data [resolve_configuration_file $root $path molecules/$id/$field.tcldata]]
     }
     set atoms [dict get $data atoms]
     require_keys $atoms {fields rows} "$id atoms"
@@ -109,7 +109,7 @@ proc ::portable_format::read_molecule {root id entry {version 2} {readerCheck {}
         if {[llength $row] != [llength $fields]} {
             fail DATA "Invalid atom row width for $id."
         }
-        numbers [lrange $row 10 14] 5 "$id atoms"
+        require_finite_numbers [lrange $row 10 14] 5 "$id atoms"
         if {![string is integer -strict [lindex $row 3]] || ![string is integer -strict [lindex $row 5]]} {
             fail DATA "Invalid atomic number or residue ID for $id."
         }
@@ -127,7 +127,7 @@ proc ::portable_format::read_molecule {root id entry {version 2} {readerCheck {}
                 [dict exists $edges $atom $neighbor]} {
                 fail DATA "Invalid bond on atom $atom for $id."
             }
-            numbers [list $order] 1 "$id bond order"
+            require_finite_numbers [list $order] 1 "$id bond order"
             dict set edges $atom $neighbor [list $order $type]
         }
         incr atom
@@ -147,7 +147,7 @@ proc ::portable_format::read_molecule {root id entry {version 2} {readerCheck {}
         fail DATA "Invalid trajectory reference for $id."
     }
     if {$frameCount > 0} {
-        set path [bundle_file $root $path molecules/$id/trajectory.$format]
+        set path [resolve_configuration_file $root $path molecules/$id/trajectory.$format]
         if {[file size $path] == 0} {
             fail DATA "Empty $format trajectory for $id."
         }
@@ -171,7 +171,7 @@ proc ::portable_format::read_molecule {root id entry {version 2} {readerCheck {}
         }
     } else {
         require_keys $entry {channels} $id
-        set path [bundle_file $root [dict get $entry channels] molecules/$id/channels.bin]
+        set path [resolve_configuration_file $root [dict get $entry channels] molecules/$id/channels.bin]
         set size [file size $path]
         set denseSize [expr {16 * $count * $frameCount}]
         if {($encoding eq "dense" && $size != $denseSize) ||
@@ -180,7 +180,7 @@ proc ::portable_format::read_molecule {root id entry {version 2} {readerCheck {}
         }
         dict set data channels $path
     }
-    set path [bundle_file $root [dict get $entry cells] molecules/$id/cells.bin]
+    set path [resolve_configuration_file $root [dict get $entry cells] molecules/$id/cells.bin]
     if {[file size $path] != 48 * $frameCount} {
         fail DATA "Wrong binary record count in $id cells."
     }
@@ -193,12 +193,12 @@ proc ::portable_format::read_molecule {root id entry {version 2} {readerCheck {}
         if {$type ni {psf parm7 tpr}} {
             fail DATA "Unsupported bundled topology type '$type' for $id."
         }
-        set path [bundle_file $root [dict get $topology file] molecules/$id/structure.$type]
+        set path [resolve_configuration_file $root [dict get $topology file] molecules/$id/structure.$type]
         if {$readerCheck ne ""} {
             {*}$readerCheck $type $id topology
         }
         if {$type eq "psf"} {
-            check_psf $path [dict get $atoms rows] $count
+            validate_psf_atom_order $path [dict get $atoms rows] $count
         }
         dict set data topology [dict create type $type file $path]
     }
@@ -251,8 +251,8 @@ proc ::portable_format::check_inventory {directory manifest} {
 
 # Preflight the ordered view catalog, molecule files, and all frame references.
 # Optional readerCheck is passed to molecular validation for environment capability checks.
-proc ::portable_format::preflight {root {readerCheck {}}} {
-    set manifest [read_data [bundle_file $root manifest.tcldata manifest.tcldata]]
+proc ::portable_format::validate_configuration_records {root {readerCheck {}}} {
+    set manifest [read_data [resolve_configuration_file $root manifest.tcldata manifest.tcldata]]
     require_keys $manifest {owner version} manifest
     if {[dict get $manifest owner] ne "portable-vmd-snapshot"} {
         fail DATA "Unsupported full configuration owner in manifest.tcldata."
@@ -274,7 +274,7 @@ proc ::portable_format::preflight {root {readerCheck {}}} {
         if {$id eq "" || [dict exists $views $id]} {
             fail DATA "Empty or duplicate view ID '$id'."
         }
-        set view [read_data [bundle_file $root [dict get $entry file] views/v$index.tcldata]]
+        set view [read_data [resolve_configuration_file $root [dict get $entry file] views/v$index.tcldata]]
         dict set views $id $view
         lappend catalog [dict remove $entry file]
         incr index
@@ -282,7 +282,7 @@ proc ::portable_format::preflight {root {readerCheck {}}} {
     if {![llength $catalog] || [dict get [lindex $catalog 0] id] ne [dict get $manifest initialView]} {
         fail DATA "The first catalog view must be the initial view."
     }
-    set shared [read_data [bundle_file $root [dict get $manifest shared] shared.tcldata]]
+    set shared [read_data [resolve_configuration_file $root [dict get $manifest shared] shared.tcldata]]
     require_keys $shared {materials display selectionMacros} shared
     set molecules {}
     require_keys [dict get $manifest molecules] {} manifest-molecules
@@ -290,17 +290,17 @@ proc ::portable_format::preflight {root {readerCheck {}}} {
         if {![regexp {^m(0|[1-9][0-9]*)$} $id]} {
             fail DATA "Invalid molecule ID: $id."
         }
-        dict set molecules $id [read_molecule $root $id $entry $version $readerCheck]
+        dict set molecules $id [validate_molecule_records $root $id $entry $version $readerCheck]
     }
     dict for {id view} $views {
-        validate_view $view $molecules
+        validate_view_record $view $molecules
     }
     check_inventory $root $manifest
     return [dict create manifest $manifest catalog $catalog molecules $molecules views $views shared $shared]
 }
 
 # Validate a view's molecule references, frames, transforms, and rep records.
-proc ::portable_format::validate_view {view molecules} {
+proc ::portable_format::validate_view_record {view molecules} {
     require_keys $view {molecules colors} view
     require_keys [dict get $view molecules] {} view-molecules
     dict for {id state} [dict get $view molecules] {
@@ -322,7 +322,7 @@ proc ::portable_format::validate_view {view molecules} {
                 fail DATA "Invalid matrix for $id."
             }
             foreach row $matrix {
-                numbers $row 4 "$id transform"
+                require_finite_numbers $row 4 "$id transform"
             }
         }
         foreach rep [dict get $state reps] {

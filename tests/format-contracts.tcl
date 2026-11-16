@@ -26,18 +26,18 @@ proc check_format_contracts {} {
         $child eval [list source [file normalize lib/common.tcl]]
         $child eval [list source [file normalize lib/format.tcl]]
         assert_source_contract {[$child eval {info commands mol}] eq ""}
-        assert_source_contract {[dict get [$child eval [list ::portable_format::preflight $root]] catalog] eq [list [dict create id current note {}]]}
-        rename ::portable_load::preflight ::original_preflight
+        assert_source_contract {[dict get [$child eval [list ::portable_format::validate_configuration_records $root]] catalog] eq [list [dict create id current note {}]]}
+        rename ::portable_load::validate_configuration_records ::original_validate_configuration_records
         try {
-            set result [::portable_snapshot::validate_stage $root]
+            set result [::portable_snapshot::validate_configuration_records $root]
             assert_source_contract {[dict get $result manifest] eq $manifest}
-            assert_source_contract {[info commands ::portable_load::preflight] eq ""}
+            assert_source_contract {[info commands ::portable_load::validate_configuration_records] eq ""}
         } finally {
-            rename ::original_preflight ::portable_load::preflight
+            rename ::original_validate_configuration_records ::portable_load::validate_configuration_records
         }
         set channel [open [file join $root unexpected] w]
         close $channel
-        assert_source_contract {[catch {::portable_format::preflight $root} message options]}
+        assert_source_contract {[catch {::portable_format::validate_configuration_records $root} message options]}
         assert_source_contract {[dict get $options -errorcode] eq {PORTABLE_SNAPSHOT DATA}}
     } finally {
         interp delete $child
