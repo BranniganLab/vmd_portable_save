@@ -1,0 +1,140 @@
+# Architecture refactoring baseline
+
+This records the current implementation before architecture refactoring on
+`codex/architecture-refactor`. It describes observable behavior, including
+limitations; it does not authorize operational changes. The README is the current
+command reference. Older specifications in this directory contain historical
+plans and are not a substitute for this baseline.
+
+## Commands and results
+
+Run public commands in the **VMD Tk Console** after sourcing
+`portable_save.tcl`. Source registers `portable_save`, `portable_load`, and the
+legacy structured `portable_view list|show id` interface without loading data.
+
+| Interface | Current contract |
+| --- | --- |
+| Save | `portable_save outputdir [options]`; `portable_save -list` takes no directory. |
+| Load | `portable_load inputdir [options]` creates a new imported molecule set. Without a directory, `-list` and `-view id` operate on the latest successful load. |
+| Common parsing | Directory precedes options. Unknown/repeated options and missing values fail. `-list` permits only `-result`; switches `-list` and save `-all` take no value. |
+| Results | `-result message` is default; `-result dict` returns structured data. Catalog results are ordered lists of `{id note}` dictionaries, despite the option name. |
+| Save result | Keys `directory views diagnostics`, plus `timings` only when requested. |
+| Load/switch result | Keys `directory view views molecules diagnostics`; `molecules` maps configuration IDs to VMD IDs. Directory loads optionally include `timings`. |
+| Diagnostics | Records contain `code subject action message`. Message output includes diagnostic messages; occupied-workspace warning is printed to stderr and retained in structured diagnostics. |
+
+Save defaults: `-views current -overwrite off -validate off -timing off`,
+no topology assignments, and each molecule's displayed frame (`-frame now`).
+`-all`, `-frame index`, or inclusive `-beg`/`-end` select frames; `-skip` is a
+positive stride. `-skip` alone selects a strided full trajectory. Saved view
+frames map to the nearest retained frame, with ties choosing the later frame.
+Zero-frame molecules remain without coordinates. Coordinates, four user channels,
+cells, and validation references use the same frame selection.
+
+Load defaults: initial catalog view, `-compatibility strict`, and timing off.
+Best effort omits unsupported visual features and reports them; required molecular
+data remains mandatory. Timing requires a directory and cannot accompany listing
+or active-view switching, even when explicitly off.
+
+Valued boolean options accept Tcl booleans, including on/off, true/false,
+yes/no and 1/0, and normalize internally. Save supports `-overwrite`,
+`-validate`, and `-timing`; load supports `-timing`. Timing values are elapsed
+milliseconds, are returned only on request, and are never serialized. Stage keys
+are listed in the README; preserve those names and accounting boundaries.
+
+## Configuration compatibility and publication
+
+The writer emits version 3; the repository loader accepts versions 2 and 3.
+Version 1 is rejected with instructions to use its included loader. Preserve the
+ownership marker `portable-vmd-snapshot`, relative file references, ordered view
+catalog, initial view, and configuration-local molecule IDs. The format references
+are [version 2](configuration-format-v2.md) and
+[version 3 channels](channel-encoding.md). Metadata is read as data, not evaluated.
+File references and exact inventory are checked, including rejection of symlinks
+within referenced paths and unexpected contents.
+
+Saving captures in-memory data without rewriting original inputs. Optional PSF,
+AMBER, or TPR topology files are copied; captured molecular records remain
+authoritative. Preserve trajectory-format selection and fallback diagnostics.
+
+New and empty destinations are accepted. Nonempty destinations require explicit
+overwrite and successful validation as a recognized configuration with exact
+inventory. Existing destination loader code is not executed. A sibling exclusive
+lock coordinates saves. A private stage is published through same-parent renames;
+a displaced destination is restored if publication fails where possible. Failed
+rollback reports the retained location; failed backup removal yields a diagnostic.
+Trajectory readback is opt-in and uses an isolated VMD process. Success requires
+the validation marker, clean process status, and no detected crash output.
+
+## Source-time and session behavior
+
+The repository saver sources the repository loader in registration-only mode.
+A configuration includes a verbatim copy of `load.tcl`. Sourcing that copy normally
+loads its own directory and returns the public load result. Caller variables
+`portable_load_policy` and `portable_load_result` select policy and result format.
+Internal source controls `portable_load_library_only` and
+`portable_load_preflight_only` suppress startup; the latter returns preflight data
+for `portable_load_validation_root`. These controls are implementation coupling,
+not proposed public APIs.
+
+Sourcing defines/replaces procedures in shared namespaces. It does not clear the
+active configuration. Save-side validation currently re-sources the trusted
+repository loader. Refactoring may replace this mechanism while preserving public
+registration and standalone startup behavior.
+
+The latest successful directory load replaces the single active catalog/mapping;
+earlier imported molecules remain. Existing molecules retain their transforms and
+previous top molecule after loading. An occupied workspace is warned about.
+On reconstruction failure, newly created molecules are removed. Global appearance
+changes already applied can remain. Active view switching reuses imported molecules,
+changes the global palette, and replaces representations. It has no whole-switch
+rollback or upfront mapping-liveness check. These are existing limitations, not
+features to fix in this refactoring.
+
+The ViewMaster 2.6 adapter installs execution/variable traces when available, at
+source time and through view discovery. It tracks molecule identity and reconciles
+positional records during molecule changes, including skipping incomplete entries.
+Ambiguous mappings require explicit confirmation; cancellation aborts capture.
+Preserve trace idempotence, mapping behavior, and current installation timing.
+Capture/export must restore temporary active-frame changes and release selections
+on success and error. Graphical mapping and rendered appearance require manual QA.
+
+## Errors
+
+Tool-generated errors use `PORTABLE_SNAPSHOT` with a category:
+`ARGUMENT`, `CANCELLED`, `CAPABILITY`, `DATA`, `DESTINATION`, `IO`, `MAPPING`,
+`TRAJECTORY`, `VALIDATION`, or `VERSION`. This is not a promise that every native
+Tcl/VMD failure is translated: some errors propagate with their original options.
+Preserve existing categories and actionable messages; do not standardize errors as
+an incidental part of moving code.
+
+## Characterization evidence
+
+| Boundary | Existing checks |
+| --- | --- |
+| Capture, inclusion, frame restoration | `capture-current`, `export-molecules`, `export-trajectory` |
+| Defaults, ranges/stride, booleans, save results/timings | `save-current-frame` |
+| Relocation, standalone load, topology | `load-single`, `load-topology` |
+| Catalog order, public parsing, active switching, ViewMaster/mapping | `load-views` |
+| Destination protection, staging/publication failures, compatibility, isolated validation | `save-safety` |
+| Version 2/3 channels, corruption, cleanup | `load-channels`, `load-validation` |
+| Load results/timings and failure cleanup | `load-timing` |
+| Process/crash classification | `diagnostics/test_runner.py` and isolated crash probes |
+
+`tests/source-contracts.tcl` adds a VMD-independent characterization of registration,
+re-sourcing with active state, standalone startup, and source-time policy/result
+selection. It uses a child interpreter with a startup interception, not a simulated
+molecular reconstruction. This isolates a previously implicit source boundary.
+
+Run from the repository root in the **system terminal**:
+
+```bash
+tclsh tests/source-contracts.tcl
+python3 -m unittest discover -s diagnostics -p 'test_*.py'
+python3 diagnostics/run-tests.py
+```
+
+The last command requires VMD. Before accepting runtime extraction phases, rerun
+that integration suite in VMD; pure Tcl/Python checks do not establish scene fidelity.
+Known gaps include graphical QA, a successful TPR round trip on a capable build,
+late global-state rollback, and stale active mappings. Do not turn those gaps into
+new behavior during structural refactoring.

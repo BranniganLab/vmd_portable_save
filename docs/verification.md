@@ -346,3 +346,11 @@ compares complete loads and the detailed profile after adopting one error bounda
 per decoded floating payload. It includes the version 2/version 3 corrupted-record
 checks and raw measurements. The profiler measures both the general validator and
 the bulk channel validator; its read wrapper forwards the internal validator argument.
+
+## Architecture refactoring baseline
+
+The [refactoring contracts](refactoring-contracts.md) record current command,
+format, source-time, and session behavior and map those boundaries to tests.
+They separate behavior to preserve from operational improvements deferred to later work.
+The VMD-independent source check can be run from the repository root in the
+**system terminal** with `tclsh tests/source-contracts.tcl`.
