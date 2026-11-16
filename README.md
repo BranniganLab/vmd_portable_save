@@ -186,6 +186,10 @@ Run these examples in the VMD Tk Console.
 
 ### Load in best-effort mode
 
+In the **VMD Tk Console**, message output identifies each skipped visual setting,
+for example: `Warning: Skipped color assignment Name G: Unable to change color name`.
+Structured diagnostics retain separate `subject`, `action`, and `message` fields.
+
 1. Set the load policy and capture the result.
 
    ```tcl

@@ -48,5 +48,35 @@ proc check_common_contracts {} {
     }
 }
 
+# Verify best-effort warnings distinguish failed settings while preserving structured
+# diagnostics, strict errors, successful operations, and previously printed warnings.
+proc check_visual_warning_contracts {} {
+    set diagnostics {}
+    foreach item {G X} {
+        ::portable_load::apply_visual_with_policy best-effort diagnostics \
+            "color assignment Name $item" {error "Unable to change color name"}
+    }
+    ::portable_load::apply_visual_with_policy best-effort diagnostics \
+        "color assignment Name C" {set applied 1}
+    assert_source_contract {$applied == 1 && [llength $diagnostics] == 2}
+    set result [dict create diagnostics $diagnostics]
+    set message [::portable_load::format_result $result message Loaded]
+    assert_source_contract {$message eq "Loaded\nWarning: Skipped color assignment Name G: Unable to change color name\nWarning: Skipped color assignment Name X: Unable to change color name"}
+    assert_source_contract {[::portable_load::format_result $result dict ignored] eq $result}
+    assert_source_contract {[dict get [lindex $diagnostics 0] message] eq "Unable to change color name"}
+    assert_source_contract {[dict get [lindex $diagnostics 0] action] eq "omit"}
+    set failed [catch {
+        ::portable_load::apply_visual_with_policy strict diagnostics \
+            "color assignment Name G" {error "Unable to change color name"}
+    } message options]
+    assert_source_contract {$failed && $message eq "Cannot load color assignment Name G: Unable to change color name"}
+    assert_source_contract {[dict get $options -errorcode] eq {PORTABLE_SNAPSHOT CAPABILITY}}
+    dict set result diagnostics [list \
+        [dict create code OCCUPIED_WORKSPACE message {Already printed}] \
+        [dict create code GRAPHICS message {Graphics omitted}]]
+    assert_source_contract {[::portable_load::format_result $result message Loaded] eq "Loaded\nGraphics omitted"}
+}
+
+check_visual_warning_contracts
 check_common_contracts
 puts {PASS: shared parsing, booleans, catalog, caller timing, and self-contained loader}

@@ -688,13 +688,16 @@ proc ::portable_load::format_catalog {catalog format} {
 }
 
 # Format a successful load or switch, including diagnostics not already printed.
+# Identify omitted visual settings by subject and include the underlying VMD error.
 # Append requested stage timings in milliseconds; retain structured results for dict mode.
 proc ::portable_load::format_result {result format message} {
     if {$format eq "dict"} {
         return $result
     }
     foreach diagnostic [dict get $result diagnostics] {
-        if {[dict get $diagnostic code] ne "OCCUPIED_WORKSPACE"} {
+        if {[dict get $diagnostic code] eq "UNSUPPORTED_VISUAL"} {
+            append message "\nWarning: Skipped [dict get $diagnostic subject]: [dict get $diagnostic message]"
+        } elseif {[dict get $diagnostic code] ne "OCCUPIED_WORKSPACE"} {
             append message "\n[dict get $diagnostic message]"
         }
     }
