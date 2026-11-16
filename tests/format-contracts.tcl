@@ -23,8 +23,8 @@ proc check_format_contracts {} {
             shared shared.tcldata diagnostics {}]
         set path [file join $root manifest.tcldata]
         ::portable_snapshot::with_record_file $path output {puts $output $manifest}
-        $child eval [list source [file normalize portable_common.tcl]]
-        $child eval [list source [file normalize portable_format.tcl]]
+        $child eval [list source [file normalize lib/common.tcl]]
+        $child eval [list source [file normalize lib/format.tcl]]
         assert_source_contract {[$child eval {info commands mol}] eq ""}
         assert_source_contract {[dict get [$child eval [list ::portable_format::preflight $root]] catalog] eq [list [dict create id current note {}]]}
         rename ::portable_load::preflight ::original_preflight

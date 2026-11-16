@@ -1,7 +1,59 @@
+# Isolated VMD validation process adapter and result classification.
+namespace eval ::portable_snapshot {}
+
+# Run the isolated VMD reader and require a success marker, clean status, and no
+# crash text. Read the redirected log one line at a time and report the failure.
+proc ::portable_snapshot::validate_trajectories {stage scratch} {
+    variable loadSource
+    variable validatorSource
+    set logfile [file join $scratch validator.log]
+    set launcher [file join $scratch validator-entry.tcl]
+    with_record_file $launcher output {
+        puts $output [list source $validatorSource]
+        puts $output {::portable_validation::main $argv}
+    }
+    set failed [catch {
+        exec [info nameofexecutable] -dispdev text -startup /dev/null -e $launcher \
+            -args [file join [file dirname $loadSource] lib load.tcl] $stage $scratch > $logfile 2>@1
+    } message]
+    set passed 0
+    set detail {}
+    set crash {}
+    if {[file exists $logfile]} {
+        set channel [open $logfile r]
+        try {
+            while {[gets $channel line] >= 0} {
+                if {$line eq "PORTABLE_VALIDATOR_PASS"} {
+                    set passed 1
+                } elseif {[string match {PORTABLE_VALIDATOR_FAIL *} $line]} {
+                    set detail [string range $line 24 1047]
+                } elseif {![string match {Info)*} $line] &&
+                    [regexp -nocase {segmentation fault|core dumped|bus error|\maborted\M|max size for a Tcl value.*exceeded} $line]} {
+                    set crash [string range $line 0 1023]
+                }
+            }
+        } finally {
+            close $channel
+        }
+    }
+    if {$failed || !$passed || $detail ne "" || $crash ne ""} {
+        if {$crash ne ""} {
+            set detail $crash
+        } elseif {$detail eq ""} {
+            set detail [expr {$failed ? $message : "VMD exited without a validation result."}]
+        }
+        return -code error -errorcode {PORTABLE_SNAPSHOT VALIDATION} \
+            "Trajectory validation failed. $detail"
+    }
+}
+
+# Child-process coordinate verification; definitions never start validation.
+namespace eval ::portable_validation {}
+
 # Private VMD process entrypoint. Arguments are the trusted load library, stage, and scratch paths.
 
 # Return the allowed absolute coordinate error in angstroms for this writer.
-proc coordinate_tolerance {format} {
+proc ::portable_validation::coordinate_tolerance {format} {
     switch -- $format {
         dcd - trr { return 0.0 }
         pdb - pqr - mol2 { return 0.00051 }
@@ -12,7 +64,7 @@ proc coordinate_tolerance {format} {
 
 # Compare one frame in atom order with its streamed float32 reference.
 # Fail with a frame and atom index if a coordinate is invalid or differs.
-proc compare_frame {reference selection atoms frame tolerance subject} {
+proc ::portable_validation::compare_frame {reference selection atoms frame tolerance subject} {
     set values [::portable_load::read_binary $reference [expr {12 * $atoms}] r* [expr {3 * $atoms}] $subject]
     set atom 0
     foreach row [$selection get {x y z}] {
@@ -28,7 +80,7 @@ proc compare_frame {reference selection atoms frame tolerance subject} {
 
 # Read a bounded batch of frames and compare it to the reference, then delete
 # the temporary molecule. The final batch also probes for one unexpected frame.
-proc validate_batch {reference path format atoms first last frames subject} {
+proc ::portable_validation::validate_batch {reference path format atoms first last frames subject} {
     set molid [mol new atoms $atoms]
     try {
         set final [expr {$last == $frames - 1}]
@@ -57,7 +109,7 @@ proc validate_batch {reference path format atoms first last frames subject} {
 }
 
 # Validate each staged trajectory against its reference without accumulating frames.
-proc validate_configuration {stage scratch} {
+proc ::portable_validation::validate_configuration {stage scratch} {
     set configuration [::portable_load::preflight $stage]
     dict for {id data} [dict get $configuration molecules] {
         if {![dict exists $data trajectory]} {
@@ -85,18 +137,23 @@ proc validate_configuration {stage scratch} {
     }
 }
 
-if {[catch {
-    if {[llength $argv] != 3} {
-        error "Expected load library, configuration, and scratch paths."
+
+# Run isolated validation with library/configuration/scratch arguments, print the result, and exit VMD.
+# Called only by the generated child launcher; failures print a marker and exit nonzero.
+proc ::portable_validation::main {arguments} {
+    if {[catch {
+        if {[llength $arguments] != 3} {
+            error "Expected load library, configuration, and scratch paths."
+        }
+        lassign $arguments loader stage scratch
+        source $loader
+        validate_configuration $stage $scratch
+    } message]} {
+        puts "PORTABLE_VALIDATOR_FAIL [string map [list \n { } \r { }] $message]"
+        flush stdout
+        exit 1
     }
-    lassign $argv loader stage scratch
-    source $loader
-    validate_configuration $stage $scratch
-} message]} {
-    puts "PORTABLE_VALIDATOR_FAIL [string map [list \n { } \r { }] $message]"
+    puts PORTABLE_VALIDATOR_PASS
     flush stdout
-    exit 1
+    quit
 }
-puts PORTABLE_VALIDATOR_PASS
-flush stdout
-quit

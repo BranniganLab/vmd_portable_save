@@ -415,3 +415,88 @@ proc ::portable_viewmaster::uninstall {} {
     variable viewSlots
     set viewSlots {}
 }
+
+# Remember the exact VMD IDs for a view saved while this adapter is watching.
+# Compatibility forwarding entrypoint; implementation and state belong to the adapter.
+proc ::portable_snapshot::remember_view_slots {command code result operation} {
+    tailcall ::portable_viewmaster::remember_view_slots $command $code $result $operation
+}
+
+# Drop identity evidence when positional records are replaced or removed.
+# Compatibility forwarding entrypoint; implementation and state belong to the adapter.
+proc ::portable_snapshot::invalidate_view_slots {arrayName key operation} {
+    tailcall ::portable_viewmaster::invalidate_view_slots $arrayName $key $operation
+}
+
+# Align complete views to the live molecule order before ViewMaster processes a change.
+# Incomplete entries cannot supply slots. Colors, notes and thumbnails are global to a view.
+# Compatibility forwarding entrypoint; implementation and state belong to the adapter.
+proc ::portable_snapshot::update_viewmaster_slots {command operation} {
+    tailcall ::portable_viewmaster::update_viewmaster_slots $command $operation
+}
+
+# Observe saves and keep ViewMaster 2.6 positional records aligned on molecule changes.
+# Compatibility forwarding entrypoint; implementation and state belong to the adapter.
+proc ::portable_snapshot::watch_viewmaster {} {
+    tailcall ::portable_viewmaster::install
+}
+
+# Return the live view followed by ViewMaster views with all required fields, in display order.
+# Compatibility forwarding entrypoint; implementation and state belong to the adapter.
+proc ::portable_snapshot::list_views {} {
+    tailcall ::portable_viewmaster::catalog
+}
+
+# Decode ViewMaster 2.6's list of key/value pairs into a dictionary.
+# Compatibility forwarding entrypoint; implementation and state belong to the adapter.
+proc ::portable_snapshot::viewmaster_dict {pairs} {
+    tailcall ::portable_viewmaster::viewmaster_dict $pairs
+}
+
+# Convert saved colors, molecule state and reps using verified or confirmed molecule IDs.
+# Compatibility forwarding entrypoint; implementation and state belong to the adapter.
+proc ::portable_snapshot::capture_saved {id} {
+    tailcall ::portable_viewmaster::capture_saved $id
+}
+
+# Resolve unverified slots interactively, then verify the accepted mapping against live data.
+# Compatibility forwarding entrypoint; implementation and state belong to the adapter.
+proc ::portable_snapshot::resolve_mapping {id reps frames live} {
+    tailcall ::portable_viewmaster::resolve_mapping $id $reps $frames $live
+}
+
+# Check one-to-one molecule assignments, saved frames, and every saved selection.
+# Empty atom selections are valid. Selection checks do not establish identity.
+# Compatibility forwarding entrypoint; implementation and state belong to the adapter.
+proc ::portable_snapshot::validate_mapping {id reps frames live slots} {
+    tailcall ::portable_viewmaster::validate_mapping $id $reps $frames $live $slots
+}
+
+# Show one slot's saved style and selection details, and load its current choice.
+# Compatibility forwarding entrypoint; implementation and state belong to the adapter.
+proc ::portable_snapshot::show_mapping_slot {window reps frames} {
+    tailcall ::portable_viewmaster::show_mapping_slot $window $reps $frames
+}
+
+# Store the user's choice for the selected slot and show its assignment in the list.
+# Compatibility forwarding entrypoint; implementation and state belong to the adapter.
+proc ::portable_snapshot::choose_mapping_slot {window} {
+    tailcall ::portable_viewmaster::choose_mapping_slot $window
+}
+
+# Validate the proposed assignments. Keep the dialog open on error.
+# Compatibility forwarding entrypoint; implementation and state belong to the adapter.
+proc ::portable_snapshot::confirm_mapping {window id reps frames live labels} {
+    tailcall ::portable_viewmaster::confirm_mapping $window $id $reps $frames $live $labels
+}
+
+# Prompt for explicit mappings and return the accepted IDs, or an empty list on cancel.
+# Compatibility forwarding entrypoint; implementation and state belong to the adapter.
+proc ::portable_snapshot::mapping_dialog {id reps frames live} {
+    tailcall ::portable_viewmaster::mapping_dialog $id $reps $frames $live
+}
+
+# Preserve the original listing command for existing callers.
+proc ::portable_save_views {} {
+    return [::portable_snapshot::list_views]
+}

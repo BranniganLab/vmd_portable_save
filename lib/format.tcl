@@ -331,3 +331,30 @@ proc ::portable_format::validate_view {view molecules} {
         }
     }
 }
+
+namespace eval ::portable_snapshot {}
+
+# Write a self-contained loader from the registered library source list and startup wrapper.
+# Read trusted sources as UTF-8; output failures propagate to staging cleanup.
+proc ::portable_snapshot::write_loader {path} {
+    variable loadSource
+    with_record_file $path output {
+        foreach sourcePath [concat [::portable_load::library_sources [file dirname $loadSource]] \
+            [list $loadSource]] {
+            set input [open $sourcePath r]
+            try {
+                fconfigure $input -encoding utf-8 -translation lf
+                set code [read $input]
+                if {$sourcePath eq $loadSource} {
+                    set marker "# Standalone startup begins here.\n"
+                    set offset [string first $marker $code]
+                    if {$offset < 0} { error "Missing standalone startup boundary in $loadSource." }
+                    set code [string range $code [expr {$offset + [string length $marker]}] end]
+                }
+                puts $output $code
+            } finally {
+                close $input
+            }
+        }
+    }
+}

@@ -16,14 +16,14 @@ proc check_library_contracts {} {
             set portable_load_policy invalid
             set portable_load_result invalid
         }
-        $child eval [list source [file normalize load-library.tcl]]
+        $child eval [list source [file normalize lib/load.tcl]]
         assert_source_contract {[$child eval {info commands ::portable_load}] eq "::portable_load"}
         assert_source_contract {[$child eval {info commands ::mol}] eq ""}
         assert_source_contract {[$child eval {info commands ::portable_save}] eq ""}
         assert_source_contract {[$child eval {namespace exists ::portable_viewmaster}] == 0}
         assert_source_contract {[$child eval {catch {::portable_session::current}}]}
         $child eval {::portable_session::register {} {} {} strict retained}
-        $child eval [list source [file normalize load-library.tcl]]
+        $child eval [list source [file normalize lib/load.tcl]]
         assert_source_contract {[$child eval {dict get [::portable_session::current] directory}] eq "retained"}
         interp delete $child
         set child [interp create]

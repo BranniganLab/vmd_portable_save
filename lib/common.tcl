@@ -83,3 +83,28 @@ proc ::portable_common::boolean_option {option value} {
     }
     return [expr {$value ? 1 : 0}]
 }
+
+namespace eval ::portable_snapshot {}
+
+# Open a new text or binary record, run the caller's writer, and close the channel.
+proc ::portable_snapshot::with_record_file {path channelVar body {mode text}} {
+    upvar 1 $channelVar channel
+    set channel [open $path {WRONLY CREAT EXCL}]
+    try {
+        if {$mode eq "binary"} {
+            fconfigure $channel -translation binary
+        } else {
+            fconfigure $channel -encoding utf-8 -translation lf
+        }
+        uplevel 1 $body
+    } finally {
+        close $channel
+    }
+}
+
+# Evaluate body in the caller; optionally accumulate elapsed microseconds under key.
+# timingVar names the caller's timing dictionary, or is empty to disable measurement.
+# Preserve the body's result and errors, recording elapsed time even on failure.
+proc ::portable_snapshot::timed {timingVar key body} {
+    tailcall ::portable_common::timed $timingVar $key $body
+}

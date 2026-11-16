@@ -1,4 +1,18 @@
-# Repository compatibility entrypoint: register the library, then load this directory.
-# Generated configuration loaders embed library modules followed by load-startup.tcl.
-source [file join [file dirname [file normalize [info script]]] load-library.tcl]
-return [source [file join [file dirname [file normalize [info script]]] load-startup.tcl]]
+# Repository bootstrap; generated loaders embed these definitions instead.
+source [file join [file dirname [file normalize [info script]]] lib load.tcl]
+
+# Standalone startup begins here.
+# Standalone startup wrapper; uses already registered load commands.
+# Preserve legacy source controls here; reusable libraries do not inspect them.
+if {[info exists portable_load_preflight_only] && $portable_load_preflight_only} {
+    return [::portable_load::preflight $portable_load_validation_root]
+}
+
+# Honor the legacy registration-only control; repository setup uses lib/load.tcl.
+if {[info exists portable_load_library_only] && $portable_load_library_only} {
+    return
+}
+
+return [portable_load [file dirname [file normalize [info script]]] \
+    -compatibility [expr {[info exists portable_load_policy] ? $portable_load_policy : "strict"}] \
+    -result [expr {[info exists portable_load_result] ? $portable_load_result : "message"}]]

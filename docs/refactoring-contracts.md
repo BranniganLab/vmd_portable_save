@@ -6,6 +6,44 @@ limitations; it does not authorize operational changes. The README is the curren
 command reference. Older specifications in this directory contain historical
 plans and are not a substitute for this baseline.
 
+## Consolidated runtime layout
+
+The current implementation uses eight runtime Tcl files. The step-by-step file
+maps below document the refactoring history; this table supersedes their paths.
+
+| File | Responsibility |
+| --- | --- |
+| `portable_save.tcl` | User registration, public save command, save options/results |
+| `load.tcl` | Repository load bootstrap and standalone startup wrapper |
+| `lib/common.tcl` | Shared options, booleans, errors, timing, record-file lifecycle |
+| `lib/format.tcl` | Format/layout validation and standalone loader generation |
+| `lib/save.tcl` | Capture, export, frame selection, staging, destination protection/publication |
+| `lib/load.tcl` | Reconstruction, load workflow, session API, public load commands and registration helpers |
+| `lib/viewmaster.tcl` | Plugin adapter, mapping UI, trace lifecycle, compatibility wrappers |
+| `lib/validation.tcl` | Parent-process invocation and explicit child-process coordinate validation |
+
+Namespaces and ownership boundaries are preserved inside the consolidated files.
+In particular, `::portable_session` still owns active configuration state and
+`::portable_viewmaster` still owns plugin state. File boundaries no longer mirror
+every procedure group. Tests and diagnostics remain in their existing directories.
+
+Sourcing `lib/load.tcl` registers reusable load commands without startup; it loads
+shared/format definitions when needed. The repository save entrypoint sources the
+six library files and installs the existing ViewMaster hooks. Configuration output
+embeds common, format, and load definitions, followed by the standalone portion of
+root `load.tcl`. A marked boundary excludes repository bootstrap code from generated
+output; startup behavior has one source implementation. Generated loaders require
+no `lib/` directory and retain the exact configuration inventory.
+
+Validation sources `lib/validation.tcl` without running it. The parent writes a
+small launcher into its private validation scratch directory; the child sources
+the validation module and explicitly calls `::portable_validation::main`. Coordinate
+checks, status markers, crash handling, and scratch cleanup are unchanged.
+
+All six Tcl contract scripts, both Python runner tests, and all 17 standard VMD
+checks passed after consolidation. The opt-in large-trajectory check and graphical
+QA were not run. No operational improvements were included.
+
 ## Commands and results
 
 Run public commands in the **VMD Tk Console** after sourcing
