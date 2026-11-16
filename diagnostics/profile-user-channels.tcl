@@ -8,7 +8,7 @@ if {[info exists ::env(PORTABLE_PROFILE_TOOL)]} {
 
 # Measure the original per-atom validation pattern without encoding or extraction.
 proc profile_channel_row_validation {rows} {
-    foreach row $rows { ::portable_load::numbers $row 4 profile }
+    foreach row $rows { ::portable_load::require_finite_numbers $row 4 profile }
 }
 
 # Profile dense values in memory, excluding setup and file I/O. Return no value.
@@ -34,7 +34,7 @@ proc profile_user_channels {atoms repetitions} {
         if {[llength [info commands ::portable_snapshot::validate_user_channel_values]]} {
             set validation {::portable_snapshot::validate_user_channel_values $flat profile}
         } else {
-            set validation {::portable_load::numbers $flat [llength $flat] profile}
+            set validation {::portable_load::require_finite_numbers $flat [llength $flat] profile}
         }
         puts "bulkValidation\t[lindex [time $validation $repetitions] 0]"
         puts "packing\t[lindex [time {binary format cr* 2 $flat} $repetitions] 0]"

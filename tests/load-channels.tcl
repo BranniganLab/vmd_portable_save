@@ -63,7 +63,7 @@ proc check_channel_load {path case atoms frames} {
         $selection delete
         mol delete $molid
     }
-    set data [dict get [::portable_load::preflight $path] molecules m0]
+    set data [dict get [::portable_load::validate_configuration_records $path] molecules m0]
     set bytes 0
     if {[dict exists $data channels]} {
         set bytes [file size [dict get $data channels]]
@@ -76,7 +76,7 @@ proc check_channel_load {path case atoms frames} {
         set molid [mol new atoms $atoms]
         incr trajectoryTotal [lindex [time {::portable_load::load_trajectory $molid m0 $data}] 0]
         set selection [atomselect $molid all]
-        incr auxiliaryTotal [lindex [time {::portable_load::restore_auxiliary $molid $selection $data}] 0]
+        incr auxiliaryTotal [lindex [time {::portable_load::restore_user_channels_and_cells $molid $selection $data}] 0]
         $selection delete
         mol delete $molid
     }
@@ -243,12 +243,12 @@ proc check_native_frame_export {root} {
         foreach name {full strided} args {{-all} {-beg 1 -end 4 -skip 2}} frames {{0 1 2 3 4} {1 3}} {
             set path [file join $root native-$name]
             trace add execution ::portable_snapshot::validate_user_channel_values enter forbid_tcl_channel_validation
-            trace add execution ::portable_load::numbers enter forbid_tcl_channel_row_validation
+            trace add execution ::portable_load::require_finite_numbers enter forbid_tcl_channel_row_validation
             try {
                 portable_save $path {*}$args -timing on
             } finally {
                 trace remove execution ::portable_snapshot::validate_user_channel_values enter forbid_tcl_channel_validation
-                trace remove execution ::portable_load::numbers enter forbid_tcl_channel_row_validation
+                trace remove execution ::portable_load::require_finite_numbers enter forbid_tcl_channel_row_validation
             }
             assert {[lsort [atomselect list]] eq $selections}
             assert {[molinfo $molid get frame] == 2}

@@ -17,9 +17,9 @@ proc ::portable_diagnostics::attach {args} {
     foreach name {
         ::portable_save ::portable_load
         ::portable_snapshot::capture_views ::portable_snapshot::export_molecule
-        ::portable_snapshot::stage_views ::portable_snapshot::validate_stage
-        ::portable_snapshot::publish ::portable_load::preflight
-        ::portable_load::read_molecule ::portable_load::populate
+        ::portable_snapshot::write_and_verify_staged_configuration ::portable_snapshot::validate_configuration_records
+        ::portable_snapshot::publish ::portable_load::validate_configuration_records
+        ::portable_load::validate_molecule_records ::portable_load::restore_molecular_records
         ::portable_load::apply_shared ::portable_load::apply_view
     } {
         if {[llength [info commands $name]] == 0} {continue}

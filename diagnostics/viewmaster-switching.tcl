@@ -121,7 +121,7 @@ proc ::viewmaster_probe::resave {ids} {
 
 # Recreate native entries from the loaded configuration and compare switching across a save.
 proc ::viewmaster_probe::check_configuration {root directory policy} {
-    source [file join $root portable_save.tcl]
+    source $root/portable_save.tcl
     set result [portable_load $directory -compatibility $policy -result dict]
     foreach diagnostic [dict get $result diagnostics] {
         if {[dict get $diagnostic code] eq "UNSUPPORTED_VISUAL"} {
@@ -150,7 +150,7 @@ proc ::viewmaster_probe::check_configuration {root directory policy} {
 # Reproduce stale slots with native ViewMaster and verify the adapter prevents them.
 proc ::viewmaster_probe::check_stale_slots {root mode} {
     if {$mode eq "save"} {
-        source [file join $root portable_save.tcl]
+        source $root/portable_save.tcl
     }
     watch_molecules
     set fixture [file join $root tests fixtures two-atom.xyz]

@@ -56,7 +56,7 @@ proc run_load_check {temp} {
     color Molecule {PSF fixture} red
     color Display Background white
     display projection Orthographic
-    set snapshot [::portable_snapshot::capture_current]
+    set snapshot [::portable_snapshot::capture_current_configuration]
     set stage [file join $temp stage]
     portable_save $stage -all -psf [dict create $source auto]
     set manifest [::portable_load::read_data [file join $stage manifest.tcldata]]
@@ -79,7 +79,7 @@ proc run_load_check {temp} {
     color Display Background black
     display projection Perspective
     set portable_load_result dict
-    set loaded [source [file join $relocated load.tcl]]
+    set loaded [source $relocated/load.tcl]
     assert {[occupied_state $existing] eq $before}
     assert {[dict get [lindex [dict get $loaded diagnostics] end] code] eq "OCCUPIED_WORKSPACE"}
     assert {[dict get $loaded directory] eq [file normalize $relocated]}
@@ -120,7 +120,7 @@ proc run_load_check {temp} {
     set channel [open $path wb]
     puts -nonewline $channel [binary format q6 {0 0 0 90 90 90}]
     close $channel
-    set failed [catch {source [file join $relocated load.tcl]} message options]
+    set failed [catch {source $relocated/load.tcl} message options]
     assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT DATA}}
     assert {[molinfo list] eq $beforeMolecules}
 }

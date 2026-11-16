@@ -26,9 +26,9 @@ proc check_validation_failures {temp directory molid manifest} {
     set trajectory [::portable_load::read_data $path]
     set frame [molinfo $molid get frame]
 
-    rename ::portable_snapshot::trajectory_format ::portable_snapshot::fixture_format
+    rename ::portable_snapshot::select_trajectory_export_format ::portable_snapshot::fixture_format
     # Select an unavailable writer while retaining the real VMD write path.
-    proc ::portable_snapshot::trajectory_format {molid} {
+    proc ::portable_snapshot::select_trajectory_export_format {molid} {
         return [dict create format unavailable_fixture_writer fallback {}]
     }
     try {
@@ -36,8 +36,8 @@ proc check_validation_failures {temp directory molid manifest} {
         assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT TRAJECTORY}}
         assert {[string match "*molecule $molid as unavailable_fixture_writer*" $message]}
     } finally {
-        rename ::portable_snapshot::trajectory_format {}
-        rename ::portable_snapshot::fixture_format ::portable_snapshot::trajectory_format
+        rename ::portable_snapshot::select_trajectory_export_format {}
+        rename ::portable_snapshot::fixture_format ::portable_snapshot::select_trajectory_export_format
     }
     assert {[::portable_load::read_data $manifestPath] eq $manifest}
     assert {[::portable_load::read_data $path] eq $trajectory}
@@ -136,9 +136,9 @@ proc check_safety {temp} {
     assert {[::portable_load::read_data $extra] eq "keep"}
     file delete -- $extra
 
-    rename ::portable_snapshot::stage_views ::portable_snapshot::fixture_stage
+    rename ::portable_snapshot::write_and_verify_staged_configuration ::portable_snapshot::fixture_stage
     # Simulate an I/O error after creating partial staged output.
-    proc ::portable_snapshot::stage_views {stage snapshot topology validate {timingVar {}}} {
+    proc ::portable_snapshot::write_and_verify_staged_configuration {stage snapshot topology validate {timingVar {}}} {
         write_test_file [file join $stage partial] partial
         error "forced staging failure"
     }
@@ -146,8 +146,8 @@ proc check_safety {temp} {
         set failed [catch {portable_save $bundle -overwrite 1} message options]
         assert {$failed && [string match {*forced staging failure*} $message]}
     } finally {
-        rename ::portable_snapshot::stage_views {}
-        rename ::portable_snapshot::fixture_stage ::portable_snapshot::stage_views
+        rename ::portable_snapshot::write_and_verify_staged_configuration {}
+        rename ::portable_snapshot::fixture_stage ::portable_snapshot::write_and_verify_staged_configuration
     }
     assert {[::portable_load::read_data $manifestPath] eq $original}
     assert {[lsort [::portable_snapshot::directory_entries $temp]] eq {bundle empty unrelated}}
@@ -199,13 +199,13 @@ proc check_safety {temp} {
     write_test_file $viewPath $view
 
     set before [molinfo list]
-    set failed [catch {source [file join $bundle load.tcl]} message options]
+    set failed [catch {source $bundle/load.tcl} message options]
     assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT CAPABILITY}}
     assert {[string match {*unsupported_test_setting*} $message]}
     assert {[molinfo list] eq $before}
     dict unset shared display unsupported_test_setting
     write_test_file $sharedPath $shared
-    set failed [catch {source [file join $bundle load.tcl]} message options]
+    set failed [catch {source $bundle/load.tcl} message options]
     assert {$failed && [string match {*representation 1*} $message]}
     assert {[molinfo list] eq $before}
     dict set shared display unsupported_test_setting on
@@ -213,7 +213,7 @@ proc check_safety {temp} {
 
     set portable_load_policy best-effort
     set portable_load_result dict
-    set result [source [file join $bundle load.tcl]]
+    set result [source $bundle/load.tcl]
     set subjects [lmap diagnostic [dict get $result diagnostics] {dict get $diagnostic subject}]
     assert {"display unsupported_test_setting" in $subjects}
     assert {"current m0 representation 1" in $subjects}
@@ -232,7 +232,7 @@ proc check_safety {temp} {
     }
     set before [molinfo list]
     foreach portable_load_policy {strict best-effort} {
-        set failed [catch {source [file join $bundle load.tcl]} message options]
+        set failed [catch {source $bundle/load.tcl} message options]
         assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT DATA}}
         assert {[molinfo list] eq $before}
     }

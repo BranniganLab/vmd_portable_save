@@ -46,7 +46,7 @@ proc check_topology {temp input} {
     set moved [file join $temp {Moved bundle}]
     file rename -- $stage $moved
     set portable_load_result dict
-    set result [source [file join $moved load.tcl]]
+    set result [source $moved/load.tcl]
     set imported [dict get $result molecules m0]
     assert {$imported != $source}
     assert {[file tail [lindex [molinfo $imported get filename] 0 0]] eq "structure.$type"}
@@ -61,7 +61,7 @@ proc check_topology {temp input} {
 
     set before [molinfo list]
     file delete -- [file join $moved molecules m0 structure.$type]
-    set failed [catch {source [file join $moved load.tcl]} message options]
+    set failed [catch {source $moved/load.tcl} message options]
     assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT DATA}}
     assert {[molinfo list] eq $before}
 
@@ -74,7 +74,7 @@ proc check_topology {temp input} {
         set channel [open $manifestPath w]
         puts $channel $manifest
         close $channel
-        set failed [catch {source [file join $moved load.tcl]} message options]
+        set failed [catch {source $moved/load.tcl} message options]
         assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT CAPABILITY}}
         assert {[string match {*tpr topology reader*} $message]}
         assert {[molinfo list] eq $before}

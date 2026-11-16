@@ -198,6 +198,9 @@ Run these examples in the VMD Tk Console.
    dict get $result diagnostics
    ```
 
+See the [runtime file layout](docs/refactoring-contracts.md#consolidated-runtime-layout)
+for implementation organization.
+
 See the [verification report](docs/verification.md) for tested versions,
 known gaps, and system-terminal test commands. The
 [version 3 channel encoding](docs/channel-encoding.md) describes the compact records. The
