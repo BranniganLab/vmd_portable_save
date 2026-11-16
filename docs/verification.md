@@ -207,3 +207,32 @@ portable_load -view viewmaster:3
   load result reports that omission and loads default planes for those reps.
 - Some compatibility problems can only be detected while applying the
   scene. A late failure can leave global appearance changes in place.
+
+
+## Save performance benchmarks
+
+Run from the repository root in the **system terminal**:
+
+```bash
+vmd -dispdev text -startup /dev/null -e diagnostics/benchmark-save.tcl \
+    -args /tmp/save-results /tmp 10000 1000 3
+```
+
+Arguments are a new results directory, an existing storage directory, atom count,
+frame count, and measured repetitions. Each case receives one warm-up save.
+The script compares displayed-frame and full-trajectory saves with zero channels,
+nonzero values on 1% of atoms, and nonzero values on every atom. All four channels
+are populated on those atoms, with values changing across frames. Save order
+alternates between repetitions. Setup and round-trip verification are outside
+measured times; validation during saving is off. It checks for selection leaks
+and changes to the displayed frame after every save.
+
+Results include raw milliseconds from `-timing on`, outer save elapsed time,
+and configuration sizes in `timings.tsv`, plus VMD and platform details in
+`environment.txt`. Temporary configurations are removed after each save.
+Use a network directory as the second argument to compare storage locations.
+These buffered-write timings do not measure durable storage throughput or
+predict graphical VMD frame-update costs.
+
+See the [local 10,000-atom, 1,000-frame results](benchmarks/save-local-10000-atoms-1000-frames.md)
+for measured timings and limitations.
