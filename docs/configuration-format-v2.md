@@ -13,7 +13,7 @@ saver uses the coordinate format. Missing or mixed source trajectory formats
 select DCD and produce a diagnostic. A writer error or a readback mismatch
 fails the save.
 
-With the save option `-validate 1`, a separate
+With the save option `-validate on`, a separate
 text-mode process using the current VMD executable checks the atom count, frame count, and coordinates in atom and
 frame order. The comparison uses format-dependent coordinate tolerances. The
 staging filesystem also holds a temporary reference of 12 bytes per atom per
@@ -70,5 +70,5 @@ frame. Molecules created by a failed load are removed.
 
 `portable_load` accepts configuration format version 2 and
 [version 3](channel-encoding.md).
-`portable_save -overwrite 1` requires the exact file inventory for version 2 or 3 when
+`portable_save -overwrite on` requires the exact file inventory for version 2 or 3 when
 replacing an existing full configuration.

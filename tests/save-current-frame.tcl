@@ -11,9 +11,9 @@ proc assert {condition} {
 proc check_save_timings {folder} {
     set plain [portable_save [file join $folder untimed] -result dict]
     assert {![dict exists $plain timings]}
-    foreach validate {0 1} {
+    foreach validate {off on} {
         set path [file join $folder timed$validate]
-        set result [portable_save $path -all -timing 1 -validate $validate -result dict]
+        set result [portable_save $path -all -timing on -validate $validate -result dict]
         set timings [dict get $result timings]
         assert {[lsort [dict keys $timings]] eq [lsort {trajectory userChannels cells validationReference validation total}]}
         set sum 0.0
@@ -39,9 +39,38 @@ proc check_save_timings {folder} {
     assert {![string match {*Save timings*} $message]}
     set result [portable_save [file join $folder timing-off] -timing 0 -result dict]
     assert {![dict exists $result timings]}
-    assert {[catch {portable_save [file join $folder invalid-timing] -timing yes} message]}
-    assert {$message eq "Use -timing 0 or 1."}
+    assert {[catch {portable_save [file join $folder invalid-timing] -timing invalid} message]}
+    assert {$message eq "Use -timing on or off."}
     assert {[catch {portable_save -list -timing 1}]}
+}
+
+# Check boolean spellings normalize consistently and affect actual saves.
+# Invalid values fail before creating a directory; legacy numeric values still work.
+proc check_boolean_options {folder} {
+    foreach spelling {on true yes 1 ON TRUE YES off false no 0 OFF FALSE NO} expected {1 1 1 1 1 1 1 0 0 0 0 0 0 0} {
+        lassign [::portable_snapshot::parse_save_options [list target -overwrite $spelling -validate $spelling -timing $spelling]] directory options seen
+        foreach option {-overwrite -validate -timing} {
+            assert {[dict get $options $option] == $expected}
+        }
+    }
+    set path [file join $folder boolean-options]
+    portable_save $path
+    foreach spelling {off false no 0} {
+        assert {[catch {portable_save $path -overwrite $spelling}]}
+    }
+    foreach spelling {on true yes 1} {
+        set result [portable_save $path -overwrite $spelling -validate $spelling -timing $spelling -result dict]
+        assert {[dict get $result timings validation] > 0}
+    }
+    foreach option {-overwrite -validate -timing} {
+        foreach invalid {invalid 2 {}} {
+            set path [file join $folder invalid-boolean]
+            assert {[catch {portable_save $path $option $invalid} message options]}
+            assert {[dict get $options -errorcode] eq {PORTABLE_SNAPSHOT ARGUMENT}}
+            assert {$message eq "Use $option on or off."}
+            assert {![file exists $path]}
+        }
+    }
 }
 
 # Round-trip a displayed frame and strided frames; verify range and default exports.
@@ -65,6 +94,7 @@ proc check_current_frame {folder} {
     $selection delete
     if {[molinfo $source get numreps] == 0} { mol addrep $source }
     check_save_timings $folder
+    check_boolean_options $folder
     set full [file join $folder full]
     portable_save $full -all
     set manifest [::portable_load::read_data [file join $full manifest.tcldata]]

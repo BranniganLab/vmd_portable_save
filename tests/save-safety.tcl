@@ -101,7 +101,7 @@ proc check_safety {temp} {
     $selection set user {1 0}
     $selection delete
     set bundle [file join $temp bundle]
-    set failed [catch {portable_save $bundle -validate yes} message options]
+    set failed [catch {portable_save $bundle -validate invalid} message options]
     assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT ARGUMENT}}
     set validator $::portable_snapshot::validatorSource
     set ::portable_snapshot::validatorSource [file join $temp missing-validator.tcl]

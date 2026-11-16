@@ -68,7 +68,7 @@ portable_save /path/to/bundle
 portable_save /path/to/bundle -views current
 portable_save /path/to/bundle -views all
 portable_save /path/to/bundle -views {viewmaster:2 viewmaster:5}
-portable_save /path/to/bundle -overwrite 1
+portable_save /path/to/bundle -overwrite on
 portable_save /path/to/bundle -psf {0 auto}
 portable_save -list
 
@@ -281,7 +281,7 @@ and cancel. Capture should raise `PORTABLE_SNAPSHOT CANCELLED` on cancel.
 
 The public command `portable_save` stages and validates a bundle before
 publishing it. By default it accepts a new or empty directory. Use
-`-overwrite 1` to replace an existing recognized bundle with the exact
+`-overwrite on` to replace an existing recognized bundle with the exact
 expected contents. The prior bundle is moved aside and loaded if the
 final rename fails. Saving does not execute the destination's load script.
 A sibling lock coordinates concurrent calls to this saver.

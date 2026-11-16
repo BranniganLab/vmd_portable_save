@@ -1236,6 +1236,7 @@ proc ::portable_snapshot::publish {stage destination exists} {
 
 # Parse save options with the shared loader parser; reject conflicting frame selectors.
 # Return directory/options/seen. -all is a switch; other frame options take values.
+# Normalize Tcl booleans for -overwrite, -validate, and -timing to 0 or 1.
 proc ::portable_snapshot::parse_save_options {arguments} {
     set parsed [::portable_load::parse_options $arguments \
         [dict create -list 0 -views current -overwrite 0 -validate 0 -timing 0 -all 0 -frame now -beg 0 -end last -skip 1 -psf {} -topology {} -result message]]
@@ -1244,7 +1245,14 @@ proc ::portable_snapshot::parse_save_options {arguments} {
         ("-frame" in $seen && ("-beg" in $seen || "-end" in $seen))} {
         ::portable_load::fail ARGUMENT "Use -all, -frame now|index, or -beg first -end last."
     }
-    return $parsed
+    foreach option {-overwrite -validate -timing} {
+        set value [dict get $options $option]
+        if {![string is boolean -strict $value]} {
+            ::portable_load::fail ARGUMENT "Use $option on or off."
+        }
+        dict set options $option [expr {$value ? 1 : 0}]
+    }
+    return [list $directory $options $seen]
 }
 
 # Select an inclusive export range per molecule and remap saved view frames.
@@ -1302,8 +1310,8 @@ proc ::portable_snapshot::select_export_frames {configuration options seen} {
 # Default to each molecule's displayed frame (-frame now).
 # Use -all for all frames, -frame index for one frame, or -beg/-end for a range.
 # Use -skip with a positive stride (default 1) to subsample the selected range.
-# Use -validate 1 to verify the staged trajectory before publication.
-# Use -timing 1 to append stage timings in milliseconds; -result dict returns them
+# Use -validate on to verify the staged trajectory before publication.
+# Use -timing on to append stage timings in milliseconds; -result dict returns them
 # under timings, alongside directory, views, and diagnostics.
 proc ::portable_save {args} {
     lassign [::portable_snapshot::parse_save_options $args] directory options seen
@@ -1317,17 +1325,8 @@ proc ::portable_save {args} {
         ::portable_load::fail ARGUMENT "Provide outputdir, or use portable_save -list."
     }
     set overwrite [dict get $options -overwrite]
-    if {$overwrite ni {0 1} || $directory eq ""} {
-        return -code error -errorcode {PORTABLE_SNAPSHOT ARGUMENT} "Provide a destination and use -overwrite 0 or 1."
-    }
     set validate [dict get $options -validate]
-    if {$validate ni {0 1}} {
-        ::portable_load::fail ARGUMENT "Use -validate 0 or 1."
-    }
     set timing [dict get $options -timing]
-    if {$timing ni {0 1}} {
-        ::portable_load::fail ARGUMENT "Use -timing 0 or 1."
-    }
     set timingTarget {}
     if {$timing} {
         set started [clock clicks -microseconds]

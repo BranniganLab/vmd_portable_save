@@ -94,12 +94,15 @@ portable_load -view viewID       # switch views without reloading molecules
 | `-list` | No value | — | Lists available view IDs and notes. Use without an output directory. Add `-result dict` for structured output. Creates no files. |
 | `-result` | `message` or `dict` | `message` | Returns a readable confirmation, or structured data for scripts. |
 | `-views` | `current`, `all`, or an ordered list of saved ViewMaster IDs | `current` | Selects views. `all` includes the current view first. |
-| `-overwrite` | `0` or `1` | `0` | Accepts new or empty directories. `1` also permits replacing a version 2 or 3 configuration directory containing exactly the expected files. |
+| `-overwrite` | `on` or `off` | `off` | Accepts new or empty directories. `on` also permits replacing a version 2 or 3 configuration directory containing exactly the expected files. |
 | `-all`, `-frame`, `-beg`, `-end`, `-skip` | See frame selection above | `-frame now` | Selects exported coordinates, user channels, and periodic cells together. |
-| `-timing` | `0` or `1` | `0` | Adds save timings in milliseconds to the confirmation; with `-result dict`, returns them under `timings`. |
-| `-validate` | `0` or `1` | `0` | With `1`, reads back the staged trajectories and checks atom counts, frame counts, and coordinates before publication. |
+| `-timing` | `on` or `off` | `off` | Adds save timings in milliseconds to the confirmation; with `-result dict`, returns them under `timings`. |
+| `-validate` | `on` or `off` | `off` | With `on`, reads back the staged trajectories and checks atom counts, frame counts, and coordinates before publication. |
 | `-psf` | Dictionary mapping live VMD molecule IDs to `auto` or absolute PSF paths | Empty dictionary | Includes PSF files as topology bases. |
 | `-topology` | Dictionary mapping live VMD molecule IDs to `auto` or absolute topology paths | Empty dictionary | Includes PSF, AMBER `.prmtop` or `.parm7`, or GROMACS `.tpr` files as topology bases. |
+
+`-overwrite`, `-validate`, and `-timing` also accept Tcl boolean values such as
+`true`/`false`, `yes`/`no`, and `1`/`0`.
 
 A molecule ID may appear in only one topology option. `auto` searches VMD's
 loaded file list. Graphical VMD can prompt for a file if autodiscovery fails.
@@ -204,11 +207,11 @@ known gaps, and system-terminal test commands. The
 To measure a save, run in the **VMD Tk Console**:
 
 ```tcl
-portable_save outputdir -all -timing 1
+portable_save outputdir -all -timing on
 ```
 
 Timings cover trajectory writing, user-channel processing, periodic-cell capture,
-and the total save across all included molecules. With `-validate 1`, they also
+and the total save across all included molecules. With `-validate on`, they also
 include reference-coordinate capture and the validation process. Validation times
 are zero when validation is off. Total time includes other save work, so it may
 exceed the sum of the reported stages. These are elapsed times, including buffered
