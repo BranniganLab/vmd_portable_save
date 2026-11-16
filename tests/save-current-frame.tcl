@@ -6,6 +6,44 @@ proc assert {condition} {
     if {![uplevel 1 [list expr $condition]]} { error "Assertion failed: $condition" }
 }
 
+# Check opt-in timings, validation accounting, readable output, and per-save isolation.
+# Use the caller's loaded molecule; timing metadata must not enter saved files.
+proc check_save_timings {folder} {
+    set plain [portable_save [file join $folder untimed] -result dict]
+    assert {![dict exists $plain timings]}
+    foreach validate {0 1} {
+        set path [file join $folder timed$validate]
+        set result [portable_save $path -all -timing 1 -validate $validate -result dict]
+        set timings [dict get $result timings]
+        assert {[lsort [dict keys $timings]] eq [lsort {trajectory userChannels cells validationReference validation total}]}
+        set sum 0.0
+        dict for {key value} $timings {
+            assert {[string is double -strict $value] && $value >= 0}
+            if {$key ne "total"} { set sum [expr {$sum + $value}] }
+        }
+        assert {[dict get $timings total] >= $sum - 0.001}
+        if {$validate} {
+            assert {[dict get $timings validation] > 0}
+            assert {[dict get $timings validationReference] > 0}
+        } else {
+            assert {[dict get $timings validation] == 0}
+            assert {[dict get $timings validationReference] == 0}
+        }
+        set manifest [::portable_load::read_data [file join $path manifest.tcldata]]
+        assert {![dict exists $manifest timings]}
+        ::portable_load::preflight $path
+    }
+    set message [portable_save [file join $folder timed-message] -timing 1]
+    assert {[string match {*Save timings (milliseconds):*Trajectory writing:*User channels:*Periodic cells:*Validation reference capture:*Validation process:*Total save:*} $message]}
+    set message [portable_save [file join $folder default-message]]
+    assert {![string match {*Save timings*} $message]}
+    set result [portable_save [file join $folder timing-off] -timing 0 -result dict]
+    assert {![dict exists $result timings]}
+    assert {[catch {portable_save [file join $folder invalid-timing] -timing yes} message]}
+    assert {$message eq "Use -timing 0 or 1."}
+    assert {[catch {portable_save -list -timing 1}]}
+}
+
 # Round-trip a displayed frame and strided frames; verify range and default exports.
 proc check_current_frame {folder} {
     set source [mol new tests/fixtures/three-atom.psf type psf waitfor all]
@@ -26,6 +64,7 @@ proc check_current_frame {folder} {
     molinfo $source set {a b c alpha beta gamma} {30 31 32 80 85 95}
     $selection delete
     if {[molinfo $source get numreps] == 0} { mol addrep $source }
+    check_save_timings $folder
     set full [file join $folder full]
     portable_save $full -all
     set manifest [::portable_load::read_data [file join $full manifest.tcldata]]

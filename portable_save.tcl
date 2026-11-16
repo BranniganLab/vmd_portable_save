@@ -205,12 +205,32 @@ proc ::portable_snapshot::capture_shared {} {
     return [dict create materials $materials display $display selectionMacros $selectionMacros]
 }
 
+# Evaluate body in the caller; optionally accumulate elapsed microseconds under key.
+# timingVar names the caller's timing dictionary, or is empty to disable measurement.
+# Preserve the body's result and errors, recording elapsed time even on failure.
+proc ::portable_snapshot::timed {timingVar key body} {
+    if {$timingVar eq ""} { return [uplevel 1 $body] }
+    upvar 1 $timingVar timings
+    set started [clock clicks -microseconds]
+    try {
+        uplevel 1 $body
+    } finally {
+        dict incr timings $key [expr {[clock clicks -microseconds] - $started}]
+    }
+}
+
 # Write molecular records into a private staging directory with no molecules entry.
 # Return manifest-ready metadata and optionally write reference coordinates to scratch.
 # Enable framedUserChannels to stage the new user-channel layout for internal use.
 # Honor each entry's optional exportRange and report the exported frame count.
 # Remove the new molecule subtree on export failure. The caller owns scratch cleanup.
-proc ::portable_snapshot::export_molecules {stage molecules {scratch {}} {framedUserChannels 0}} {
+# If timingVar is supplied, accumulate stage durations in the caller's dictionary.
+proc ::portable_snapshot::export_molecules {stage molecules {scratch {}} {framedUserChannels 0} {timingVar {}}} {
+    set timingTarget {}
+    if {$timingVar ne ""} {
+        upvar 1 $timingVar timings
+        set timingTarget timings
+    }
     set root [file join $stage molecules]
     if {![file isdirectory $stage] || ![catch {file lstat $root info}]} {
         return -code error -errorcode {PORTABLE_SNAPSHOT DESTINATION} \
@@ -232,9 +252,11 @@ proc ::portable_snapshot::export_molecules {stage molecules {scratch {}} {framed
             set folder [file join $root $id]
             file mkdir $folder
             if {$scratch ne "" && [dict get $entry frameCount] > 0} {
-                capture_coordinates [file join $scratch $id.bin] $entry
+                timed $timingTarget validationReference {
+                    capture_coordinates [file join $scratch $id.bin] $entry
+                }
             }
-            set exported [export_molecule $folder $entry $framedUserChannels]
+            set exported [export_molecule $folder $entry $framedUserChannels $timingTarget]
             set trajectory [dict get $exported trajectory]
             set record [dict remove $entry sourceMolid exportRange exportSkip]
             dict set record frameCount [dict get $trajectory frameCount]
@@ -356,7 +378,13 @@ proc ::portable_snapshot::encode_user_channel_frame {rows subject} {
 # Honor entry exportRange when present; otherwise export every frame.
 # Detect zero frames inside VMD before extracting user values into Tcl.
 # Release both selections and restore the original active frame even on failure.
-proc ::portable_snapshot::export_molecule {folder entry framedUserChannels} {
+# If timingVar is supplied, accumulate stage durations in the caller's dictionary.
+proc ::portable_snapshot::export_molecule {folder entry framedUserChannels {timingVar {}}} {
+    set timingTarget {}
+    if {$timingVar ne ""} {
+        upvar 1 $timingVar timings
+        set timingTarget timings
+    }
     set molid [dict get $entry sourceMolid]
     set atomCount [dict get $entry atomCount]
     set frameCount [dict get $entry frameCount]
@@ -392,43 +420,49 @@ proc ::portable_snapshot::export_molecule {folder entry framedUserChannels} {
         }
         lassign [export_frame_range $entry] first last
         set skip [export_frame_skip $entry]
-        set trajectory [export_trajectory $folder $molid $first $last $skip]
+        set trajectory [timed $timingTarget trajectory {
+            export_trajectory $folder $molid $first $last $skip
+        }]
         set channelsPath [file join $folder channels.bin]
         set hasUserValues 0
         with_record_file $channelsPath channels {
             with_record_file [file join $folder cells.bin] cells {
                 lassign [export_frame_range $entry] first last
                 for {set frame $first} {$frame <= $last} {incr frame $skip} {
-                    $selection frame $frame
-                    set subject "molecule $molid user channels, frame $frame"
-                    if {$framedUserChannels} {
-                        $nonzero frame $frame
-                        $nonzero update
-                        if {[$nonzero num] == 0} {
-                            set encoded [binary format c 0]
+                    timed $timingTarget userChannels {
+                        $selection frame $frame
+                        set subject "molecule $molid user channels, frame $frame"
+                        if {$framedUserChannels} {
+                            $nonzero frame $frame
+                            $nonzero update
+                            if {[$nonzero num] == 0} {
+                                set encoded [binary format c 0]
+                            } else {
+                                set encoded [encode_user_channel_frame [$selection get {user user2 user3 user4}] $subject]
+                            }
+                            # Only the zero record consists of a tag with no payload.
+                            if {[string length $encoded] > 1} {
+                                set hasUserValues 1
+                            }
+                            puts -nonewline $channels $encoded
+                            unset encoded
                         } else {
-                            set encoded [encode_user_channel_frame [$selection get {user user2 user3 user4}] $subject]
+                            set rows [$selection get {user user2 user3 user4}]
+                            foreach row $rows {
+                                ::portable_load::numbers $row 4 $subject
+                                puts -nonewline $channels [binary format r4 $row]
+                            }
+                            unset rows
                         }
-                        # Only the zero record consists of a tag with no payload.
-                        if {[string length $encoded] > 1} {
-                            set hasUserValues 1
-                        }
-                        puts -nonewline $channels $encoded
-                        unset encoded
-                    } else {
-                        set rows [$selection get {user user2 user3 user4}]
-                        foreach row $rows {
-                            ::portable_load::numbers $row 4 $subject
-                            puts -nonewline $channels [binary format r4 $row]
-                        }
-                        unset rows
                     }
-                    if {$frame != [molinfo $molid get frame]} {
-                        molinfo $molid set frame $frame
+                    timed $timingTarget cells {
+                        if {$frame != [molinfo $molid get frame]} {
+                            molinfo $molid set frame $frame
+                        }
+                        set cell [molinfo $molid get $cellFields]
+                        ::portable_load::numbers $cell 6 "molecule $molid periodic cell, frame $frame"
+                        puts -nonewline $cells [binary format q6 $cell]
                     }
-                    set cell [molinfo $molid get $cellFields]
-                    ::portable_load::numbers $cell 6 "molecule $molid periodic cell, frame $frame"
-                    puts -nonewline $cells [binary format q6 $cell]
                 }
             } binary
         } binary
@@ -465,17 +499,23 @@ proc ::portable_snapshot::stage_current {stage snapshot {topologyPaths {}}} {
 
 # Write a private stage and return diagnostics. Run trajectory readback when validate is 1.
 # Remove scratch coordinates and logs even on failure. The caller owns the stage.
-proc ::portable_snapshot::stage_views {stage snapshot {topologyPaths {}} {validate 0}} {
+# If timingVar is supplied, accumulate stage durations in the caller's dictionary.
+proc ::portable_snapshot::stage_views {stage snapshot {topologyPaths {}} {validate 0} {timingVar {}}} {
+    set timingTarget {}
+    if {$timingVar ne ""} {
+        upvar 1 $timingVar timings
+        set timingTarget timings
+    }
     if {!$validate} {
-        return [write_stage $stage $snapshot $topologyPaths {}]
+        return [write_stage $stage $snapshot $topologyPaths {} $timingTarget]
     }
     set channel [file tempfile scratch [file join [file dirname $stage] .portable-validation.XXXXXX]]
     try {
         close $channel
         file delete -- $scratch
         file mkdir $scratch
-        set diagnostics [write_stage $stage $snapshot $topologyPaths $scratch]
-        validate_trajectories $stage $scratch
+        set diagnostics [write_stage $stage $snapshot $topologyPaths $scratch $timingTarget]
+        timed $timingTarget validation { validate_trajectories $stage $scratch }
         return $diagnostics
     } finally {
         file delete -force -- $scratch
@@ -484,7 +524,13 @@ proc ::portable_snapshot::stage_views {stage snapshot {topologyPaths {}} {valida
 
 # Write a complete configuration in an empty private stage. Capture validation
 # references if scratch names a directory. Optional topology paths are keyed by configuration molecule ID.
-proc ::portable_snapshot::write_stage {stage snapshot topologyPaths scratch} {
+# If timingVar is supplied, accumulate stage durations in the caller's dictionary.
+proc ::portable_snapshot::write_stage {stage snapshot topologyPaths scratch {timingVar {}}} {
+    set timingTarget {}
+    if {$timingVar ne ""} {
+        upvar 1 $timingVar timings
+        set timingTarget timings
+    }
     variable loadSource
     if {![file isdirectory $stage] || [llength [lsearch -all -inline -not -regexp \
         [glob -nocomplain -tails -directory $stage * .*] {^\.\.?$}]]} {
@@ -508,7 +554,7 @@ proc ::portable_snapshot::write_stage {stage snapshot topologyPaths scratch} {
             return -code error -errorcode {PORTABLE_SNAPSHOT DATA} "Invalid topology file for $id: $path"
         }
     }
-    set molecules [export_molecules $stage $included $scratch 1]
+    set molecules [export_molecules $stage $included $scratch 1 $timingTarget]
     dict for {id path} $topologyPaths {
         set type [dict get $topologyTypes $id]
         set relative molecules/$id/structure.$type
@@ -1192,7 +1238,7 @@ proc ::portable_snapshot::publish {stage destination exists} {
 # Return directory/options/seen. -all is a switch; other frame options take values.
 proc ::portable_snapshot::parse_save_options {arguments} {
     set parsed [::portable_load::parse_options $arguments \
-        [dict create -list 0 -views current -overwrite 0 -validate 0 -all 0 -frame now -beg 0 -end last -skip 1 -psf {} -topology {} -result message]]
+        [dict create -list 0 -views current -overwrite 0 -validate 0 -timing 0 -all 0 -frame now -beg 0 -end last -skip 1 -psf {} -topology {} -result message]]
     lassign $parsed directory options seen
     if {("-all" in $seen && ("-frame" in $seen || "-beg" in $seen || "-end" in $seen)) ||
         ("-frame" in $seen && ("-beg" in $seen || "-end" in $seen))} {
@@ -1257,7 +1303,8 @@ proc ::portable_snapshot::select_export_frames {configuration options seen} {
 # Use -all for all frames, -frame index for one frame, or -beg/-end for a range.
 # Use -skip with a positive stride (default 1) to subsample the selected range.
 # Use -validate 1 to verify the staged trajectory before publication.
-# Use -result dict for structured directory, view, and diagnostic fields.
+# Use -timing 1 to append stage timings in milliseconds; -result dict returns them
+# under timings, alongside directory, views, and diagnostics.
 proc ::portable_save {args} {
     lassign [::portable_snapshot::parse_save_options $args] directory options seen
     if {[dict get $options -list]} {
@@ -1276,6 +1323,16 @@ proc ::portable_save {args} {
     set validate [dict get $options -validate]
     if {$validate ni {0 1}} {
         ::portable_load::fail ARGUMENT "Use -validate 0 or 1."
+    }
+    set timing [dict get $options -timing]
+    if {$timing ni {0 1}} {
+        ::portable_load::fail ARGUMENT "Use -timing 0 or 1."
+    }
+    set timingTarget {}
+    if {$timing} {
+        set started [clock clicks -microseconds]
+        set timings [dict create trajectory 0 userChannels 0 cells 0 validationReference 0 validation 0]
+        set timingTarget timings
     }
     # Normalize the parent without following a final destination symlink.
     set parent [file normalize [file dirname $directory]]
@@ -1299,7 +1356,7 @@ proc ::portable_save {args} {
         close $channel
         file delete -- $stage
         file mkdir $stage
-        set diagnostics [::portable_snapshot::stage_views $stage $snapshot $topology $validate]
+        set diagnostics [::portable_snapshot::stage_views $stage $snapshot $topology $validate $timingTarget]
         set exists [::portable_snapshot::check_destination $destination $overwrite]
         set diagnostics [concat $diagnostics \
             [::portable_snapshot::publish $stage $destination $exists]]
@@ -1315,9 +1372,15 @@ proc ::portable_save {args} {
         file delete -- $lock
     }
     set views [dict keys [dict get $snapshot views]]
-    if {[dict get $options -result] eq "dict"} {
-        return [dict create directory $destination views $views diagnostics $diagnostics]
+    set result [dict create directory $destination views $views diagnostics $diagnostics]
+    if {$timing} {
+        dict set timings total [expr {[clock clicks -microseconds] - $started}]
+        dict for {key microseconds} $timings {
+            dict set timings $key [expr {$microseconds / 1000.0}]
+        }
+        dict set result timings $timings
     }
+    if {[dict get $options -result] eq "dict"} { return $result }
     if {$views eq "current"} {
         set message "Saved current view to $destination"
     } else {
@@ -1325,6 +1388,15 @@ proc ::portable_save {args} {
     }
     foreach diagnostic $diagnostics {
         append message "\n[dict get $diagnostic message]"
+    }
+    if {$timing} {
+        append message "\nSave timings (milliseconds):"
+        foreach key {trajectory userChannels cells validationReference validation total} label {
+            {Trajectory writing} {User channels} {Periodic cells}
+            {Validation reference capture} {Validation process} {Total save}
+        } {
+            append message [format "\n  %s: %.3f" $label [dict get $timings $key]]
+        }
     }
     return $message
 }

@@ -44,9 +44,14 @@ proc check_validation_failures {temp directory molid manifest} {
     assert {[molinfo $molid get frame] == $frame}
 
     rename ::portable_snapshot::write_stage ::portable_snapshot::fixture_write_stage
-    # Replace the staged XYZ with a readable frame that has different coordinates.
-    proc ::portable_snapshot::write_stage {stage snapshot topology scratch} {
-        set diagnostics [fixture_write_stage $stage $snapshot $topology $scratch]
+    # Replace the staged XYZ with different coordinates, forwarding optional timings.
+    proc ::portable_snapshot::write_stage {stage snapshot topology scratch {timingVar {}}} {
+        set timingTarget {}
+        if {$timingVar ne ""} {
+            upvar 1 $timingVar timings
+            set timingTarget timings
+        }
+        set diagnostics [fixture_write_stage $stage $snapshot $topology $scratch $timingTarget]
         write_test_file [file join $stage molecules m0 trajectory.xyz] "2\nchanged frame\nC 9 0 0\nC 1 0 0"
         return $diagnostics
     }
@@ -133,7 +138,7 @@ proc check_safety {temp} {
 
     rename ::portable_snapshot::stage_views ::portable_snapshot::fixture_stage
     # Simulate an I/O error after creating partial staged output.
-    proc ::portable_snapshot::stage_views {stage snapshot topology validate} {
+    proc ::portable_snapshot::stage_views {stage snapshot topology validate {timingVar {}}} {
         write_test_file [file join $stage partial] partial
         error "forced staging failure"
     }
