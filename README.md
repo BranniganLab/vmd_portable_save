@@ -100,26 +100,6 @@ portable_load -view viewID       # switch views without reloading molecules
 `inputdir` is the saved configuration directory itself, such as
 `/home/user/figure_4`.
 
-## Existing-directory error
-
-If saving reports `Cannot replace ... Existing contents require an explicitly
-authorized configuration replacement.`, check the destination path. Passing
-your home or project directory asks the tool to replace that directory with a
-full configuration. Choose a new configuration directory name inside it instead.
-
-For example, to save inside an existing `/home/user/Brannigan` directory, run
-in the **VMD Tk Console**:
-
-```tcl
-portable_save {/home/user/Brannigan/figure_4}
-```
-
-To intentionally replace a previously saved full configuration, use
-`portable_save {/home/user/Brannigan/figure_4} -overwrite on`. This replaces
-the saved configuration's contents. Replacement is permitted only for a
-recognized version 2 or 3 configuration directory containing exactly the
-expected files; it does not permit overwriting an arbitrary nonempty directory.
-
 ## Options
 
 **Save**

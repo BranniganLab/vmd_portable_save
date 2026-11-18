@@ -117,6 +117,9 @@ proc check_safety {temp} {
     check_validation_failures $temp $bundle $molid $original
     set failed [catch {portable_save $bundle} message options]
     assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT DESTINATION}}
+    assert {[string match {*configuration directory to create, including its new name*} $message]}
+    assert {[string first [list portable_save [file join [file normalize $bundle] figure_4]] $message] >= 0}
+    assert {[string match {*-overwrite on*} $message]}
 
     set empty [file join $temp empty]
     file mkdir $empty

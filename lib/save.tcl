@@ -908,7 +908,8 @@ proc ::portable_snapshot::validate_configuration_records {directory} {
     return [::portable_format::validate_configuration_records $directory [list ::portable_load::require_reader]]
 }
 
-# Accept absent or empty destinations, or an exact recognized bundle with overwrite enabled.
+# Accept absent or empty destinations, or an exact recognized configuration with
+# overwrite enabled. Reject other paths with a destination error and save guidance.
 proc ::portable_snapshot::check_destination {path overwrite} {
     if {[catch {file type $path} type options]} {
         if {[lrange [dict get $options -errorcode] 0 1] eq {POSIX ENOENT}} {
@@ -927,7 +928,11 @@ proc ::portable_snapshot::check_destination {path overwrite} {
             set reason "Choose a new destination. $reason"
         }
     } else {
-        set reason "Existing contents require an explicitly authorized configuration replacement."
+        if {$type eq "directory"} {
+            set reason "This directory already contains files. portable_save needs the path of the configuration directory to create, including its new name, rather than just its parent directory. Choose a new directory inside this one, for example: [list portable_save [file join $path figure_4]]. To intentionally replace a previously saved full configuration, use -overwrite on; only recognized configuration directories containing exactly the expected files can be replaced."
+        } else {
+            set reason "This path already exists and is not a directory. Choose a new configuration directory name in an existing parent directory."
+        }
     }
     return -code error -errorcode {PORTABLE_SNAPSHOT DESTINATION} "Cannot replace $path. $reason"
 }
