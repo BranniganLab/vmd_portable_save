@@ -1,5 +1,12 @@
 # Repository instructions
 
+## Local environment and verification
+
+Read `LOCAL.md` before running verification or deciding that a required tool is
+unavailable. It documents local tool locations, including the VMD executable
+outside PATH, and how to run the integration checks. Use those locations for
+local verification rather than relying only on PATH.
+
 ## Function documentation
 
 Every function, method, and procedure must have a docstring or its language's
