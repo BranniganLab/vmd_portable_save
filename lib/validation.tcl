@@ -4,7 +4,7 @@ namespace eval ::portable_snapshot {}
 # Run the isolated VMD reader and require a success marker, clean status, and no
 # crash text. Read the redirected log one line at a time and report the failure.
 proc ::portable_snapshot::run_coordinate_verification {stage scratch} {
-    variable loadSource
+    variable scriptDir
     variable validatorSource
     set logfile [file join $scratch validator.log]
     set launcher [file join $scratch validator-entry.tcl]
@@ -14,7 +14,7 @@ proc ::portable_snapshot::run_coordinate_verification {stage scratch} {
     }
     set failed [catch {
         exec [info nameofexecutable] -dispdev text -startup /dev/null -e $launcher \
-            -args [file join [file dirname $loadSource] lib load.tcl] $stage $scratch > $logfile 2>@1
+            -args $scriptDir/lib/load.tcl $stage $scratch > $logfile 2>@1
     } message]
     set passed 0
     set detail {}

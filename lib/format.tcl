@@ -339,6 +339,9 @@ namespace eval ::portable_snapshot {}
 proc ::portable_snapshot::write_loader {path} {
     variable loadSource
     with_record_file $path output {
+        puts $output {namespace eval ::portable_startup {
+    variable scriptDir [file dirname [file normalize [info script]]]
+}}
         foreach sourcePath [concat [::portable_load::library_sources [file dirname $loadSource]] \
             [list $loadSource]] {
             set input [open $sourcePath r]

@@ -782,7 +782,7 @@ proc ::portable_load::library_sources {root} {
     foreach module {
         lib/common.tcl lib/format.tcl lib/load.tcl
     } {
-        lappend paths [file join $root $module]
+        lappend paths $root/$module
     }
     return $paths
 }
