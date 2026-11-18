@@ -8,17 +8,25 @@ representations, camera settings, custom colors, materials, and display settings
 Run these commands in the VMD Tk Console.
 
 1. Source the tool and create a full configuration directory from the current view.
+   Give `portable_save` the full path of the configuration directory to create,
+   including its new name. For example, if `/path/to/results` already exists,
+   this creates `figure_4` inside it:
 
    ```tcl
    source {/path/to/vmd_portable_save/portable_save.tcl}
-   portable_save {/path/to/outputdir}
+   portable_save {/path/to/results/figure_4}
    ```
 
-2. Load the saved directory as a full configuration in VMD. A new VMD session is recommended, but usually not required. 
+   The parent directory must already exist. The tool creates `figure_4` and
+   writes the files needed to restore the full configuration inside it. An
+   existing empty configuration directory is also accepted; a directory with
+   contents is rejected by default.
+
+2. Load that same configuration directory in VMD. A new VMD session is recommended, but usually not required.
 
    ```tcl
    source {/path/to/vmd_portable_save/portable_save.tcl}
-   portable_load {/path/to/inputdir}
+   portable_load {/path/to/results/figure_4}
    ```
 
    Existing molecules are retained. Global appearance may change.
@@ -66,6 +74,10 @@ portable_save outputdir [options]
 portable_save -list
 ```
 
+`outputdir` is the configuration directory to create, including its name.
+Its parent must already exist. For example, `portable_save /home/user/figure_4`
+creates the configuration directory `figure_4` under `/home/user`.
+
 By default, save the current view and each molecule's displayed frame.
 To choose frames:
 
@@ -84,6 +96,29 @@ portable_load inputdir -list     # list saved views without loading
 portable_load -list              # list views in the loaded configuration
 portable_load -view viewID       # switch views without reloading molecules
 ```
+
+`inputdir` is the saved configuration directory itself, such as
+`/home/user/figure_4`.
+
+## Existing-directory error
+
+If saving reports `Cannot replace ... Existing contents require an explicitly
+authorized configuration replacement.`, check the destination path. Passing
+your home or project directory asks the tool to replace that directory with a
+full configuration. Choose a new configuration directory name inside it instead.
+
+For example, to save inside an existing `/home/user/Brannigan` directory, run
+in the **VMD Tk Console**:
+
+```tcl
+portable_save {/home/user/Brannigan/figure_4}
+```
+
+To intentionally replace a previously saved full configuration, use
+`portable_save {/home/user/Brannigan/figure_4} -overwrite on`. This replaces
+the saved configuration's contents. Replacement is permitted only for a
+recognized version 2 or 3 configuration directory containing exactly the
+expected files; it does not permit overwriting an arbitrary nonempty directory.
 
 ## Options
 
