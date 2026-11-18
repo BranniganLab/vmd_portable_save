@@ -386,7 +386,8 @@ proc ::portable_load::apply_visual_with_policy {policy diagnosticsVar subject sc
     }
 }
 
-# Load global materials, display settings, lighting and selection macros.
+# Load shared appearance; unsupported material properties fail in strict mode or
+# produce individual omission diagnostics in best-effort mode.
 proc ::portable_load::apply_shared {shared policy diagnosticsVar} {
     upvar 1 $diagnosticsVar diagnostics
     dict for {name properties} [dict get $shared materials] {
@@ -394,8 +395,14 @@ proc ::portable_load::apply_shared {shared policy diagnosticsVar} {
             if {$name ni [material list]} {
                 material add $name
             }
-            dict for {property value} $properties {
-                material change $property $name $value
+        }
+        dict for {property value} $properties {
+            apply_visual_with_policy $policy diagnostics "material $name $property" {
+                if {$property eq "emission"} {
+                    material change emission $name {*}$value
+                } else {
+                    material change $property $name $value
+                }
             }
         }
     }
