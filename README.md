@@ -266,3 +266,15 @@ Run `python3 diagnostics/run-tests.py` from the repository root in the **system
 terminal** to prepare and run the checks automatically. Send back the `.tar.gz`
 file named at the end. See [diagnostic instructions](docs/verification.md#run-the-local-checks)
 for selecting a VMD executable or recording a failure with your loaded scene.
+
+Material capture accepts VMD's nine- and thirteen-value settings layouts based
+on the returned settings, without relying on the VMD version. The thirteen-value
+layout also preserves emission RGB and emission power. Unknown layouts fail saving.
+When loading on a VMD build without those properties, strict compatibility fails;
+`-compatibility best-effort` reports each omitted property and continues restoring
+the remaining material settings. Existing nine-property configurations remain supported.
+
+XTC and TRR source trajectories are exported as DCD because VMD's XTC/TRR
+plugins are read-only. The save result reports this format fallback. Export
+uses the live molecule frames, including coordinate edits; original trajectory
+files are not copied. Other writer failures still abort saving.

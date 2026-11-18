@@ -55,6 +55,49 @@ proc check_trajectory_export {folder} {
     mol delete $loaded
 }
 
+# Simulate XTC/TRR source metadata while using the real DCD writer and reader.
+# Restore molinfo and remove temporary molecules even when an assertion fails.
+proc check_read_only_trajectory_export {folder} {
+    set molid [mol new tests/fixtures/three-atom.psf type psf waitfor all]
+    mol addfile tests/fixtures/three-atom.dcd type dcd waitfor all molid $molid
+    set sourceSelection [atomselect $molid all frame 1]
+    try {set expected [$sourceSelection get {x y z}]} finally {$sourceSelection delete}
+    set loaded -1
+    rename ::molinfo ::original_molinfo
+    # Override only the source format query; forward all other VMD queries unchanged.
+    proc ::molinfo {args} {
+        if {[lrange $args 1 end] eq {get filetype}} {
+            return [list [list psf $::readOnlySourceFormat]]
+        }
+        tailcall ::original_molinfo {*}$args
+    }
+    try {
+        foreach ::readOnlySourceFormat {xtc trr} {
+            set result [::portable_snapshot::export_trajectory $folder $molid 1 1 1]
+            assert {[dict get $result format] eq "dcd"}
+            assert {[dict get $result file] eq "trajectory.dcd"}
+            assert {[dict get $result frameCount] == 1}
+            assert {[string match "*not writing*" [dict get $result fallback]]}
+            set loaded [mol new tests/fixtures/three-atom.psf type psf waitfor all]
+            mol addfile [file join $folder trajectory.dcd] type dcd waitfor all molid $loaded
+            assert {[molinfo $loaded get numframes] == 1}
+            set selection [atomselect $loaded all]
+            try {
+                assert {[$selection get {x y z}] eq $expected}
+            } finally {$selection delete}
+            mol delete $loaded
+            set loaded -1
+            file delete [file join $folder trajectory.dcd]
+        }
+    } finally {
+        rename ::molinfo {}
+        rename ::original_molinfo ::molinfo
+        unset -nocomplain ::readOnlySourceFormat
+        if {$loaded != -1} {mol delete $loaded}
+        mol delete $molid
+    }
+}
+
 if {[catch {
     set channel [file tempfile folder]
     close $channel
@@ -62,6 +105,8 @@ if {[catch {
     file mkdir $folder
     try {
         check_trajectory_export $folder
+        file delete -force -- {*}[glob -nocomplain -directory $folder *]
+        check_read_only_trajectory_export $folder
     } finally {
         file delete -force -- $folder
     }

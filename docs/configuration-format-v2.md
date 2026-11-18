@@ -72,3 +72,11 @@ frame. Molecules created by a failed load are removed.
 [version 3](channel-encoding.md).
 `portable_save -overwrite on` requires the exact file inventory for version 2 or 3 when
 replacing an existing full configuration.
+
+Material dictionaries retain the nine scalar properties `ambient`, `specular`,
+`diffuse`, `shininess`, `mirror`, `opacity`, `outline`, `outlinewidth`, and
+`transmode`. VMD thirteen-value settings additionally produce `emission` (three
+finite RGB values) and `emissionpower` (one finite scalar). Both fields are
+optional for existing configurations. Loading expands RGB into three arguments
+to `material change emission`; unsupported properties follow the selected
+strict or best-effort compatibility policy, with individual omission diagnostics.
