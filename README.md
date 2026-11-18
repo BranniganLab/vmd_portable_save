@@ -41,14 +41,6 @@ ViewMaster users. It prevents a failed thumbnail capture from leaving an
 incomplete view and fixes molecule tracking around incomplete entries and
 molecule deletion.
 
-Run in the **system terminal** from the VMD2 source root containing
-`plugins/viewmaster/viewmaster.tcl`.
-
-```bash
-patch --dry-run -p1 < /path/to/vmd_portable_save/viewmaster-vmd2.patch
-patch -p1 < /path/to/vmd_portable_save/viewmaster-vmd2.patch
-```
-
 To locate the installed ViewMaster script, run in the **VMD Tk Console**.
 
 ```tcl
@@ -56,11 +48,12 @@ package require ViewMaster
 file join $env(VMDDIR) plugins noarch tcl viewmaster[package present ViewMaster] viewmaster.tcl
 ```
 
-From the VMD2 source root in the **system terminal**, copy the patched script
-to that path, then restart VMD.
+In the **system terminal**, change to the directory containing that script
+and apply the patch directly to `viewmaster.tcl`. Restart VMD afterward.
 
 ```bash
-cp plugins/viewmaster/viewmaster.tcl /path/returned/by/vmd/viewmaster.tcl
+patch --dry-run viewmaster.tcl < /path/to/vmd_portable_save/viewmaster-vmd2.patch
+patch viewmaster.tcl < /path/to/vmd_portable_save/viewmaster-vmd2.patch
 ```
 
 ## Command syntax
