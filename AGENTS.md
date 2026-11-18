@@ -10,6 +10,19 @@ For Tcl, place a `#` comment immediately above each `proc` definition. Briefly
 state what the procedure does and document any inputs, return values, side
 effects, or error conditions that callers need to understand.
 
+## Tcl source paths
+
+For sourcing files relative to a script, compute its directory once and append
+fixed relative paths directly with `/`, rather than nesting `file join` calls:
+
+```tcl
+set scriptDir [file dirname [file normalize [info script]]]
+source $scriptDir/lib/load.tcl
+```
+
+Use namespace-scoped directory variables where needed to avoid collisions between
+sourced scripts. Keep source paths independent of the current working directory.
+
 ## User documentation
 
 Assume readers are fluent in VMD, Tcl, and standard command-line conventions.
