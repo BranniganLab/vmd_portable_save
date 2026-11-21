@@ -28,9 +28,12 @@ Run these commands in the VMD Tk Console.
    Molecules already open in VMD stay loaded. Loading the scene applies its
    colors, materials, and display settings to the VMD session.
 
-   Alternatively, load the scene by sourcing its `load.tcl` script in the
-   VMD Tk Console. This also makes `portable_load` available for switching
-   between saved views.
+   **Alternative loading method:** To load `figure_4` directly, run this
+   command in the VMD Tk Console:
+
+   ```tcl
+   source {/path/to/results/figure_4/load.tcl}
+   ```
 
    Keep the files together in their directory when moving or sharing a saved scene.
 
