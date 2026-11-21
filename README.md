@@ -8,19 +8,11 @@ representations, camera settings, custom colors, materials, and display settings
 Run these commands in the VMD Tk Console.
 
 1. Source the tool and create a full configuration directory from the current view.
-   Give `portable_save` the full path of the configuration directory to create,
-   including its new name. For example, if `/path/to/results` already exists,
-   this creates `figure_4` inside it:
 
    ```tcl
    source {/path/to/vmd_portable_save/portable_save.tcl}
    portable_save {/path/to/results/figure_4}
    ```
-
-   The parent directory must already exist. The tool creates `figure_4` and
-   writes the files needed to restore the full configuration inside it. An
-   existing empty configuration directory is also accepted; a directory with
-   contents is rejected by default.
 
 2. Load that same configuration directory in VMD. A new VMD session is recommended, but usually not required.
 
@@ -68,8 +60,7 @@ portable_save -list
 ```
 
 `outputdir` is the configuration directory to create, including its name.
-Its parent must already exist. For example, `portable_save /home/user/figure_4`
-creates the configuration directory `figure_4` under `/home/user`.
+Its parent must already exist.
 
 By default, save the current view and each molecule's displayed frame.
 To choose frames:
@@ -85,9 +76,9 @@ portable_save outputdir -beg 10 -end 100 -skip 5     ;# frames 10, 15, 20, ... 1
 
 ```text
 portable_load inputdir [options]
-portable_load inputdir -list     # list saved views without loading
-portable_load -list              # list views in the loaded configuration
-portable_load -view viewID       # switch views without reloading molecules
+portable_load inputdir -list
+portable_load -list
+portable_load -view viewID
 ```
 
 `inputdir` is the saved configuration directory itself, such as
@@ -104,7 +95,7 @@ portable_load -view viewID       # switch views without reloading molecules
 | `-views` | `current`, `all`, or an ordered list of saved ViewMaster IDs | `current` | Selects views. `all` includes the current view first. |
 | `-overwrite` | `on` or `off` | `off` | Accepts new or empty directories. `on` also permits replacing a version 2 or 3 configuration directory containing exactly the expected files. |
 | `-all`, `-frame`, `-beg`, `-end`, `-skip` | See frame selection above | `-frame now` | Selects exported coordinates, user channels, and periodic cells together. |
-| `-timing` | `on` or `off` | `off` | Adds save timings in milliseconds to the confirmation; with `-result dict`, returns them under `timings`. |
+| `-timing` | `on` or `off` | `off` | Reports save stage timings. |
 | `-validate` | `on` or `off` | `off` | With `on`, reads back the staged trajectories and checks atom counts, frame counts, and coordinates before publication. |
 | `-psf` | Dictionary mapping live VMD molecule IDs to `auto` or absolute PSF paths | Empty dictionary | Includes PSF files as topology bases. |
 | `-topology` | Dictionary mapping live VMD molecule IDs to `auto` or absolute topology paths | Empty dictionary | Includes PSF, AMBER `.prmtop` or `.parm7`, or GROMACS `.tpr` files as topology bases. |
@@ -122,7 +113,7 @@ loaded file list. Graphical VMD can prompt for a file if autodiscovery fails.
 | `-list` | No value | — | Lists views in `inputdir` without loading molecules. Without a directory, lists views in the active full configuration. Add `-result dict` for structured output. |
 | `-view` | One view ID | Full configuration's initial view | Chooses the view to open. Without a directory, switches the active full configuration's view using its existing molecules. |
 | `-result` | `message` or `dict` | `message` | Returns a readable confirmation, or structured data for scripts. |
-| `-timing` | `on` or `off` | `off` | Adds load stage timings in milliseconds; `-result dict` returns them under `timings`. Requires an input directory. |
+| `-timing` | `on` or `off` | `off` | Reports load stage timings. Requires an input directory. |
 | `-compatibility` | `strict` or `best-effort` | `strict` | Controls compatibility checks when loading a directory. Best effort reports visual omissions in `diagnostics`. |
 
 Required molecular data must pass validation under either policy.
@@ -163,19 +154,17 @@ Run these examples in the VMD Tk Console.
 
 ### Save with a topology file
 
-1. Run one of these commands after sourcing the tool.
+**PSF with autodiscovery**
 
-   **PSF with autodiscovery**
+```tcl
+portable_save {/path/to/outputdir} -psf {0 auto}
+```
 
-   ```tcl
-   portable_save {/path/to/outputdir} -psf {0 auto}
-   ```
+**Explicit topology path**
 
-   **Explicit topology path**
-
-   ```tcl
-   portable_save {/path/to/outputdir} -topology {0 {/path/to/system.prmtop}}
-   ```
+```tcl
+portable_save {/path/to/outputdir} -topology {0 {/path/to/system.prmtop}}
+```
 
 ### Load and switch views
 
@@ -194,7 +183,7 @@ Run these examples in the VMD Tk Console.
 
 ### Load in best-effort mode
 
-In the **VMD Tk Console**, message output identifies each skipped visual setting,
+Message output identifies each skipped visual setting,
 for example: `Warning: Skipped color assignment Name G: Unable to change color name`.
 Structured diagnostics retain separate `subject`, `action`, and `message` fields.
 Loading creates missing color-category entries with their saved colors in either
@@ -222,7 +211,10 @@ known gaps, and system-terminal test commands. The
 
 ## Diagnostics
 
-To measure a save, run in the **VMD Tk Console**:
+Run these timing commands in the **VMD Tk Console**. With `-result dict`,
+both commands return millisecond values in the `timings` dictionary.
+
+**Save timings**
 
 ```tcl
 portable_save outputdir -all -timing on
@@ -235,13 +227,11 @@ are zero when validation is off. Total time includes other save work, so it may
 exceed the sum of the reported stages. These are elapsed times, including buffered
 writes; they do not measure how long data takes to reach physical storage.
 
-For scripts, add `-result dict`. The `timings` dictionary contains millisecond
-values for `trajectory`, `userChannels`, `cells`, `validationReference`,
-`validation`, and `total`. Timings are returned only when requested and are not
-stored in the configuration directory.
+Save timing fields are `trajectory`, `userChannels`, `cells`,
+`validationReference`, `validation`, and `total`. Save timings are omitted
+from the configuration directory.
 
-
-To measure loading in the **VMD Tk Console**:
+**Load timings**
 
 ```tcl
 portable_load inputdir -timing on
@@ -249,11 +239,10 @@ portable_load inputdir -timing on
 
 Load timings cover preflight checks, trajectory reading, molecular metadata,
 user-channel restoration, periodic cells, appearance, and total elapsed time.
-With `-result dict`, their millisecond values are under `timings` as `preflight`,
+Load timing fields are `preflight`,
 `trajectory`, `metadata`, `userChannels`, `cells`, `appearance`, and `total`.
-Normal output is unchanged when timing is off. Reads may use the operating-system
-cache; these times do not establish cold-storage throughput.
-
+The operating-system cache can affect read timings, so they cannot establish
+cold-storage throughput.
 
 Run `python3 diagnostics/run-tests.py` from the repository root in the **system
 terminal** to prepare and run the checks automatically. Send back the `.tar.gz`
