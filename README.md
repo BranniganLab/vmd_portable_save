@@ -53,7 +53,7 @@ molecule deletion.
 2. In the same console, print the directory containing `viewmaster.tcl`. Copy the path it prints.
 
    ```tcl
-   puts [file join $env(VMDDIR) plugins noarch tcl viewmaster[package present ViewMaster]]
+   puts "$env(VMDDIR)/plugins/noarch/tcl/viewmaster[package present ViewMaster]"
    ```
 
 3. Open a **system terminal** and change to the directory from step 2.
