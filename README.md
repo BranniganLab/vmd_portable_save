@@ -35,7 +35,7 @@ Run these commands in the VMD Tk Console.
    source {/path/to/results/figure_4/load.tcl}
    ```
 
-   Keep the files together in their directory when moving or sharing a saved scene.
+Keep the files together in their directory when moving or sharing a saved scene.
 
 ## Recommended ViewMaster patch
 
