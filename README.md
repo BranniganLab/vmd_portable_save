@@ -25,7 +25,8 @@ Run these commands in the VMD Tk Console.
    portable_load {/path/to/results/figure_4}
    ```
 
-   Existing molecules are retained. Global appearance may change.
+   Molecules already open in VMD stay loaded. Loading the scene applies its
+   colors, materials, and display settings to the VMD session.
 
    Sourcing the tool registers both commands. On a machine without the tool,
    source `load.tcl` from the scene directory to load the scene and register
