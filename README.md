@@ -1,9 +1,11 @@
 # Portable VMD scenes
 
-`portable_save` saves a VMD scene as a set of files in a directory. The files
-capture the molecules and their coordinates, periodic cells, representations,
-camera and display settings, custom colors, and materials. Load the saved scene
-in another VMD session with `portable_load`.
+`portable_save` writes a self-contained set of files with the molecular data
+and visualization settings for a VMD scene. By default, it saves the current
+view. Use `-views` to include multiple views in the same directory.
+
+Pass the directory to `portable_load` to restore the scene in VMD. Use
+`portable_load -view` with a saved view ID to switch views.
 
 ## Quick start
 
