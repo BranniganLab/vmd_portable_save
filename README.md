@@ -10,7 +10,8 @@ full configuration that you can load in another VMD session.
 Run these commands in the VMD Tk Console.
 
 1. Source the tool, then save the current view and each molecule's displayed
-   frame. In this example, `portable_save` writes the files to `figure_4`.
+   frame. In this example, `portable_save` writes the files to the `figure_4`
+   directory.
 
    ```tcl
    source {/path/to/vmd_portable_save/portable_save.tcl}
