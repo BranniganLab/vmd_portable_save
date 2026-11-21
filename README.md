@@ -1,16 +1,16 @@
 # Portable VMD full configurations
 
-Save and load portable VMD scenes with molecular trajectories, periodic cells,
-representations, camera settings, custom colors, materials, and display settings.
+`portable_save` saves a VMD scene as a set of files in a directory. The files
+capture the molecules and their coordinates, periodic cells, representations,
+camera and display settings, custom colors, and materials. Together they form a
+full configuration that you can load in another VMD session.
 
 ## Quick start
 
 Run these commands in the VMD Tk Console.
 
-1. Source the tool and run `portable_save` with the path to the configuration
-   directory you want to create. In this example, VMD saves the current view
-   and each molecule's displayed frame in `figure_4`. See
-   [What the configuration directory contains](#what-the-configuration-directory-contains).
+1. Source the tool, then save the current view and each molecule's displayed
+   frame. In this example, `portable_save` writes the files to `figure_4`.
 
    ```tcl
    source {/path/to/vmd_portable_save/portable_save.tcl}
@@ -29,20 +29,8 @@ Run these commands in the VMD Tk Console.
    Sourcing the tool registers both commands. On a machine without the tool,
    source the full configuration's `load.tcl` to load it and register `portable_load`.
 
-## What the configuration directory contains
-
-- **Molecular data** in `molecules/` includes atom and bond data, trajectory
-  files with the exported coordinates, and periodic cell data for each exported
-  frame. It also includes per-atom user channels when any saved values are
-  nonzero and copies of topology files selected with `-psf` or `-topology`.
-- **Views and appearance** are stored in `views/` and `shared.tcldata`.
-  Together they preserve frame selections, representations, camera and display
-  settings, custom colors, and materials.
-- **Load files** include `manifest.tcldata`, which lists the saved molecules,
-  views, and their files, and `load.tcl`, a standalone VMD loader.
-
-Keep the directory intact when moving or sharing a full configuration. The
-loader reads its files relative to that directory.
+   Keep the files together in their directory when moving or sharing a full
+   configuration.
 
 ## Recommended ViewMaster patch
 
