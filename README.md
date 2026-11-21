@@ -1,9 +1,9 @@
-# Portable VMD full configurations
+# Portable VMD scenes
 
 `portable_save` saves a VMD scene as a set of files in a directory. The files
 capture the molecules and their coordinates, periodic cells, representations,
-camera and display settings, custom colors, and materials. Together they form a
-full configuration that you can load in another VMD session.
+camera and display settings, custom colors, and materials. Load the saved scene
+in another VMD session with `portable_load`.
 
 ## Quick start
 
@@ -18,7 +18,8 @@ Run these commands in the VMD Tk Console.
    portable_save {/path/to/results/figure_4}
    ```
 
-2. Load that same configuration directory in VMD. A new VMD session is recommended, but usually not required.
+2. Load the saved scene from the same directory. A fresh VMD session is
+   recommended. In most cases, you can also load into the current session.
 
    ```tcl
    source {/path/to/vmd_portable_save/portable_save.tcl}
@@ -28,10 +29,10 @@ Run these commands in the VMD Tk Console.
    Existing molecules are retained. Global appearance may change.
 
    Sourcing the tool registers both commands. On a machine without the tool,
-   source the full configuration's `load.tcl` to load it and register `portable_load`.
+   source `load.tcl` from the scene directory to load the scene and register
+   `portable_load`.
 
-   Keep the files together in their directory when moving or sharing a full
-   configuration.
+   Keep the files together in their directory when moving or sharing a saved scene.
 
 ## Recommended ViewMaster patch
 
@@ -66,7 +67,7 @@ portable_save outputdir [options]
 portable_save -list
 ```
 
-`outputdir` is the configuration directory to create, including its name.
+`outputdir` is the scene directory to create, including its name.
 Its parent must already exist.
 
 By default, save the current view and each molecule's displayed frame.
@@ -88,7 +89,7 @@ portable_load -list
 portable_load -view viewID
 ```
 
-`inputdir` is the saved configuration directory itself, such as
+`inputdir` is the directory containing the saved scene, such as
 `/home/user/figure_4`.
 
 ## Options
@@ -100,7 +101,7 @@ portable_load -view viewID
 | `-list` | No value | — | Lists available view IDs and notes. Use without an output directory. Add `-result dict` for structured output. Creates no files. |
 | `-result` | `message` or `dict` | `message` | Returns a readable confirmation, or structured data for scripts. |
 | `-views` | `current`, `all`, or an ordered list of saved ViewMaster IDs | `current` | Selects views. `all` includes the current view first. |
-| `-overwrite` | `on` or `off` | `off` | Accepts new or empty directories. `on` also permits replacing a version 2 or 3 configuration directory containing exactly the expected files. |
+| `-overwrite` | `on` or `off` | `off` | Accepts new or empty directories. `on` also permits replacing a version 2 or 3 scene directory containing exactly the expected files. |
 | `-all`, `-frame`, `-beg`, `-end`, `-skip` | See frame selection above | `-frame now` | Selects exported coordinates, user channels, and periodic cells together. |
 | `-timing` | `on` or `off` | `off` | Reports save stage timings. |
 | `-validate` | `on` or `off` | `off` | With `on`, reads back the staged trajectories and checks atom counts, frame counts, and coordinates before publication. |
@@ -117,8 +118,8 @@ loaded file list. Graphical VMD can prompt for a file if autodiscovery fails.
 
 | Option | Values | Default | Effect |
 | --- | --- | --- | --- |
-| `-list` | No value | — | Lists views in `inputdir` without loading molecules. Without a directory, lists views in the active full configuration. Add `-result dict` for structured output. |
-| `-view` | One view ID | Full configuration's initial view | Chooses the view to open. Without a directory, switches the active full configuration's view using its existing molecules. |
+| `-list` | No value | — | Lists views in `inputdir` without loading molecules. Without a directory, lists views in the active scene. Add `-result dict` for structured output. |
+| `-view` | One view ID | Saved scene's initial view | Chooses the view to open. Without a directory, switches the active scene's view using its existing molecules. |
 | `-result` | `message` or `dict` | `message` | Returns a readable confirmation, or structured data for scripts. |
 | `-timing` | `on` or `off` | `off` | Reports load stage timings. Requires an input directory. |
 | `-compatibility` | `strict` or `best-effort` | `strict` | Controls compatibility checks when loading a directory. Best effort reports visual omissions in `diagnostics`. |
@@ -175,7 +176,7 @@ portable_save {/path/to/outputdir} -topology {0 {/path/to/system.prmtop}}
 
 ### Load and switch views
 
-1. Load the full configuration and list its view IDs.
+1. Load the saved scene and list its view IDs.
 
    ```tcl
    portable_load {/path/to/inputdir}
@@ -236,7 +237,7 @@ writes; they do not measure how long data takes to reach physical storage.
 
 Save timing fields are `trajectory`, `userChannels`, `cells`,
 `validationReference`, `validation`, and `total`. Save timings are omitted
-from the configuration directory.
+from the scene directory.
 
 **Load timings**
 
@@ -261,7 +262,7 @@ on the returned settings, without relying on the VMD version. The thirteen-value
 layout also preserves emission RGB and emission power. Unknown layouts fail saving.
 When loading on a VMD build without those properties, strict compatibility fails;
 `-compatibility best-effort` reports each omitted property and continues restoring
-the remaining material settings. Existing nine-property configurations remain supported.
+the remaining material settings. Saved scenes with nine-property materials remain supported.
 
 XTC and TRR source trajectories are exported as DCD because VMD's XTC/TRR
 plugins are read-only. The save result reports this format fallback. Export
