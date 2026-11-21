@@ -50,28 +50,28 @@ molecule deletion.
    package require ViewMaster
    ```
 
-2. In the same console, print the directory containing `viewmaster.tcl`. Copy the path it prints.
+2. In the same console, save the ViewMaster directory in a variable.
 
    ```tcl
-   puts "$env(VMDDIR)/plugins/noarch/tcl/viewmaster[package present ViewMaster]"
+   set viewmasterDir "$env(VMDDIR)/plugins/noarch/tcl/viewmaster[package present ViewMaster]"
    ```
 
-3. Open a **system terminal** and change to the directory from step 2.
+3. Set the path to your copy of the patch.
 
-   ```bash
-   cd "/path/printed/by/VMD"
+   ```tcl
+   set patchFile {/path/to/vmd_portable_save/viewmaster-vmd2.patch}
    ```
 
-4. In the terminal, check that the patch applies cleanly. Use the path to your copy of `viewmaster-vmd2.patch`.
+4. Check that the patch applies cleanly to the installed script.
 
-   ```bash
-   patch --dry-run viewmaster.tcl < /path/to/vmd_portable_save/viewmaster-vmd2.patch
+   ```tcl
+   exec patch -d $viewmasterDir --dry-run viewmaster.tcl < $patchFile
    ```
 
-5. If the check succeeds, apply the patch in the same terminal.
+5. If the check succeeds, apply the patch.
 
-   ```bash
-   patch viewmaster.tcl < /path/to/vmd_portable_save/viewmaster-vmd2.patch
+   ```tcl
+   exec patch -d $viewmasterDir viewmaster.tcl < $patchFile
    ```
 
 6. Restart VMD to use the patched ViewMaster.
