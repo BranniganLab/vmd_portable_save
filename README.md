@@ -28,9 +28,9 @@ Run these commands in the VMD Tk Console.
    Molecules already open in VMD stay loaded. Loading the scene applies its
    colors, materials, and display settings to the VMD session.
 
-   Sourcing the tool registers both commands. On a machine without the tool,
-   source `load.tcl` from the scene directory to load the scene and register
-   `portable_load`.
+   Alternatively, load the scene by sourcing its `load.tcl` script in the
+   VMD Tk Console. This also makes `portable_load` available for switching
+   between saved views.
 
    Keep the files together in their directory when moving or sharing a saved scene.
 
