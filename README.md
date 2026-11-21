@@ -61,7 +61,7 @@ patch viewmaster.tcl < /path/to/vmd_portable_save/viewmaster-vmd2.patch
 
 ## Command syntax
 
-Run these commands in the **VMD Tk Console** after sourcing the tool.
+Run these commands in the **VMD Tk Console**.
 
 **Save**
 
