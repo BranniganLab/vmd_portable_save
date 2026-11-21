@@ -1,11 +1,8 @@
 # Portable VMD scenes
 
-`portable_save` writes a self-contained set of files with the molecular data
-and visualization settings for a VMD scene. By default, it saves the current
-view. Use `-views` to include multiple views in the same directory.
-
-Pass the directory to `portable_load` to restore the scene in VMD. Use
-`portable_load -view` with a saved view ID to switch views.
+`portable_save` writes the molecular data and visualization settings for a VMD
+scene to a self-contained directory. The scene can include one or more views,
+and you can restore it in another VMD session with `portable_load`.
 
 ## Quick start
 
