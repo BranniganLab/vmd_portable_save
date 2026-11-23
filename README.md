@@ -217,6 +217,12 @@ Structured diagnostics retain separate `subject`, `action`, and `message` fields
 Loading creates missing color-category entries with their saved colors in either
 compatibility mode. Molecule-name assignments remain limited to imported molecules.
 
+The current view preserves the session-wide RGB color ramp, including entries
+changed directly by plugins such as Blobulator. Loading restores the ramp after
+setting the color scale. Historical ViewMaster views and older configuration
+directories may have only the scale settings. A ramp size mismatch fails in
+strict mode and is reported as an omission in best-effort mode.
+
 1. Set the load policy and capture the result.
 
    ```tcl

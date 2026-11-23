@@ -82,7 +82,7 @@ proc ::portable_snapshot::check_rep_dependency {molid rep style coloring} {
     }
 }
 
-# Return current color assignments, named RGB values, and color scale settings.
+# Return current color assignments, named RGB values, scale settings, and ramp RGB values.
 proc ::portable_snapshot::capture_colors {} {
     set assignments {}
     foreach category [colorinfo categories] {
@@ -98,7 +98,12 @@ proc ::portable_snapshot::capture_colors {} {
     foreach setting {method midpoint min max} {
         dict set scale $setting [colorinfo scale $setting]
     }
-    return [dict create assignments $assignments rgb $rgb scale $scale]
+    set ramp {}
+    set limit [colorinfo max]
+    for {set index [colorinfo num]} {$index < $limit} {incr index} {
+        lappend ramp [colorinfo rgb $index]
+    }
+    return [dict create assignments $assignments rgb $rgb scale $scale ramp $ramp]
 }
 
 # Read global materials, display settings, lights, and selection macros.

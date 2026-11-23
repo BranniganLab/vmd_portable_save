@@ -427,8 +427,8 @@ proc ::portable_load::apply_shared {shared policy diagnosticsVar} {
 }
 
 # Load the global palette, limiting molecule-name assignments to imported molecules.
-# Create missing category entries with their saved colors; apply strict/best-effort
-# handling to both creation and updates, recording failures in diagnosticsVar.
+# Restore color assignments, scale settings, and any saved ramp. Create missing
+# category entries and record unsupported color operations in diagnosticsVar.
 proc ::portable_load::apply_colors {colors mapping policy diagnosticsVar} {
     upvar 1 $diagnosticsVar diagnostics
     dict for {name rgb} [dict get $colors rgb] {
@@ -454,6 +454,20 @@ proc ::portable_load::apply_colors {colors mapping policy diagnosticsVar} {
     }
     dict for {setting value} [dict get $colors scale] {
         apply_visual_with_policy $policy diagnostics "color scale $setting" {color scale $setting $value}
+    }
+    if {[dict exists $colors ramp]} {
+        # Setting the scale rebuilds the ramp, so apply the saved RGB values last.
+        apply_visual_with_policy $policy diagnostics "color ramp" {
+            set index [colorinfo num]
+            set ramp [dict get $colors ramp]
+            if {[llength $ramp] != [colorinfo max] - $index} {
+                error "The saved color ramp has a different number of entries."
+            }
+            foreach rgb $ramp {
+                color change rgb $index {*}$rgb
+                incr index
+            }
+        }
     }
 }
 

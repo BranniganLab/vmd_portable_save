@@ -55,6 +55,8 @@ proc run_load_check {temp} {
     molinfo $source set global_matrix {{{1 0 0 2} {0 1 0 3} {0 0 1 4} {0 0 0 1}}}
     color Molecule {PSF fixture} red
     color Display Background white
+    set rampIndex [expr {[colorinfo num] + 205}]
+    color change rgb $rampIndex 0.25 0.75 1.0
     display projection Orthographic
     set snapshot [::portable_snapshot::capture_current_configuration]
     set stage [file join $temp stage]
@@ -77,6 +79,7 @@ proc run_load_check {temp} {
     set before [occupied_state $existing]
     color Molecule {PSF fixture} green
     color Display Background black
+    color change rgb $rampIndex 0.0 0.0 0.0
     display projection Perspective
     set portable_load_result dict
     set loaded [source $relocated/load.tcl]
@@ -110,6 +113,7 @@ proc run_load_check {temp} {
         $sel delete
     }
     assert {[colorinfo category Display Background] eq "white"}
+    assert {[colorinfo rgb $rampIndex] eq {0.25 0.75 1.0}}
     assert {[colorinfo category Molecule {PSF fixture}] eq "red"}
     assert {[display get projection] eq "Orthographic"}
     portable_view show current
