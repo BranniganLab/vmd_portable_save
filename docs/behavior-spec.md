@@ -53,9 +53,10 @@ colors remain per-view. Preserve clipping planes on the representations where
 VMD stores them. Report unavailable historical clipping data.
 
 Measurement labels, custom drawn graphics (including cell-box outlines), volumetric
-data, thumbnails, and a GUI save macro are outside v1. If a selected representation
-requires excluded data, saving fails with an explanation rather than exporting a
-broken representation. Excluded independent annotations are reported as omitted.
+data, orbital data, thumbnails, and a GUI save macro are outside v1. Saving
+omits representations that require volumetric or orbital data and warns about
+the affected molecule and representation. Supported content is still saved.
+Excluded independent annotations are reported as omitted.
 
 ## Public interface
 

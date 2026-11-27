@@ -22,9 +22,6 @@ proc ::portable_snapshot::capture_live_view {} {
         if {[llength [graphics $molid list]]} {
             lappend diagnostics [omission GRAPHICS $molid "Custom graphics on molecule $molid"]
         }
-        if {$volumeCount > 0} {
-            lappend diagnostics [omission VOLUME $molid "Volumetric data on molecule $molid"]
-        }
         if {$atomCount == 0 && $volumeCount == 0} {
             continue
         }
@@ -73,13 +70,12 @@ proc ::portable_snapshot::capture_rep {molid rep enabled planeCount} {
         clipPlanes $planes]
 }
 
-# Reject a retained representation that needs excluded molecular data.
-proc ::portable_snapshot::check_rep_dependency {molid rep style coloring} {
-    if {[string tolower [lindex $style 0]] in {isosurface volumeslice volumesurface fieldlines orbital} ||
-        [string tolower [lindex $coloring 0]] eq "volume"} {
-        return -code error -errorcode {PORTABLE_SNAPSHOT CAPABILITY} \
-            "Molecule $molid representation $rep ($style, $coloring) requires excluded volumetric or orbital data."
-    }
+# Return whether a representation's style or coloring requires excluded data.
+proc ::portable_snapshot::rep_requires_volume_or_orbitals {rep} {
+    set style [string tolower [lindex [dict get $rep style] 0]]
+    set coloring [string tolower [lindex [dict get $rep color] 0]]
+    return [expr {$style in {isosurface volumeslice volumesurface fieldlines orbital} ||
+        $coloring eq "volume"}]
 }
 
 # Return current color assignments, named RGB values, scale settings, and ramp RGB values.
@@ -867,33 +863,47 @@ proc ::portable_snapshot::capture_views {{request current}} {
     set localIDs {}
     set rawViews {}
     set diagnostics {}
+    set reportedVolumes {}
     foreach id [dict keys $selected] {
         if {$id eq "current"} {
             set raw [capture_live_view]
         } else {
             set raw [::portable_viewmaster::capture_saved $id]
         }
-        dict set rawViews $id $raw
         lappend diagnostics {*}[dict get $raw diagnostics]
         dict for {molid state} [dict get $raw molecules] {
-            if {![dict get $state displayed] || [dict exists $localIDs $molid]} {
-                continue
+            lassign [molinfo $molid get {name numatoms numframes numvolumedata}] name atomCount frameCount volumeCount
+            if {$volumeCount > 0 && ![dict exists $reportedVolumes $molid]} {
+                lappend diagnostics [omission VOLUME $molid "Volumetric data on molecule $molid ($name)"]
+                dict set reportedVolumes $molid 1
             }
+            set reps {}
+            set enabled 0
+            set index -1
             foreach rep [dict get $state reps] {
+                incr index
                 if {[dict get $rep enabled]} {
-                    lassign [molinfo $molid get {name numatoms numframes}] name atomCount frameCount
-                    if {$atomCount > 0} {
-                        set localID m[dict size $molecules]
-                        dict set localIDs $molid $localID
-                        dict set molecules $localID [dict create sourceMolid $molid name $name \
-                            atomCount $atomCount frameCount $frameCount]
-                    } else {
-                        check_rep_dependency $molid 0 [dict get $rep style] [dict get $rep color]
-                    }
-                    break
+                    set enabled 1
                 }
+                if {[rep_requires_volume_or_orbitals $rep]} {
+                    set subject "$id molecule $molid representation $index"
+                    set style [dict get $rep style]
+                    set coloring [dict get $rep color]
+                    lappend diagnostics [omission REP_DEPENDENCY $subject \
+                        "Volumetric or orbital representation $index ($style, $coloring) on molecule $molid ($name) in view $id"]
+                    continue
+                }
+                lappend reps $rep
+            }
+            dict set raw molecules $molid reps $reps
+            if {$atomCount > 0 && [dict get $state displayed] && $enabled && ![dict exists $localIDs $molid]} {
+                set localID m[dict size $molecules]
+                dict set localIDs $molid $localID
+                dict set molecules $localID [dict create sourceMolid $molid name $name \
+                    atomCount $atomCount frameCount $frameCount]
             }
         }
+        dict set rawViews $id $raw
     }
 
     set views {}
@@ -909,11 +919,6 @@ proc ::portable_snapshot::capture_views {{request current}} {
             if {($count == 0 && $frame != -1) || ($count > 0 && ($frame < 0 || $frame >= $count))} {
                 return -code error -errorcode {PORTABLE_SNAPSHOT MAPPING} \
                     "Unavailable frame $frame for molecule $molid in $id."
-            }
-            set index 0
-            foreach rep [dict get $state reps] {
-                check_rep_dependency $molid $index [dict get $rep style] [dict get $rep color]
-                incr index
             }
             dict set states $localID $state
         }

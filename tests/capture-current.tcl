@@ -27,6 +27,58 @@ proc live_state {molid} {
         [colorinfo category Display Background] [material settings Opaque]]
 }
 
+# Check volume and orbital omissions through public save and load commands.
+proc verify_dependency_omissions {temp molid} {
+    set dx $temp/grid.dx
+    set channel [open $dx w]
+    puts $channel {object 1 class gridpositions counts 2 2 2
+origin 0 0 0
+delta 1 0 0
+delta 0 1 0
+delta 0 0 1
+object 2 class gridconnections counts 2 2 2
+object 3 class array type double rank 0 items 8 data follows
+0 1 2
+3 4 5
+6 7
+attribute "dep" string "positions"
+object "grid" class field
+component "positions" value 1
+component "connections" value 2
+component "data" value 3}
+    close $channel
+    set volume [mol new $dx type dx waitfor all]
+    assert {[molinfo $volume get numvolumedata] == 1}
+    if {[molinfo $volume get numreps] == 0} {
+        mol addrep $volume
+    }
+    mol modstyle 0 $volume Isosurface
+    mol modstyle 1 $molid Isosurface
+    mol addrep $molid
+    mol modstyle 2 $molid Orbital
+    set before [live_state $molid]
+
+    set result [portable_save $temp/config -result dict]
+    set omissions {}
+    foreach diagnostic [dict get $result diagnostics] {
+        dict lappend omissions [dict get $diagnostic code] [dict get $diagnostic subject]
+    }
+    assert {[dict get $omissions VOLUME] eq [list $volume]}
+    assert {[dict get $omissions REP_DEPENDENCY] eq [list \
+        "current molecule $molid representation 1" "current molecule $molid representation 2" \
+        "current molecule $volume representation 0"]}
+    set message [portable_save $temp/message]
+    assert {[string match "*Warning: Volumetric data on molecule $volume*" $message]}
+    assert {[string match "*Warning: Volumetric or orbital representation 2*" $message]}
+    assert {[live_state $molid] eq $before}
+
+    set loaded [portable_load $temp/config -result dict]
+    set restored [dict get $loaded molecules m0]
+    assert {[molinfo $restored get numvolumedata] == 0}
+    assert {[molinfo $restored get numreps] == 1}
+    assert {[molinfo $restored get {{rep 0}}] eq [molinfo $molid get {{rep 0}}]}
+}
+
 # Populate a fresh VMD session and check capture results and scene preservation.
 # Raise an error on any failed assertion.
 proc run_capture_check {} {
@@ -113,12 +165,15 @@ proc run_capture_check {} {
         rename ::fixture_display ::display
     }
     assert {[live_state $visible] eq $before}
-    mol modstyle 1 $visible Isosurface
-    set before [live_state $visible]
-    set failed [catch {::portable_snapshot::capture_current_configuration} reason options]
-    assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT CAPABILITY}}
-    assert {[string match {*representation 1*volumetric*} $reason]}
-    assert {[live_state $visible] eq $before}
+    set channel [file tempfile temp]
+    close $channel
+    file delete -- $temp
+    file mkdir $temp
+    try {
+        verify_dependency_omissions $temp $visible
+    } finally {
+        file delete -force -- $temp
+    }
     assert {$::ViewMaster::viewlist eq {5} && $::ViewMaster::states(5,note) eq "fixture"}
 }
 

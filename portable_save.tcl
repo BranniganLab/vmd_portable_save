@@ -62,7 +62,11 @@ proc ::portable_save {args} {
         set message "Saved views [join $views {, }] to $destination"
     }
     foreach diagnostic $diagnostics {
-        append message "\n[dict get $diagnostic message]"
+        append message "\n"
+        if {[dict get $diagnostic action] eq "omit"} {
+            append message "Warning: "
+        }
+        append message [dict get $diagnostic message]
     }
     if {$timing} {
         append message "\nSave timings (milliseconds):"

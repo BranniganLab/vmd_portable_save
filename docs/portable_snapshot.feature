@@ -242,8 +242,8 @@ Feature: Portable molecular state snapshots
   Scenario: A selected representation depends on excluded data
     Given a selected view contains a representation requiring volumetric data
     When I save that view
-    Then saving fails with the affected representation and dependency
-    And no apparently complete bundle is published
+    Then saving warns about the affected molecule and representation
+    And the configuration directory contains the supported content
 
   @end_to_end
   Scenario: Validate the supported workflow and report actual coverage

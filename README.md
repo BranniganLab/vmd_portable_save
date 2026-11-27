@@ -100,6 +100,12 @@ portable_save outputdir -beg 10 -end 100            ;# frames 10 through 100
 portable_save outputdir -beg 10 -end 100 -skip 5     ;# frames 10, 15, 20, ... 100
 ```
 
+Saving warns when a selected view contains volumetric data or representations
+that require volumetric or orbital data. The configuration preserves supported
+molecular data and representations and omits each dependent representation in
+full, including representations colored by volume. With `-result dict`, the
+warnings are available in `diagnostics`.
+
 **Load**
 
 ```text
