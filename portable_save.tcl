@@ -51,27 +51,27 @@ Options
                               zero-based frame, or all loaded frames.
   -beg index                  First frame of an inclusive range (default 0).
   -end index|last             Last frame of an inclusive range (default last).
-  -skip stride                Positive integer stride (default 1).
+                              Either or both bounds can define a range.
+  -skip stride                Frame interval, a positive integer (default 1).
+                              With no frame or range specified, start at frame 0.
   -psf mapping                Dictionary of VMD molecule IDs to auto or
                               absolute PSF paths (default empty).
   -topology mapping           Dictionary of VMD molecule IDs to auto or absolute
                               PSF, AMBER prmtop/parm7, or GROMACS tpr paths
-                              (default empty).
+                              (default empty). Use either -psf or -topology
+                              for each molecule.
   -overwrite on|off           Allow replacing a recognized configuration
-                              directory (default off).
+                              directory (default off). All on/off options
+                              accept Tcl booleans.
   -validate on|off            Read back and verify exported trajectories before
                               publication (default off).
   -timing on|off              Report save stage timings in milliseconds (default off).
   -result message|dict        Return readable text or structured data (default message).
   -help                       Show this help. Use alone.
 
-Use one frame selector: -all, -frame, or a range with -beg and/or -end.
-With -skip alone, stride over all loaded frames.
-Use each molecule ID in at most one topology mapping.
-Boolean options also accept true/false, yes/no, and 1/0.
-
 Examples
   portable_save outputdir -all
+  portable_save outputdir -frame 10
   portable_save outputdir -beg 10 -end 100 -skip 5
   portable_save -list} ::portable_snapshot::run_save $args
 }
