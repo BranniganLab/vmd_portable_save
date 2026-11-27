@@ -215,6 +215,13 @@ portable_save {/path/to/outputdir} -topology {0 {/path/to/system.prmtop}}
    portable_load -view viewmaster:1
    ```
 
+### Labels and measurements
+
+The configuration stores atom labels and bond, angle, and dihedral measurements
+as shared scene state. Loading restores their visibility, text offsets, and
+atom label formats, including labels that reference multiple molecules.
+Saving reports omitted spring labels and labels that reference deleted molecules.
+
 ### OpenGL viewport and axes
 
 Loading a full configuration restores the axes location and the saved OpenGL

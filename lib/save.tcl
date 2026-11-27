@@ -2,7 +2,7 @@
 namespace eval ::portable_snapshot {}
 
 # Return inclusion metadata, current view, shared settings, and omission diagnostics.
-# Read the live VMD scene without changing it. Unsupported rep dependencies raise an error.
+# Read the live VMD scene without changing it and report omitted content.
 proc ::portable_snapshot::capture_current_configuration {} {
     set snapshot [capture_views current]
     dict set snapshot view [dict get $snapshot views current]
@@ -36,13 +36,25 @@ proc ::portable_snapshot::capture_live_view {} {
             active $active frame $frame transforms $transforms reps $reps]
     }
 
-    foreach category {Atoms Bonds Angles Dihedrals Springs} {
-        if {[llength [label list $category]]} {
-            lappend diagnostics [omission LABELS $category "Measurement labels in $category"]
+    return [dict create molecules $viewMolecules colors [capture_colors] diagnostics $diagnostics]
+}
+
+# Read shared labels in category order, retaining their live molecule and atom IDs.
+proc ::portable_snapshot::capture_labels {} {
+    set labels {}
+    foreach category {Atoms Bonds Angles Dihedrals} {
+        set index 0
+        foreach entry [label list $category] {
+            set record [dict create category $category atoms [lrange $entry 0 end-2] \
+                visibility [lindex $entry end] offset [label textoffset $category $index]]
+            if {$category eq "Atoms"} {
+                dict set record format [label textformat $category $index]
+            }
+            lappend labels $record
+            incr index
         }
     }
-
-    return [dict create molecules $viewMolecules colors [capture_colors] diagnostics $diagnostics]
+    return $labels
 }
 
 # Build an omission diagnostic from a code, affected subject, and description.
@@ -906,6 +918,47 @@ proc ::portable_snapshot::capture_views {{request current}} {
         dict set rawViews $id $raw
     }
 
+    set labels {}
+    set labelStates {}
+    set liveMolecules [molinfo list]
+    foreach record [capture_labels] {
+        foreach ref [dict get $record atoms] {
+            set molid [lindex $ref 0]
+            if {$molid ni $liveMolecules} {
+                set category [dict get $record category]
+                lappend diagnostics [omission LABELS $category "$category label referencing deleted molecule $molid"]
+                break
+            }
+        }
+        if {$molid ni $liveMolecules} {
+            continue
+        }
+        set refs {}
+        foreach ref [dict get $record atoms] {
+            lassign $ref molid atom
+            if {![dict exists $localIDs $molid]} {
+                lassign [molinfo $molid get {name numatoms numframes}] name atomCount frameCount
+                set localID m[dict size $molecules]
+                dict set localIDs $molid $localID
+                dict set molecules $localID [dict create sourceMolid $molid name $name \
+                    atomCount $atomCount frameCount $frameCount]
+            }
+            set localID [dict get $localIDs $molid]
+            lappend refs [list $localID $atom]
+            if {![dict exists $labelStates $localID]} {
+                lassign [molinfo $molid get {displayed fixed active frame}] displayed fixed active frame
+                set transforms [molinfo $molid get {rotate_matrix center_matrix scale_matrix global_matrix}]
+                dict set labelStates $localID [dict create displayed $displayed fixed $fixed \
+                    active $active frame $frame transforms $transforms reps {}]
+            }
+        }
+        dict set record atoms $refs
+        lappend labels $record
+    }
+    if {[llength [label list Springs]]} {
+        lappend diagnostics [omission LABELS Springs "Spring labels"]
+    }
+
     set views {}
     dict for {id raw} $rawViews {
         set states {}
@@ -922,10 +975,14 @@ proc ::portable_snapshot::capture_views {{request current}} {
             }
             dict set states $localID $state
         }
-        dict set views $id [dict create molecules $states colors [dict get $raw colors]]
+        dict set views $id [dict create molecules [dict merge $labelStates $states] colors [dict get $raw colors]]
+    }
+    set shared [capture_shared]
+    if {[llength $labels]} {
+        dict set shared labels $labels
     }
     return [dict create molecules $molecules views $views catalog [dict values $selected] \
-        shared [capture_shared] diagnostics $diagnostics]
+        shared $shared diagnostics $diagnostics]
 }
 
 # List real entries, including dotfiles, in a destination or staging directory.

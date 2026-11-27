@@ -173,6 +173,7 @@ proc check_views {temp} {
     assert {[lsort -stride 2 -index 0 [array get ::ViewMaster::states]] eq $pluginState}
     assert {[list [molinfo list] [molinfo $a get frame] [colorinfo category Display Background]] eq $scene}
 
+    label add Bonds $a/0 $b/1
     set savedBundle [file join $temp saved]
     set allBundle [file join $temp all]
     set result [portable_save $savedBundle -all -result dict -views {viewmaster:5 viewmaster:3 viewmaster:5}]
@@ -189,6 +190,7 @@ proc check_views {temp} {
     assert {$rejected && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT MAPPING}}
     namespace delete ::ViewMaster
     package forget ViewMaster
+    label delete Bonds all
     mol delete all
 
     set before [molinfo list]
@@ -205,6 +207,10 @@ proc check_views {temp} {
     set beta [dict get $result molecules m0]
     set alpha [dict get $result molecules m1]
     assert {$beta != $b && $alpha != $a}
+    set labels [label list Bonds]
+    assert {[llength $labels] == 1}
+    set refs [lrange [lindex $labels 0] 0 1]
+    assert {[lsort $refs] eq [lsort [list [list $alpha 0] [list $beta 1]]]}
     assert {[molinfo $beta get {displayed frame numframes}] eq {1 2 3}}
     assert {[mol showperiodic $beta 0] eq "xX" && [mol numperiodic $beta 0] == 2}
     set selection [atomselect $beta all frame 2]
@@ -217,6 +223,8 @@ proc check_views {temp} {
         [lindex [dict get $chosen views viewmaster:5 molecules m0 transforms] 3]}
     set before [molinfo list]
     portable_load -view viewmaster:3
+    assert {[llength [label list Bonds]] == 1}
+    assert {[lrange [lindex [label list Bonds] 0] 0 1] eq $refs}
     assert {[molinfo list] eq $before}
     assert {[molinfo $alpha get {displayed frame numframes}] eq {1 0 3}}
     assert {[molinfo $alpha get a] == 30 && [molinfo $alpha get gamma] == 95}

@@ -293,11 +293,56 @@ proc ::portable_format::validate_configuration_records {root {readerCheck {}}} {
         }
         dict set molecules $id [validate_molecule_records $root $id $entry $version $readerCheck]
     }
+    if {[dict exists $shared labels]} {
+        validate_label_records [dict get $shared labels] $molecules
+    }
     dict for {id view} $views {
         validate_view_record $view $molecules
     }
     check_inventory $root $manifest
     return [dict create manifest $manifest catalog $catalog molecules $molecules views $views shared $shared]
+}
+
+# Validate label categories, atom references, visibility, and text properties.
+proc ::portable_format::validate_label_records {labels molecules} {
+    set widths {Atoms 1 Bonds 2 Angles 3 Dihedrals 4}
+    set seen {}
+    if {[catch {llength $labels}]} {
+        fail DATA "Invalid label records."
+    }
+    foreach record $labels {
+        require_keys $record {category atoms visibility offset} label
+        set category [dict get $record category]
+        set atoms [dict get $record atoms]
+        if {![dict exists $widths $category] || [catch {llength $atoms} count] ||
+            $count != [dict get $widths $category] || [dict get $record visibility] ni {show hide}} {
+            fail DATA "Invalid label category, atom count, or visibility."
+        }
+        set refs {}
+        foreach ref $atoms {
+            if {[catch {llength $ref} count] || $count != 2} {
+                fail DATA "Invalid atom reference in $category label."
+            }
+            lassign $ref id index
+            if {![dict exists $molecules $id] || ![string is integer -strict $index] ||
+                $index < 0 || $index >= [dict get $molecules $id entry atomCount]} {
+                fail DATA "Invalid atom reference in $category label."
+            }
+            lappend refs [list $id [expr {int($index)}]]
+        }
+        if {[dict exists $seen $category $refs] || [dict exists $seen $category [lreverse $refs]]} {
+            fail DATA "Duplicate $category label."
+        }
+        dict set seen $category $refs 1
+        set offset [dict get $record offset]
+        if {[catch {llength $offset}]} {
+            fail DATA "Invalid text offset in $category label."
+        }
+        require_finite_numbers $offset 2 "$category label text offset"
+        if {$category eq "Atoms"} {
+            require_keys $record {format} label
+        }
+    }
 }
 
 # Validate a view's molecule references, frames, transforms, and rep records.

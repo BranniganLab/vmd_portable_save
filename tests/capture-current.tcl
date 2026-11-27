@@ -77,6 +77,71 @@ component "data" value 3}
     assert {[molinfo $restored get numvolumedata] == 0}
     assert {[molinfo $restored get numreps] == 1}
     assert {[molinfo $restored get {{rep 0}}] eq [molinfo $molid get {{rep 0}}]}
+    label delete Atoms 1
+    dict for {id imported} [dict get $loaded molecules] {
+        mol delete $imported
+    }
+}
+
+# Verify remapped labels, label-only molecules, and preservation of existing labels.
+proc verify_label_round_trip {temp visible disabled} {
+    label textformat Atoms 0 {atom {%a}}
+    label textoffset Atoms 0 {0.25 -0.5}
+    label hide Atoms 0
+    label add Bonds $visible/0 $disabled/1
+    label textoffset Bonds 0 {0.5 0.25}
+    label add Angles $visible/0 $visible/1 $disabled/0
+    label add Dihedrals $visible/0 $visible/1 $disabled/1 $disabled/0
+    label addspring $visible 0 1 1
+
+    foreach category {Atoms Bonds Angles Dihedrals} {
+        set original($category) [lindex [label list $category] 0]
+        set count($category) [llength [label list $category]]
+    }
+    set springCount [llength [label list Springs]]
+    set saved [portable_save $temp/labels -result dict]
+    assert {[lsearch -exact [lmap entry [dict get $saved diagnostics] {dict get $entry subject}] Springs] >= 0}
+    set loaded [portable_load $temp/labels -result dict]
+    set mapping {}
+    dict for {id molid} [dict get $loaded molecules] {
+        dict set mapping [lindex [molinfo $molid get name] 0] $molid
+    }
+    set importedVisible [dict get $mapping {Visible molecule}]
+    set importedDisabled [dict get $mapping {Disabled reps}]
+    assert {![mol showrep $importedDisabled 0]}
+    foreach category {Atoms Bonds Angles Dihedrals} {
+        set labels [label list $category]
+        assert {[llength $labels] == $count($category) * 2}
+        assert {[lindex $labels 0] eq $original($category)}
+        set refs [lmap ref [lrange $original($category) 0 end-2] {
+            lassign $ref molid atom
+            list [expr {$molid == $visible ? $importedVisible : $importedDisabled}] $atom
+        }]
+        set restored [lindex $labels $count($category)]
+        set restoredRefs [lrange $restored 0 end-2]
+        assert {$restoredRefs eq $refs || $restoredRefs eq [lreverse $refs]}
+        assert {[lindex $restored end] eq [lindex $original($category) end]}
+        assert {[label textoffset $category $count($category)] eq [label textoffset $category 0]}
+    }
+    assert {[label textformat Atoms $count(Atoms)] eq {atom {%a}}}
+    assert {[llength [label list Springs]] == $springCount}
+    portable_view show current
+    assert {[llength [label list Atoms]] == 2 * $count(Atoms)}
+
+    set path $temp/labels/shared.tcldata
+    set shared [::portable_load::read_data $path]
+    set records [dict get $shared labels]
+    set record [lindex $records 0]
+    dict set record atoms {{m0 999}}
+    lset records 0 $record
+    dict set shared labels $records
+    set channel [open $path w]
+    puts $channel $shared
+    close $channel
+    set before [molinfo list]
+    set failed [catch {portable_load $temp/labels} message options]
+    assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT DATA}}
+    assert {[molinfo list] eq $before}
 }
 
 # Populate a fresh VMD session and check capture results and scene preservation.
@@ -145,7 +210,7 @@ proc run_capture_check {} {
     assert {[dict get $rep clipPlanes 0 status] == 1}
     assert {[dict get [lindex $reps 1] clipPlanes 0 status] == 0}
     set diagnostics [dict get $snapshot diagnostics]
-    assert {[lmap entry $diagnostics {dict get $entry code}] eq {GRAPHICS LABELS}}
+    assert {[lmap entry $diagnostics {dict get $entry code}] eq {GRAPHICS}}
     assert {[dict get $snapshot view colors assignments Display Background] eq "white"}
     assert {[dict get $snapshot shared display projection] eq "Orthographic"}
     assert {[dict get $snapshot shared display lights 0 enabled] eq "off"}
@@ -171,6 +236,7 @@ proc run_capture_check {} {
     file mkdir $temp
     try {
         verify_dependency_omissions $temp $visible
+        verify_label_round_trip $temp $visible $disabled
     } finally {
         file delete -force -- $temp
     }

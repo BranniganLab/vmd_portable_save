@@ -52,7 +52,11 @@ These include supported projection, lighting, ambient occlusion, shadows, and de
 colors remain per-view. Preserve clipping planes on the representations where
 VMD stores them. Report unavailable historical clipping data.
 
-Measurement labels, custom drawn graphics (including cell-box outlines), volumetric
+Atom labels and bond, angle, and dihedral measurements are shared across views.
+They retain their atom references, visibility, offsets, and atom label formats.
+Spring labels are reported as omitted.
+
+Custom drawn graphics (including cell-box outlines), volumetric
 data, orbital data, thumbnails, and a GUI save macro are outside v1. Saving
 omits representations that require volumetric or orbital data and warns about
 the affected molecule and representation. Supported content is still saved.

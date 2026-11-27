@@ -577,6 +577,49 @@ proc ::portable_load::apply_view {view mapping policy diagnosticsVar} {
     }
 }
 
+# Restore labels on imported molecules. Remove a partially configured label on error.
+proc ::portable_load::apply_labels {labels mapping policy diagnosticsVar} {
+    upvar 1 $diagnosticsVar diagnostics
+    set restored {}
+    try {
+        foreach record $labels {
+            set category [dict get $record category]
+            set atoms {}
+            foreach ref [dict get $record atoms] {
+                lassign $ref id index
+                lappend atoms "[dict get $mapping $id]/[expr {int($index)}]"
+            }
+            apply_visual_with_policy $policy diagnostics "$category label [join $atoms { }]" {
+                set index [llength [label list $category]]
+                try {
+                    label add $category {*}$atoms
+                    if {[llength [label list $category]] != $index + 1} {
+                        error "VMD did not create the label."
+                    }
+                    label textoffset $category $index [dict get $record offset]
+                    if {$category eq "Atoms"} {
+                        label textformat $category $index [dict get $record format]
+                    }
+                    if {[dict get $record visibility] eq "hide"} {
+                        label hide $category $index
+                    }
+                    lappend restored [list $category $index]
+                } on error {message options} {
+                    if {[llength [label list $category]] > $index} {
+                        label delete $category $index
+                    }
+                    return -options $options $message
+                }
+            }
+        }
+    } on error {message options} {
+        foreach entry [lreverse $restored] {
+            label delete {*}$entry
+        }
+        return -options $options $message
+    }
+}
+
 # Load application workflow: preflight, reconstruct, restore appearance, register active state.
 namespace eval ::portable_load {}
 
@@ -640,6 +683,9 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}}} {
         timed $timingTarget appearance {
             apply_shared [dict get $bundle shared] $policy diagnostics
             apply_view [dict get $bundle views $viewID] $mapping $policy diagnostics
+            if {[dict exists $bundle shared labels]} {
+                apply_labels [dict get $bundle shared labels] $mapping $policy diagnostics
+            }
         }
     } on error {message options} {
         foreach molid [molinfo list] {
