@@ -18,6 +18,22 @@ and Windows remain unverified.
 | `save-safety.tcl` | Passed. Checked destination protection, overwrite, rollback after forced staging and publication errors, and strict and best-effort load behavior. |
 | `load-validation.tcl` | Passed. Checks version 2 dense and version 3 dense/sparse values, finite extremes, NaN/infinity rejection before assignment in the final frame, truncation, extra data, invalid sparse counts/indices, and preservation of existing molecules/selections on failure. |
 
+## OpenGL scene verification
+
+All 17 standard checks passed on macOS 14.5 arm64 with VMD 1.9.4a57.
+The round trips covered display settings, labels and measurements, and ordered
+Tcl graphics, including graphics-only configurations. The ViewMaster check
+switched between saved visibility and transforms. The occupied-workspace
+checks preserved existing molecules, labels, and graphics. Compatibility
+checks covered older configuration records, strict errors, best-effort
+omissions, and malformed scene records.
+
+A separate graphical round trip used two VMD processes with startup preferences
+disabled and the Apple M2 Max OpenGL renderer. Saving recorded axes `Off`,
+a viewport of 840 × 480, and stage location `Origin`. The receiving session
+started with axes `LowerLeft` and a 1024 × 1024 viewport. Reloading restored
+`Off`, 840 × 480, and `Origin`.
+
 ## Run the local checks
 
 Run from the repository root in the **system terminal** (requires Python 3):

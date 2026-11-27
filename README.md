@@ -234,13 +234,16 @@ Saving reports omitted spring labels and labels that reference deleted molecules
 ### OpenGL viewport and axes
 
 Loading a full configuration restores the axes location and the saved OpenGL
-viewport width and height. The window system may constrain the realized size.
-Older configuration directories without these settings retain the receiving
-session's axes location and viewport size.
+viewport width and height. The window system may constrain the realized size
+and aspect ratio. These settings apply to the whole VMD session, including when
+you load into an occupied workspace. Older configuration directories without
+these fields retain the receiving session's axes location and viewport size.
 
 Full configurations also restore the stage location, size, and panel count,
 stereo mode and eye swap, culling, render mode, FPS overlay, and label text size
-and thickness. These settings apply to all views in the configuration.
+and thickness. These settings apply to all views in the configuration. If the
+receiving VMD cannot apply a saved visual setting, strict mode reports an error
+and best-effort mode reports the omission and continues.
 
 ### Load in best-effort mode
 

@@ -241,12 +241,78 @@ proc check_safety {temp} {
     }
 }
 
+# Exercise compatibility policies and records that predate shared scene settings.
+proc check_scene_compatibility {temp} {
+    set original [mol new tests/fixtures/one-atom.xyz type xyz waitfor all]
+    graphics $original point {1 2 3}
+    set originalGraphics [graphics $original info 0]
+    axes location Off
+    display resize 840 480
+    stage location Origin
+    display fps on
+    set directory $temp/scene-compatibility
+    portable_save $directory
+    set path $directory/shared.tcldata
+    set saved [::portable_load::read_data $path]
+    set unsupported $saved
+    dict set unsupported display stereo UnsupportedStereoMode
+    set commands [dict get $unsupported graphics m0]
+    lappend commands {material PortableMissingGraphicsMaterial}
+    dict set unsupported graphics m0 $commands
+    write_test_file $path $unsupported
+
+    axes location LowerLeft
+    set before [molinfo list]
+    set failed [catch {portable_load $directory} message options]
+    assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT CAPABILITY}}
+    assert {[string match {Cannot load display stereo*} $message]}
+    assert {[molinfo list] eq $before && [axes location] eq "LowerLeft"}
+
+    dict set unsupported display stereo [dict get $saved display stereo]
+    write_test_file $path $unsupported
+    set failed [catch {portable_load $directory} message options]
+    assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT CAPABILITY}}
+    assert {[string match {Cannot load m0 custom graphics*} $message]}
+    assert {[molinfo list] eq $before}
+
+    dict set unsupported display stereo UnsupportedStereoMode
+    write_test_file $path $unsupported
+    set loaded [portable_load $directory -compatibility best-effort -result dict]
+    set imported [dict get $loaded molecules m0]
+    set subjects [lmap entry [dict get $loaded diagnostics] {dict get $entry subject}]
+    assert {"display stereo" in $subjects && "m0 custom graphics" in $subjects}
+    assert {[axes location] eq "Off" && [stage location] eq "Origin"}
+    assert {![llength [graphics $imported list]]}
+    assert {[graphics $original list] eq {0} && [graphics $original info 0] eq $originalGraphics}
+    mol delete $imported
+
+    set legacy [dict remove $saved graphics labels]
+    foreach key {axes size stereo stereoswap culling rendermode fps
+        {stage location} {stage size} {stage panels} {label textsize} {label textthickness}} {
+        dict unset legacy display $key
+    }
+    write_test_file $path $legacy
+    axes location LowerLeft
+    display resize 640 640
+    stage location Off
+    display fps off
+    set loaded [portable_load $directory -result dict]
+    set imported [dict get $loaded molecules m0]
+    assert {[axes location] eq "LowerLeft" && [display get size] eq {640 640}}
+    assert {[stage location] eq "Off" && [display get fps] eq "off"}
+    assert {[graphics $original info 0] eq $originalGraphics}
+    mol delete $imported
+    mol delete $original
+    file delete -force -- $directory
+}
+
 if {[catch {
     set channel [file tempfile temp]
     close $channel
     file delete -- $temp
     file mkdir $temp
     try {
+        check_scene_compatibility $temp
         check_safety $temp
     } finally {
         file delete -force -- $temp
