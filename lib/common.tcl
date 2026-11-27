@@ -1,6 +1,18 @@
 # Shared command utilities; sourcing defines helpers without VMD operations.
 namespace eval ::portable_common {}
 
+# Return standalone help or run the operation, adding a help hint to argument errors.
+proc ::portable_common::run_command {command help operation arguments} {
+    if {$arguments in {{} -help}} {
+        return $help
+    }
+    try {
+        $operation {*}$arguments
+    } trap {PORTABLE_SNAPSHOT ARGUMENT} {message options} {
+        return -options $options "$message\nRun $command -help for usage."
+    }
+}
+
 # Raise a categorized tool error with the supplied message.
 proc ::portable_common::fail {code message} {
     return -code error -errorcode [list PORTABLE_SNAPSHOT $code] $message

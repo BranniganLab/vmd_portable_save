@@ -40,7 +40,7 @@ proc check_save_timings {folder} {
     set result [portable_save [file join $folder timing-off] -timing 0 -result dict]
     assert {![dict exists $result timings]}
     assert {[catch {portable_save [file join $folder invalid-timing] -timing invalid} message]}
-    assert {$message eq "Use -timing on or off."}
+    assert {$message eq "Use -timing on or off.\nRun portable_save -help for usage."}
     assert {[catch {portable_save -list -timing 1}]}
 }
 
@@ -67,7 +67,7 @@ proc check_boolean_options {folder} {
             set path [file join $folder invalid-boolean]
             assert {[catch {portable_save $path $option $invalid} message options]}
             assert {[dict get $options -errorcode] eq {PORTABLE_SNAPSHOT ARGUMENT}}
-            assert {$message eq "Use $option on or off."}
+            assert {$message eq "Use $option on or off.\nRun portable_save -help for usage."}
             assert {![file exists $path]}
         }
     }
@@ -107,7 +107,7 @@ proc check_current_frame {folder} {
     assert {[dict get $manifest molecules m0 frameCount] == 1}
     assert {[file size [file join $single molecules m0 cells.bin]] == 48}
     assert {[catch {portable_save [file join $folder invalid] -frame invalid} message]}
-    assert {$message eq "Use -frame now or -frame with a nonnegative index."}
+    assert {$message eq "Use -frame now or -frame with a nonnegative index.\nRun portable_save -help for usage."}
     foreach selectionArgs {{-frame now} {-all} {-beg 1 -end 2} {-frame 2} {-beg 1} {-end 1} {-all -skip 2} {-beg 1 -end 2 -skip 2} {-skip 5}} expected {1 3 2 1 2 2 2 1 1} {
         set target [file join $folder range$expected-[join $selectionArgs _]]
         portable_save $target {*}$selectionArgs -validate 1

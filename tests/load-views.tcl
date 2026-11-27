@@ -266,10 +266,14 @@ proc check_views {temp} {
         assert {$rejected && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT ARGUMENT}}
     }
     assert {[llength [portable_load -list -result dict]] == 3}
+    rename ::portable_load {}
     set confirmation [source $allBundle/load.tcl]
+    set help [portable_load -help]
+    assert {[string match {*VMD Tk Console*-compatibility strict|best-effort*} $help]}
+    assert {[llength [portable_load -list -result dict]] == 3}
     assert {[lindex [split $confirmation \n] 0] eq "Loaded full configuration from [file normalize $allBundle]"}
     foreach command {portable_save portable_load} {
-        foreach arguments {{} {-unknown} {-result} {-result invalid} {-list -result dict -result dict}} {
+        foreach arguments {{-unknown} {-result} {-result invalid} {-list -result dict -result dict}} {
             set rejected [catch {$command {*}$arguments} reason options]
             assert {$rejected && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT ARGUMENT}}
         }

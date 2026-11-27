@@ -31,6 +31,30 @@ proc check_source_contracts {} {
         foreach command {portable_save portable_load portable_view} {
             assert_source_contract {[$child eval [list info commands ::$command]] eq "::$command"}
         }
+        foreach {command flags default} {
+            portable_save {-list -views -all -frame -beg -end -skip -psf -topology -overwrite -validate -timing -result -help} {default now}
+            portable_load {-list -view -compatibility -timing -result -help} {default strict}
+        } {
+            set help [$child eval [list $command -help]]
+            assert_source_contract {$help eq [$child eval [list $command]]}
+            assert_source_contract {[string first {VMD Tk Console} $help] >= 0}
+            assert_source_contract {[string first $default $help] >= 0}
+            foreach flag $flags {
+                assert_source_contract {[string first "\n  $flag " $help] >= 0}
+            }
+            foreach {arguments expected} {
+                {-unknown} {Unknown or repeated option '-unknown'.}
+                {-timing} {Option -timing requires a value.}
+                {-help -list} {Unknown or repeated option '-help'.}
+            } {
+                set failed [catch {$child eval [list $command {*}$arguments]} message options]
+                assert_source_contract {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT ARGUMENT}}
+                assert_source_contract {$message eq "$expected\nRun $command -help for usage."}
+            }
+            set failed [catch {$child eval [list $command -result dict]} message options]
+            assert_source_contract {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT ARGUMENT}}
+            assert_source_contract {[string match "Provide *\nRun $command -help for usage." $message]}
+        }
         assert_source_contract {[$child eval {catch {::portable_session::current}}]}
         $child eval {::portable_session::register {} {} {} strict sentinel}
         $child eval [list source [file normalize portable_save.tcl]]

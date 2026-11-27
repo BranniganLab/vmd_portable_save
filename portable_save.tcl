@@ -31,14 +31,59 @@ proc ::portable_snapshot::parse_save_options {arguments} {
     return [list $directory $options $seen]
 }
 
-# Capture and publish a full configuration, returning a readable confirmation.
+# Return Tk Console usage or save/list according to args.
+proc ::portable_save {args} {
+    tailcall ::portable_common::run_command portable_save {Save a full configuration from VMD.
+
+Usage in the VMD Tk Console
+  portable_save outputdir ?options?
+  portable_save -list ?-result message|dict?
+  portable_save ?-help?
+
+The output directory's parent must exist.
+
+Options
+  -list                       List available view IDs and notes. Takes no value.
+  -views current|all|viewIDs   Select views (default current). all includes the
+                              current view first. Supply viewIDs as a Tcl list.
+  -all                        Export all loaded frames. Takes no value.
+  -frame now|index|all        Export the displayed frame (default now), one
+                              zero-based frame, or all loaded frames.
+  -beg index                  First frame of an inclusive range (default 0).
+  -end index|last             Last frame of an inclusive range (default last).
+  -skip stride                Positive integer stride (default 1).
+  -psf mapping                Dictionary of VMD molecule IDs to auto or
+                              absolute PSF paths (default empty).
+  -topology mapping           Dictionary of VMD molecule IDs to auto or absolute
+                              PSF, AMBER prmtop/parm7, or GROMACS tpr paths
+                              (default empty).
+  -overwrite on|off           Allow replacing a recognized configuration
+                              directory (default off).
+  -validate on|off            Read back and verify exported trajectories before
+                              publication (default off).
+  -timing on|off              Report save stage timings in milliseconds (default off).
+  -result message|dict        Return readable text or structured data (default message).
+  -help                       Show this help. Takes no value and is used alone.
+
+Use one frame selector: -all, -frame, or a range with -beg and/or -end.
+With -skip alone, stride over all loaded frames.
+Use each molecule ID in at most one topology mapping.
+Boolean options also accept true/false, yes/no, and 1/0.
+
+Examples
+  portable_save outputdir -all
+  portable_save outputdir -beg 10 -end 100 -skip 5
+  portable_save -list} ::portable_snapshot::run_save $args
+}
+
+# Capture and publish a full configuration or list views from the supplied arguments.
 # Default to each molecule's displayed frame (-frame now).
 # Use -all for all frames, -frame index for one frame, or -beg/-end for a range.
 # Use -skip with a positive stride (default 1) to subsample the selected range.
 # Use -validate on to verify the staged trajectory before publication.
 # Use -timing on to append stage timings in milliseconds; -result dict returns them
 # under timings, alongside directory, views, and diagnostics.
-proc ::portable_save {args} {
+proc ::portable_snapshot::run_save {args} {
     lassign [::portable_snapshot::parse_save_options $args] directory options seen
     if {[dict get $options -list]} {
         if {$directory ne ""} {

@@ -80,6 +80,15 @@ molecule deletion.
 
 Run these commands in the **VMD Tk Console**.
 
+To see the available flags, values, defaults, and examples, run:
+
+```tcl
+portable_save -help
+portable_load -help
+```
+
+Running either command with no arguments also shows its help.
+
 **Save**
 
 ```text

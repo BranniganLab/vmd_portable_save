@@ -51,12 +51,12 @@ proc check_load_timings {root} {
     mol delete all
     foreach invalid {invalid 2 {}} {
         assert {[catch {portable_load $path -timing $invalid} message options]}
-        assert {$message eq "Use -timing on or off."}
+        assert {$message eq "Use -timing on or off.\nRun portable_load -help for usage."}
         assert {[dict get $options -errorcode] eq {PORTABLE_SNAPSHOT ARGUMENT}}
     }
     assert {[catch {portable_load $path -list -timing on}]}
     assert {[catch {portable_load -view current -timing on} message]}
-    assert {$message eq "Use -timing only when loading a configuration directory."}
+    assert {$message eq "Use -timing only when loading a configuration directory.\nRun portable_load -help for usage."}
     set before [molinfo list]
     set previousSession [::portable_session::current]
     trace add execution ::portable_load::load_trajectory enter fail_timed_load

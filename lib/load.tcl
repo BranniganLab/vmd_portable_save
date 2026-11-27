@@ -880,11 +880,47 @@ proc ::portable_load::format_result {result format message} {
     return $message
 }
 
+# Return Tk Console usage or load/list/switch according to args.
+proc ::portable_load {args} {
+    tailcall ::portable_common::run_command portable_load {Load a full configuration or work with its views.
+
+Usage in the VMD Tk Console
+  portable_load inputdir ?options?
+  portable_load ?inputdir? -list ?-result message|dict?
+  portable_load -view viewID ?-result message|dict?
+  portable_load ?-help?
+
+Options
+  -list                             List view IDs and notes without loading
+                                    molecules. Takes no value. Omit inputdir
+                                    to list views of the active configuration.
+  -view viewID                      Choose the view to load (default saved
+                                    initial view). Omit inputdir to switch
+                                    views in the active configuration.
+  -compatibility strict|best-effort  Set the visual compatibility policy
+                                    (default strict). Best effort reports
+                                    omitted visual settings. Requires inputdir.
+  -timing on|off                    Report load stage timings in milliseconds
+                                    (default off). Requires inputdir.
+  -result message|dict              Return readable text or structured data
+                                    (default message).
+  -help                             Show this help. Takes no value and is used alone.
+
+Required molecular data must pass validation under either compatibility policy.
+Boolean options also accept true/false, yes/no, and 1/0.
+
+Examples
+  portable_load inputdir -list
+  portable_load inputdir -view viewmaster:1
+  portable_load -list
+  portable_load -view viewmaster:1} ::portable_load::run_load $args
+}
+
 # Load a configuration directory, inspect its catalog, or operate on the active configuration.
 # Listing creates no molecules. Switching reuses the active configuration's molecules.
 # Return a readable confirmation by default, or structured data with -result dict.
 # -timing on adds load stages in milliseconds; timing is unavailable for view-only operations.
-proc ::portable_load {args} {
+proc ::portable_load::run_load {args} {
     lassign [::portable_common::parse_options $args \
         [dict create -list 0 -view {} -compatibility strict -timing 0 -result message]] directory options seen
     if {$directory ne ""} {
