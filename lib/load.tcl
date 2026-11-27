@@ -691,6 +691,14 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}}} {
         puts stderr "Portable configuration warning: $message"
         lappend diagnostics [dict create code OCCUPIED_WORKSPACE subject workspace action warn message $message]
     }
+    # The Colvars Dashboard auto-attaches on structure creation, before
+    # VMD has read the trajectory. Defer only its unattached callback.
+    set dashboardTrace {write ::cv_dashboard::update_mol_list}
+    set deferDashboard [expr {[info exists ::cv_dashboard::mol] && $::cv_dashboard::mol == -1 &&
+        $dashboardTrace in [trace info variable ::vmd_initialize_structure]}]
+    if {$deferDashboard} {
+        trace remove variable ::vmd_initialize_structure {*}$dashboardTrace
+    }
     set mapping {}
     try {
         dict for {id data} [dict get $bundle molecules] {
@@ -731,6 +739,9 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}}} {
         }
         return -options $options $message
     } finally {
+        if {$deferDashboard} {
+            trace add variable ::vmd_initialize_structure {*}$dashboardTrace
+        }
         dict for {molid matrices} $previous {
             molinfo $molid set $transforms $matrices
         }
@@ -739,6 +750,15 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}}} {
         }
     }
     ::portable_session::register [dict get $bundle catalog] [dict get $bundle views] $mapping $policy $root
+    if {$deferDashboard} {
+        foreach molid [dict values $mapping] {
+            if {[molinfo $molid get numframes] > 0} {
+                # Dashboard errors are independent of the imported configuration.
+                catch {::cv_dashboard::update_mol_list vmd_initialize_structure $molid write}
+                break
+            }
+        }
+    }
     return [dict create directory $root view $viewID views [dict keys [dict get $bundle views]] \
         molecules $mapping diagnostics $diagnostics]
 }

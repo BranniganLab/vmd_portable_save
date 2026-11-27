@@ -306,12 +306,59 @@ proc check_scene_compatibility {temp} {
     file delete -force -- $directory
 }
 
+# Check that the dashboard sees the imported structure only after frames are ready.
+proc check_colvars_dashboard {temp} {
+    mol new tests/fixtures/one-atom.xyz type xyz waitfor all
+    set directory $temp/colvars
+    portable_save $directory
+    namespace eval ::cv_dashboard {
+        variable mol -1
+        variable frames {}
+        # Record the frame count that the dashboard would use to initialize Colvars.
+        proc update_mol_list {name molid op} {
+            variable mol
+            variable frames
+            if {$mol == -1 && $::vmd_initialize_structure($molid) == 1} {
+                set mol $molid
+                lappend frames [molinfo $molid get numframes]
+            }
+        }
+    }
+    set callback {write ::cv_dashboard::update_mol_list}
+    trace add variable ::vmd_initialize_structure {*}$callback
+    try {
+        set path $directory/shared.tcldata
+        set saved [::portable_load::read_data $path]
+        set broken $saved
+        dict set broken graphics m0 {{material PortableMissingGraphicsMaterial}}
+        write_test_file $path $broken
+        set before [molinfo list]
+        set failed [catch {source $directory/load.tcl} message options]
+        assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT CAPABILITY}}
+        assert {$::cv_dashboard::frames eq {} && [molinfo list] eq $before}
+        assert {$callback in [trace info variable ::vmd_initialize_structure]}
+        write_test_file $path $saved
+
+        set portable_load_result dict
+        set result [source $directory/load.tcl]
+        assert {$::cv_dashboard::frames eq {1}}
+        assert {$::cv_dashboard::mol == [dict get $result molecules m0]}
+        assert {$callback in [trace info variable ::vmd_initialize_structure]}
+    } finally {
+        trace remove variable ::vmd_initialize_structure {*}$callback
+        namespace delete ::cv_dashboard
+        mol delete all
+        file delete -force -- $directory
+    }
+}
+
 if {[catch {
     set channel [file tempfile temp]
     close $channel
     file delete -- $temp
     file mkdir $temp
     try {
+        check_colvars_dashboard $temp
         check_scene_compatibility $temp
         check_safety $temp
     } finally {
