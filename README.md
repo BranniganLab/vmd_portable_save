@@ -92,12 +92,13 @@ Running either command with no arguments also shows its help.
 **Save**
 
 ```text
-portable_save newConfigurationDir [options]
+portable_save output_path [options]
 portable_save -list
 ```
 
-Include the new directory name in the path. For example, `portable_save results/figure_4`
-creates the `figure_4` configuration directory inside `results`.
+`output_path` is the scene directory to create, including its name.
+For example, `portable_save /path/to/results/figure_4` writes the files to
+the `figure_4` directory.
 
 By default, save the current view and each molecule's displayed frame.
 To choose frames:

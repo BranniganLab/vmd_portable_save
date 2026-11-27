@@ -33,15 +33,16 @@ proc ::portable_snapshot::parse_save_options {arguments} {
 
 # Return Tk Console usage or save/list according to args.
 proc ::portable_save {args} {
-    tailcall ::portable_common::run_command portable_save {Save a full configuration from VMD.
+    tailcall ::portable_common::run_command portable_save {Save a VMD scene with its molecular data and visualization settings.
 
 Usage in the VMD Tk Console
-  portable_save newConfigurationDir ?options?
+  portable_save output_path ?options?
   portable_save -list ?-result message|dict?
   portable_save ?-help?
 
-Include the new directory name in the path. For example,
-portable_save results/figure_4 creates the figure_4 directory inside results.
+output_path is the scene directory to create, including its name.
+For example, portable_save /path/to/results/figure_4 writes the files to
+the figure_4 directory.
 
 Options
   -list                       List available view IDs and notes.
@@ -61,7 +62,7 @@ Options
                               PSF, AMBER prmtop/parm7, or GROMACS tpr paths
                               (default empty). Use either -psf or -topology
                               for each molecule.
-  -overwrite on|off           Allow replacing a recognized configuration
+  -overwrite on|off           Allow replacing a recognized saved scene
                               directory (default off). All on/off options
                               accept Tcl booleans.
   -validate on|off            Read back and verify exported trajectories before
@@ -93,7 +94,7 @@ proc ::portable_snapshot::run_save {args} {
         return [::portable_common::format_catalog [::portable_snapshot::list_views] [dict get $options -result]]
     }
     if {$directory eq ""} {
-        ::portable_common::fail ARGUMENT "Provide the path of the configuration directory to create, including its name, or use portable_save -list."
+        ::portable_common::fail ARGUMENT "Provide the path of the scene directory to create, including its name, or use portable_save -list."
     }
     set result [::portable_snapshot::save_configuration $directory $options $seen]
     set destination [dict get $result directory]
