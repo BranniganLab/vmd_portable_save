@@ -36,11 +36,12 @@ proc ::portable_save {args} {
     tailcall ::portable_common::run_command portable_save {Save a full configuration from VMD.
 
 Usage in the VMD Tk Console
-  portable_save outputdir ?options?
+  portable_save newConfigurationDir ?options?
   portable_save -list ?-result message|dict?
   portable_save ?-help?
 
-The output directory's parent must exist.
+Include the new directory name in the path. For example,
+portable_save results/figure_4 creates the figure_4 directory inside results.
 
 Options
   -list                       List available view IDs and notes.
@@ -70,9 +71,9 @@ Options
   -help                       Show this help. Use alone.
 
 Examples
-  portable_save outputdir -all
-  portable_save outputdir -frame 10
-  portable_save outputdir -beg 10 -end 100 -skip 5
+  portable_save results/figure_4 -all
+  portable_save results/figure_4 -frame 10
+  portable_save results/figure_4 -beg 10 -end 100 -skip 5
   portable_save -list} ::portable_snapshot::run_save $args
 }
 
@@ -92,7 +93,7 @@ proc ::portable_snapshot::run_save {args} {
         return [::portable_common::format_catalog [::portable_snapshot::list_views] [dict get $options -result]]
     }
     if {$directory eq ""} {
-        ::portable_common::fail ARGUMENT "Provide outputdir, or use portable_save -list."
+        ::portable_common::fail ARGUMENT "Provide the path of the configuration directory to create, including its name, or use portable_save -list."
     }
     set result [::portable_snapshot::save_configuration $directory $options $seen]
     set destination [dict get $result directory]

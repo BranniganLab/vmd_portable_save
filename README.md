@@ -92,21 +92,21 @@ Running either command with no arguments also shows its help.
 **Save**
 
 ```text
-portable_save outputdir [options]
+portable_save newConfigurationDir [options]
 portable_save -list
 ```
 
-`outputdir` is the scene directory to create, including its name.
-Its parent must already exist.
+Include the new directory name in the path. For example, `portable_save results/figure_4`
+creates the `figure_4` configuration directory inside `results`.
 
 By default, save the current view and each molecule's displayed frame.
 To choose frames:
 
 ```tcl
-portable_save outputdir -all                       ;# all loaded frames
-portable_save outputdir -frame $f                  ;# one frame (zero-based index)
-portable_save outputdir -beg 10 -end 100            ;# frames 10 through 100
-portable_save outputdir -beg 10 -end 100 -skip 5     ;# frames 10, 15, 20, ... 100
+portable_save results/figure_4 -all                    ;# all loaded frames
+portable_save results/figure_4 -frame $f               ;# one frame (zero-based index)
+portable_save results/figure_4 -beg 10 -end 100         ;# frames 10 through 100
+portable_save results/figure_4 -beg 10 -end 100 -skip 5 ;# frames 10, 15, 20, ... 100
 ```
 
 Saving warns when a selected view contains volumetric data or representations
@@ -179,7 +179,7 @@ Run these examples in the VMD Tk Console.
    **All views**
 
    ```tcl
-   portable_save {/path/to/outputdir} -views all
+   portable_save {/path/to/results/figure_4} -views all
    ```
 
    `-views all` includes the current view and the saved views shown by
@@ -188,7 +188,7 @@ Run these examples in the VMD Tk Console.
    **Selected views in the requested order**
 
    ```tcl
-   portable_save {/path/to/outputdir} -views {viewmaster:3 viewmaster:1}
+   portable_save {/path/to/results/figure_4} -views {viewmaster:3 viewmaster:1}
    ```
 
 3. If the mapping dialog opens, use the saved frame, styles, and selections
@@ -200,13 +200,13 @@ Run these examples in the VMD Tk Console.
 **PSF with autodiscovery**
 
 ```tcl
-portable_save {/path/to/outputdir} -psf {0 auto}
+portable_save {/path/to/results/figure_4} -psf {0 auto}
 ```
 
 **Explicit topology path**
 
 ```tcl
-portable_save {/path/to/outputdir} -topology {0 {/path/to/system.prmtop}}
+portable_save {/path/to/results/figure_4} -topology {0 {/path/to/system.prmtop}}
 ```
 
 ### Load and switch views
@@ -296,7 +296,7 @@ both commands return millisecond values in the `timings` dictionary.
 **Save timings**
 
 ```tcl
-portable_save outputdir -all -timing on
+portable_save results/figure_4 -all -timing on
 ```
 
 Timings cover trajectory writing, user-channel processing, periodic-cell capture,
