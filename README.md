@@ -216,6 +216,10 @@ viewport width and height. The window system may constrain the realized size.
 Older configuration directories without these settings retain the receiving
 session's axes location and viewport size.
 
+Full configurations also restore the stage location, size, and panel count,
+stereo mode and eye swap, culling, render mode, FPS overlay, and label text size
+and thickness. These settings apply to all views in the configuration.
+
 ### Load in best-effort mode
 
 Message output identifies each skipped visual setting,

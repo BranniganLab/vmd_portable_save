@@ -58,6 +58,19 @@ proc run_load_check {temp} {
     set rampIndex [expr {[colorinfo num] + 205}]
     color change rgb $rampIndex 0.25 0.75 1.0
     display projection Orthographic
+    set stereo [lindex [display get stereomodes] end]
+    set renderMode [lindex [display get rendermodes] end]
+    display stereo $stereo
+    display rendermode $renderMode
+    display stereoswap on
+    display culling on
+    set culling [display get culling]
+    display fps on
+    stage location Origin
+    stage size 2
+    stage panels 12
+    label textsize 2
+    label textthickness 3
     axes location Off
     display resize 840 480
     set snapshot [::portable_snapshot::capture_current_configuration]
@@ -83,6 +96,16 @@ proc run_load_check {temp} {
     color Display Background black
     color change rgb $rampIndex 0.0 0.0 0.0
     display projection Perspective
+    display stereo Off
+    display rendermode Normal
+    display stereoswap off
+    display culling off
+    display fps off
+    stage location Off
+    stage size 1
+    stage panels 8
+    label textsize 1
+    label textthickness 1
     axes location LowerLeft
     display resize 640 640
     set portable_load_result dict
@@ -120,6 +143,14 @@ proc run_load_check {temp} {
     assert {[colorinfo rgb $rampIndex] eq {0.25 0.75 1.0}}
     assert {[colorinfo category Molecule {PSF fixture}] eq "red"}
     assert {[display get projection] eq "Orthographic"}
+    assert {[display get stereo] eq $stereo}
+    assert {[display get rendermode] eq $renderMode}
+    assert {[display get culling] eq $culling}
+    foreach setting {stereoswap fps} {
+        assert {[display get $setting] eq "on"}
+    }
+    assert {[stage location] eq "Origin" && [stage size] == 2 && [stage panels] == 12}
+    assert {[label textsize] == 2 && [label textthickness] == 3}
     assert {[axes location] eq "Off"}
     assert {[display get size] eq {840 480}}
     portable_view show current

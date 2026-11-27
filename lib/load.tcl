@@ -121,6 +121,19 @@ proc ::portable_load::check_and_filter_visual_settings {bundle policy diagnostic
                 }
                 set reason "Viewport size must contain two positive integers."
             }
+        } elseif {$setting in {stereo rendermode {stage location}}} {
+            set query [dict get [dict create stereo {display get stereomodes} \
+                rendermode {display get rendermodes} {stage location} {stage locations}] $setting]
+            if {![catch {{*}$query} reason]} {
+                if {$value in $reason} {
+                    continue
+                }
+                set reason "Setting '$value' is unavailable."
+            }
+        } elseif {$setting in {{stage size} {stage panels} {label textsize} {label textthickness}}} {
+            if {![catch {{*}$setting} reason]} {
+                continue
+            }
         } elseif {![catch {display get $setting} reason]} {
             continue
         }
@@ -437,6 +450,8 @@ proc ::portable_load::apply_shared {shared policy diagnosticsVar} {
             apply_visual_with_policy $policy diagnostics "display axes" {axes location $value}
         } elseif {$setting eq "size"} {
             apply_visual_with_policy $policy diagnostics "display size" {display resize {*}$value}
+        } elseif {$setting in {{stage location} {stage size} {stage panels} {label textsize} {label textthickness}}} {
+            apply_visual_with_policy $policy diagnostics $setting {{*}$setting $value}
         } elseif {$setting in {nearclip farclip}} {
             apply_visual_with_policy $policy diagnostics "display $setting" {display $setting set $value}
         } else {
