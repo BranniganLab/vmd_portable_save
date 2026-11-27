@@ -620,6 +620,34 @@ proc ::portable_load::apply_labels {labels mapping policy diagnosticsVar} {
     }
 }
 
+# Replay each molecule's graphics together so a failed style cannot affect later primitives.
+proc ::portable_load::apply_graphics {graphics mapping policy diagnosticsVar} {
+    upvar 1 $diagnosticsVar diagnostics
+    set maxColor [colorinfo max]
+    dict for {id commands} $graphics {
+        set molid [dict get $mapping $id]
+        apply_visual_with_policy $policy diagnostics "$id custom graphics" {
+            try {
+                foreach command $commands {
+                    set operation [lindex $command 0]
+                    if {$operation in {color tricolor}} {
+                        set first [expr {$operation eq "color" ? 1 : 7}]
+                        foreach index [lrange $command $first end] {
+                            if {$index >= $maxColor} {
+                                error "Graphics color index $index is unavailable."
+                            }
+                        }
+                    }
+                    graphics $molid {*}$command
+                }
+            } on error {message options} {
+                graphics $molid delete all
+                return -options $options $message
+            }
+        }
+    }
+}
+
 # Load application workflow: preflight, reconstruct, restore appearance, register active state.
 namespace eval ::portable_load {}
 
@@ -667,7 +695,9 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}}} {
     try {
         dict for {id data} [dict get $bundle molecules] {
             timed $timingTarget metadata {
-                if {[dict exists $data topology]} {
+                if {[dict get $data entry atomCount] == 0} {
+                    set molid [mol new]
+                } elseif {[dict exists $data topology]} {
                     set topology [dict get $data topology]
                     set molid [mol new [dict get $topology file] type [dict get $topology type] waitfor all]
                     validate_topology_and_clear_frames $molid $data
@@ -677,12 +707,18 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}}} {
                 dict set mapping $id $molid
                 mol rename $molid [dict get $data entry name]
             }
+            if {[dict get $data entry atomCount] == 0} {
+                continue
+            }
             timed $timingTarget trajectory { load_trajectory $molid $id $data }
             restore_molecular_records $molid $data $timingTarget
         }
         timed $timingTarget appearance {
             apply_shared [dict get $bundle shared] $policy diagnostics
             apply_view [dict get $bundle views $viewID] $mapping $policy diagnostics
+            if {[dict exists $bundle shared graphics]} {
+                apply_graphics [dict get $bundle shared graphics] $mapping $policy diagnostics
+            }
             if {[dict exists $bundle shared labels]} {
                 apply_labels [dict get $bundle shared labels] $mapping $policy diagnostics
             }

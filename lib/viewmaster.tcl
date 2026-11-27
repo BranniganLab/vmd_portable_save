@@ -142,7 +142,7 @@ proc ::portable_viewmaster::decode_record_pairs {pairs} {
     return $result
 }
 
-# Convert saved colors, molecule state and reps using verified or confirmed molecule IDs.
+# Convert saved scene state using verified or confirmed IDs, allowing newly added molecules.
 proc ::portable_viewmaster::capture_saved {id} {
     variable viewSlots
     set saved [string range $id [string length viewmaster:] end]
@@ -158,8 +158,16 @@ proc ::portable_viewmaster::capture_saved {id} {
         return -code error -errorcode {PORTABLE_SNAPSHOT MAPPING} "Inconsistent molecule slots in $id."
     }
     set live [molinfo list]
-    if {[dict exists $viewSlots $saved] && [dict get $viewSlots $saved] eq $live && [llength $live] == $count} {
-        set slots $live
+    set known {}
+    if {[dict exists $viewSlots $saved]} {
+        set known [dict get $viewSlots $saved]
+    }
+    set knownLive [lmap molid $known {
+        if {$molid ni $live} { continue }
+        set molid
+    }]
+    if {[llength $knownLive] == $count && $knownLive eq $known} {
+        set slots $known
     } elseif {$count > 0} {
         set slots [resolve_mapping $id $records(reps) $records(frames) $live]
         foreach field {mols reps frames} {
@@ -453,7 +461,7 @@ proc ::portable_snapshot::decode_record_pairs {pairs} {
     tailcall ::portable_viewmaster::decode_record_pairs $pairs
 }
 
-# Convert saved colors, molecule state and reps using verified or confirmed molecule IDs.
+# Convert saved scene state using verified or confirmed IDs, allowing newly added molecules.
 # Compatibility forwarding entrypoint; implementation and state belong to the adapter.
 proc ::portable_snapshot::capture_saved {id} {
     tailcall ::portable_viewmaster::capture_saved $id

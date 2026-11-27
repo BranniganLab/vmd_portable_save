@@ -215,6 +215,15 @@ portable_save {/path/to/outputdir} -topology {0 {/path/to/system.prmtop}}
    portable_load -view viewmaster:1
    ```
 
+### Custom graphics
+
+Saving preserves replayable Tcl graphics and their styling in draw order,
+including graphics-only molecules. The graphics are shared across views.
+Loading uses each saved view's visibility and transforms, with the live state
+at save time as a fallback for graphics added after a historical view. Saving
+reports graphics that VMD cannot describe with replayable arguments, such as
+sphere tubes on VMD 1.9.4a57.
+
 ### Labels and measurements
 
 The configuration stores atom labels and bond, angle, and dihedral measurements

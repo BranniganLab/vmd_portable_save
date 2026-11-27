@@ -144,6 +144,71 @@ proc verify_label_round_trip {temp visible disabled} {
     assert {[molinfo list] eq $before}
 }
 
+# Round-trip graphics styling, text, visibility, and transforms into an occupied session.
+proc verify_graphics_round_trip {temp atomMolid} {
+    set drawn [mol new]
+    mol rename $drawn {Graphics only}
+    mol off $drawn
+    molinfo $drawn set global_matrix {{{1 0 0 4} {0 1 0 5} {0 0 1 6} {0 0 0 1}}}
+    graphics $drawn color red
+    graphics $drawn material Transparent
+    graphics $drawn materials off
+    graphics $drawn line {1 2 3} {2 3 4} style dashed width 2
+    set text "unmatched\} \$literal \[literal\]"
+    graphics $drawn text {0 1 2} $text size 2 thickness 3
+    graphics $drawn materials on
+    graphics $drawn cone {0 0 0} {1 1 2} radius 0.5 radius2 0.2 resolution 8
+    graphics $drawn cylinder {0 0 0} {2 1 2} radius 0.5 resolution 8 filled 1
+    graphics $drawn triangle {0 0 0} {1 0 0} {0 1 0}
+    graphics $drawn trinorm {0 0 0} {1 0 0} {0 1 0} {0 0 1} {0 0 1} {0 0 1}
+    graphics $drawn tricolor {0 0 0} {1 0 0} {0 1 0} {0 0 1} {0 0 1} {0 0 1} 1 2 3
+    graphics $drawn pickpoint {1 2 3}
+    graphics $atomMolid point {1 2 3}
+
+    set saved [portable_save $temp/graphics -validate on -result dict]
+    assert {"GRAPHICS" ni [lmap entry [dict get $saved diagnostics] {dict get $entry code}]}
+    set result [portable_load $temp/graphics -result dict]
+    set mapping {}
+    dict for {id molid} [dict get $result molecules] {
+        dict set mapping [lindex [molinfo $molid get name] 0] $molid
+    }
+    set imported [dict get $mapping {Graphics only}]
+    set importedAtoms [dict get $mapping {Visible molecule}]
+    assert {$imported != $drawn}
+    assert {[molinfo $imported get {numatoms numframes displayed}] eq {0 0 0}}
+    assert {[molinfo $imported get global_matrix] eq [molinfo $drawn get global_matrix]}
+    set expected [lmap item [graphics $drawn list] {graphics $drawn info $item}]
+    assert {[lmap item [graphics $imported list] {graphics $imported info $item}] eq $expected}
+    assert {[graphics $atomMolid list] eq {0} && [graphics $importedAtoms list] eq {0}}
+    assert {[graphics $atomMolid info 0] eq [graphics $importedAtoms info 0]}
+
+    set path $temp/graphics/shared.tcldata
+    set shared [::portable_load::read_data $path]
+    set id [lindex [dict keys [dict get $shared graphics]] end]
+    set commands [dict get $shared graphics $id]
+    lappend commands {delete all}
+    dict set shared graphics $id $commands
+    set channel [open $path w]
+    puts $channel $shared
+    close $channel
+    set before [molinfo list]
+    set failed [catch {portable_load $temp/graphics} message options]
+    assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT DATA}}
+    assert {[molinfo list] eq $before}
+    assert {[lmap item [graphics $drawn list] {graphics $drawn info $item}] eq $expected}
+
+    foreach molid [molinfo list] {
+        if {$molid != $drawn} {
+            mol delete $molid
+        }
+    }
+    portable_save $temp/graphics-only -validate on
+    assert {![file exists $temp/graphics-only/molecules]}
+    set result [portable_load $temp/graphics-only -result dict]
+    set imported [dict get $result molecules m0]
+    assert {[lmap item [graphics $imported list] {graphics $imported info $item}] eq $expected}
+}
+
 # Populate a fresh VMD session and check capture results and scene preservation.
 # Raise an error on any failed assertion.
 proc run_capture_check {} {
@@ -172,7 +237,6 @@ proc run_capture_check {} {
     material change opacity Opaque 0.75
     light 0 off
     atomselect macro snapshot_fixture {index < 0}
-    graphics $hidden point {1 2 3}
     label add Atoms $visible/0
 
     # Keep a sentinel catalog and trap accidental ViewMaster commands.
@@ -210,7 +274,7 @@ proc run_capture_check {} {
     assert {[dict get $rep clipPlanes 0 status] == 1}
     assert {[dict get [lindex $reps 1] clipPlanes 0 status] == 0}
     set diagnostics [dict get $snapshot diagnostics]
-    assert {[lmap entry $diagnostics {dict get $entry code}] eq {GRAPHICS}}
+    assert {![llength $diagnostics]}
     assert {[dict get $snapshot view colors assignments Display Background] eq "white"}
     assert {[dict get $snapshot shared display projection] eq "Orthographic"}
     assert {[dict get $snapshot shared display lights 0 enabled] eq "off"}
@@ -237,6 +301,14 @@ proc run_capture_check {} {
     try {
         verify_dependency_omissions $temp $visible
         verify_label_round_trip $temp $visible $disabled
+        label delete Atoms all
+        label delete Bonds all
+        label delete Angles all
+        label delete Dihedrals all
+        label delete Springs all
+        mol delete all
+        set atoms [fixture_molecule {Visible molecule}]
+        verify_graphics_round_trip $temp $atoms
     } finally {
         file delete -force -- $temp
     }

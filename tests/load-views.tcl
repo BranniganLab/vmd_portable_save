@@ -125,6 +125,9 @@ proc check_views {temp} {
 
     # Capture identity for subsequent saves.
     source portable_save.tcl
+    set drawn [mol new]
+    graphics $drawn sphere {0 0 0} radius 2
+    set firstMatrix [molinfo $drawn get global_matrix]
     ::ViewMaster::do_save 3
     set ::ViewMaster::states(3,note) {Alpha first frame}
     mol off $a
@@ -135,8 +138,15 @@ proc check_views {temp} {
     mol showperiodic $b 0 xX
     mol numperiodic $b 0 2
     color Display Background white
+    mol off $drawn
+    molinfo $drawn set global_matrix {{{1 0 0 7} {0 1 0 8} {0 0 1 9} {0 0 0 1}}}
+    set secondMatrix [molinfo $drawn get global_matrix]
     ::ViewMaster::do_save 5
     set ::ViewMaster::states(5,note) {Beta third frame}
+    set addedDrawn [mol new]
+    graphics $addedDrawn point {0 0 0}
+    molinfo $addedDrawn set global_matrix {{{1 0 0 3} {0 1 0 4} {0 0 1 5} {0 0 0 1}}}
+    set addedMatrix [molinfo $addedDrawn get global_matrix]
     mol off $b
     mol on $a
     molinfo $a set frame 1
@@ -161,13 +171,13 @@ proc check_views {temp} {
     assert {$rejected && [string match {*viewmaster:99*Available views*} $reason]}
     set chosen [::portable_snapshot::capture_views {viewmaster:5 viewmaster:3 viewmaster:5}]
     assert {[dict keys [dict get $chosen views]] eq {viewmaster:5 viewmaster:3}}
-    assert {[dict size [dict get $chosen molecules]] == 2}
+    assert {[dict size [dict get $chosen molecules]] == 4}
 
     # Remove the intentionally untracked view from the fixture catalog for all-view capture.
     set ::ViewMaster::viewlist {0 3 5}
     set snapshot [::portable_snapshot::capture_views all]
     assert {[dict keys [dict get $snapshot views]] eq {current viewmaster:3 viewmaster:5}}
-    assert {[dict size [dict get $snapshot molecules]] == 2}
+    assert {[dict size [dict get $snapshot molecules]] == 4}
     assert {![dict get $snapshot views current molecules m1 displayed]}
     assert {[dict get $snapshot views viewmaster:5 molecules m1 frame] == 2}
     assert {[lsort -stride 2 -index 0 [array get ::ViewMaster::states]] eq $pluginState}
@@ -207,6 +217,15 @@ proc check_views {temp} {
     set beta [dict get $result molecules m0]
     set alpha [dict get $result molecules m1]
     assert {$beta != $b && $alpha != $a}
+    set importedDrawn [dict get $result molecules m2]
+    set importedAdded [dict get $result molecules m3]
+    assert {[molinfo $importedAdded get displayed]}
+    assert {[molinfo $importedAdded get global_matrix] eq $addedMatrix}
+    assert {[lindex [graphics $importedAdded info 0] 0] eq "point"}
+    assert {![molinfo $importedDrawn get displayed]}
+    assert {[molinfo $importedDrawn get global_matrix] eq $secondMatrix}
+    set sphere [graphics $importedDrawn info 0]
+    assert {[lindex $sphere 0] eq "sphere"}
     set labels [label list Bonds]
     assert {[llength $labels] == 1}
     set refs [lrange [lindex $labels 0] 0 1]
@@ -223,6 +242,10 @@ proc check_views {temp} {
         [lindex [dict get $chosen views viewmaster:5 molecules m0 transforms] 3]}
     set before [molinfo list]
     portable_load -view viewmaster:3
+    assert {[molinfo $importedDrawn get displayed]}
+    assert {[molinfo $importedDrawn get global_matrix] eq $firstMatrix}
+    assert {[molinfo $importedAdded get global_matrix] eq $addedMatrix}
+    assert {[graphics $importedDrawn list] eq {0} && [graphics $importedDrawn info 0] eq $sphere}
     assert {[llength [label list Bonds]] == 1}
     assert {[lrange [lindex [label list Bonds] 0] 0 1] eq $refs}
     assert {[molinfo list] eq $before}

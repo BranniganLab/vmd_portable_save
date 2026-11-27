@@ -86,9 +86,13 @@ proc ::portable_format::validate_psf_atom_order {path atoms count} {
 # Return resolved paths without reading trajectories. Optional readerCheck is a trusted
 # command prefix called with format, molecule ID, and trajectory/topology at the original check points.
 proc ::portable_format::validate_molecule_records {root id entry {version 2} {readerCheck {}}} {
-    require_keys $entry {name atomCount frameCount atoms bonds trajectory cells} $id
+    require_keys $entry {name atomCount frameCount} $id
     set count [dict get $entry atomCount]
     set frameCount [dict get $entry frameCount]
+    if {$count eq "0" && $frameCount eq "0" && [dict size $entry] == 3} {
+        return [dict create entry $entry]
+    }
+    require_keys $entry {atoms bonds trajectory cells} $id
     if {![string is integer -strict $count] || $count <= 0 ||
         ![string is integer -strict $frameCount] || $frameCount < 0} {
         fail DATA "Invalid atom or frame count for $id."
@@ -215,9 +219,15 @@ proc ::portable_format::directory_entries {path} {
 proc ::portable_format::check_inventory {directory manifest} {
     set top {manifest.tcldata load.tcl shared.tcldata views}
     set molecules [dict get $manifest molecules]
-    if {[dict size $molecules]} {
+    set atomMolecules {}
+    dict for {id entry} $molecules {
+        if {[dict get $entry atomCount] > 0} {
+            lappend atomMolecules $id
+        }
+    }
+    if {[llength $atomMolecules]} {
         lappend top molecules
-        if {[directory_entries [file join $directory molecules]] ne [lsort [dict keys $molecules]]} {
+        if {[directory_entries [file join $directory molecules]] ne [lsort $atomMolecules]} {
             fail DATA "Unexpected entries in the molecules directory."
         }
     }
@@ -233,6 +243,10 @@ proc ::portable_format::check_inventory {directory manifest} {
         fail DATA "Unexpected entries in the views directory."
     }
     dict for {id entry} $molecules {
+        if {[dict get $entry atomCount] == 0} {
+            continue
+        }
+        set folder [file join $directory molecules $id]
         set files {atoms.tcldata bonds.tcldata cells.bin}
         if {[dict exists $entry channels]} {
             lappend files channels.bin
@@ -243,7 +257,7 @@ proc ::portable_format::check_inventory {directory manifest} {
         if {[dict exists $entry topology]} {
             lappend files [file tail [dict get $entry topology file]]
         }
-        if {[directory_entries [file join $directory molecules $id]] ne [lsort $files]} {
+        if {[directory_entries $folder] ne [lsort $files]} {
             fail DATA "Unexpected files for molecule $id."
         }
     }
@@ -293,6 +307,24 @@ proc ::portable_format::validate_configuration_records {root {readerCheck {}}} {
         }
         dict set molecules $id [validate_molecule_records $root $id $entry $version $readerCheck]
     }
+    set graphics {}
+    if {[dict exists $shared graphics]} {
+        set graphics [dict get $shared graphics]
+        require_keys $graphics {} graphics
+        dict for {id commands} $graphics {
+            if {![dict exists $molecules $id] || [catch {llength $commands} count] || !$count} {
+                fail DATA "Invalid graphics records for $id."
+            }
+            foreach command $commands {
+                validate_graphics_command $command "$id graphics"
+            }
+        }
+    }
+    dict for {id data} $molecules {
+        if {[dict get $data entry atomCount] == 0 && ![dict exists $graphics $id]} {
+            fail DATA "Missing graphics records for $id."
+        }
+    }
     if {[dict exists $shared labels]} {
         validate_label_records [dict get $shared labels] $molecules
     }
@@ -301,6 +333,81 @@ proc ::portable_format::validate_configuration_records {root {readerCheck {}}} {
     }
     check_inventory $root $manifest
     return [dict create manifest $manifest catalog $catalog molecules $molecules views $views shared $shared]
+}
+
+# Validate the replayable graphics subset as argument lists before calling VMD.
+proc ::portable_format::validate_graphics_command {command subject} {
+    set shapes {
+        point {1 0 {}}
+        pickpoint {1 0 {}}
+        line {2 0 {style width}}
+        triangle {3 0 {}}
+        trinorm {6 0 {}}
+        tricolor {6 3 {}}
+        sphere {1 0 {radius resolution}}
+        cylinder {2 0 {radius resolution filled}}
+        cone {2 0 {radius radius2 resolution}}
+        text {1 1 {size thickness}}
+        color {0 1 {}}
+        material {0 1 {}}
+        materials {0 1 {}}
+    }
+    if {[catch {llength $command} length] || !$length} {
+        fail DATA "Invalid command in $subject."
+    }
+    set operation [lindex $command 0]
+    if {![dict exists $shapes $operation]} {
+        fail DATA "Unsupported graphics command '$operation' in $subject."
+    }
+    lassign [dict get $shapes $operation] vectors values allowed
+    set fixed [expr {1 + $vectors + $values}]
+    if {$length < $fixed || ($length - $fixed) % 2} {
+        fail DATA "Invalid arguments for $operation in $subject."
+    }
+    foreach vector [lrange $command 1 $vectors] {
+        require_finite_numbers $vector 3 $subject
+    }
+    switch -- $operation {
+        color - tricolor {
+            foreach index [lrange $command [expr {1 + $vectors}] [expr {$fixed - 1}]] {
+                if {![regexp {^(0|[1-9][0-9]*)$} $index] || ![string is integer -strict $index]} {
+                    fail DATA "Invalid color index in $subject."
+                }
+            }
+        }
+        materials {
+            if {[lindex $command 1] ni {0 1 on off}} {
+                fail DATA "Invalid materials setting in $subject."
+            }
+        }
+        material {
+            if {[lindex $command 1] eq ""} {
+                fail DATA "Missing material name in $subject."
+            }
+        }
+    }
+    set seen {}
+    foreach {option value} [lrange $command $fixed end] {
+        if {$option ni $allowed || $option in $seen} {
+            fail DATA "Invalid $operation option '$option' in $subject."
+        }
+        lappend seen $option
+        switch -- $option {
+            style {
+                if {$value ni {solid dashed}} {
+                    fail DATA "Invalid line style in $subject."
+                }
+            }
+            resolution - width - filled {
+                if {![string is integer -strict $value]} {
+                    fail DATA "Invalid $option in $subject."
+                }
+            }
+            default {
+                require_finite_numbers [list $value] 1 $subject
+            }
+        }
+    }
 }
 
 # Validate label categories, atom references, visibility, and text properties.
@@ -370,6 +477,9 @@ proc ::portable_format::validate_view_record {view molecules} {
             foreach row $matrix {
                 require_finite_numbers $row 4 "$id transform"
             }
+        }
+        if {[dict get $molecules $id entry atomCount] == 0 && [llength [dict get $state reps]]} {
+            fail DATA "Unexpected atom representations for graphics-only molecule $id."
         }
         foreach rep [dict get $state reps] {
             require_keys $rep {style selection color material enabled periodicDirections periodicImages

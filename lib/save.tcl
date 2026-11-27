@@ -19,10 +19,7 @@ proc ::portable_snapshot::capture_live_view {} {
             numatoms displayed fixed active frame numreps numvolumedata
         }] atomCount displayed fixed active frame repCount volumeCount
 
-        if {[llength [graphics $molid list]]} {
-            lappend diagnostics [omission GRAPHICS $molid "Custom graphics on molecule $molid"]
-        }
-        if {$atomCount == 0 && $volumeCount == 0} {
+        if {$atomCount == 0 && $volumeCount == 0 && ![llength [graphics $molid list]]} {
             continue
         }
         set reps {}
@@ -37,6 +34,63 @@ proc ::portable_snapshot::capture_live_view {} {
     }
 
     return [dict create molecules $viewMolecules colors [capture_colors] diagnostics $diagnostics]
+}
+
+# Decode graphics info as data, recovering text verbatim and resolving material IDs by name.
+proc ::portable_snapshot::capture_graphics_command {info materials} {
+    if {[string match {text *} $info]} {
+        if {![regexp {^text (\{[^\}]*\}) \{(.*)\} size (\S+) thickness (\S+)\s*$} \
+            $info -> position text size thickness]} {
+            error "Unrecognized graphics text record."
+        }
+        return [list text [lindex $position 0] $text size $size thickness $thickness]
+    }
+    switch -- [lindex $info 0] {
+        material {
+            set index [lindex $info 1]
+            if {![string is integer -strict $index] || $index < 0 || $index >= [llength $materials]} {
+                error "Unavailable graphics material."
+            }
+            return [list material [lindex $materials $index]]
+        }
+        pickpoint {
+            # VMD reports the generated pick tag but assigns it automatically on creation.
+            return [lrange $info 0 1]
+        }
+    }
+    return $info
+}
+
+# Return replayable graphics in draw order and append omissions for unsupported records.
+proc ::portable_snapshot::capture_graphics {molid materials diagnosticsVar} {
+    upvar 1 $diagnosticsVar diagnostics
+    set commands {}
+    foreach index [graphics $molid list] {
+        set info {}
+        if {[catch {
+            set info [graphics $molid info $index]
+            set command [capture_graphics_command $info $materials]
+            ::portable_format::validate_graphics_command $command graphics
+        }]} {
+            set subject "molecule $molid graphics $index"
+            if {[regexp {^(color|materials?)\s} $info]} {
+                lappend diagnostics [omission GRAPHICS $subject "Custom graphics on molecule $molid with unsupported styling at item $index"]
+                return {}
+            }
+            lappend diagnostics [omission GRAPHICS $subject "Unsupported graphics item $index on molecule $molid"]
+            continue
+        }
+        lappend commands $command
+    }
+    return $commands
+}
+
+# Read a fallback view state for a shared scene object absent from a historical view.
+proc ::portable_snapshot::capture_object_state {molid} {
+    lassign [molinfo $molid get {displayed fixed active frame}] displayed fixed active frame
+    set transforms [molinfo $molid get {rotate_matrix center_matrix scale_matrix global_matrix}]
+    return [dict create displayed $displayed fixed $fixed active $active frame $frame \
+        transforms $transforms reps {}]
 }
 
 # Read shared labels in category order, retaining their live molecule and atom IDs.
@@ -170,7 +224,9 @@ proc ::portable_snapshot::capture_shared {} {
 proc ::portable_snapshot::resolve_topology_paths {snapshot psfs topology} {
     set ids {}
     dict for {id entry} [dict get $snapshot molecules] {
-        dict set ids [dict get $entry sourceMolid] $id
+        if {[dict get $entry atomCount] > 0} {
+            dict set ids [dict get $entry sourceMolid] $id
+        }
     }
     set result {}
     foreach {mapping allowed} [list $psfs {psf} $topology {psf parm7 tpr}] {
@@ -311,8 +367,11 @@ proc ::portable_snapshot::export_molecules {stage molecules {scratch {}} {framed
         return $manifest
     }
     try {
-        file mkdir $root
         dict for {id entry} $molecules {
+            if {[dict get $entry atomCount] == 0} {
+                dict set manifest $id [dict filter $entry key name atomCount frameCount]
+                continue
+            }
             set folder [file join $root $id]
             file mkdir $folder
             if {$scratch ne "" && [dict get $entry frameCount] > 0} {
@@ -718,6 +777,9 @@ proc ::portable_snapshot::write_stage {stage snapshot topologyPaths scratch {tim
     }
     set diagnostics [dict get $snapshot diagnostics]
     dict for {id entry} $molecules {
+        if {![dict exists $entry trajectory]} {
+            continue
+        }
         set trajectory [dict get $entry trajectory]
         set fallback [dict get $trajectory fallback]
         if {$fallback ne "" && [dict get $trajectory file] ne ""} {
@@ -919,7 +981,7 @@ proc ::portable_snapshot::capture_views {{request current}} {
     }
 
     set labels {}
-    set labelStates {}
+    set objectStates {}
     set liveMolecules [molinfo list]
     foreach record [capture_labels] {
         foreach ref [dict get $record atoms] {
@@ -945,11 +1007,8 @@ proc ::portable_snapshot::capture_views {{request current}} {
             }
             set localID [dict get $localIDs $molid]
             lappend refs [list $localID $atom]
-            if {![dict exists $labelStates $localID]} {
-                lassign [molinfo $molid get {displayed fixed active frame}] displayed fixed active frame
-                set transforms [molinfo $molid get {rotate_matrix center_matrix scale_matrix global_matrix}]
-                dict set labelStates $localID [dict create displayed $displayed fixed $fixed \
-                    active $active frame $frame transforms $transforms reps {}]
+            if {![dict exists $objectStates $localID]} {
+                dict set objectStates $localID [capture_object_state $molid]
             }
         }
         dict set record atoms $refs
@@ -957,6 +1016,27 @@ proc ::portable_snapshot::capture_views {{request current}} {
     }
     if {[llength [label list Springs]]} {
         lappend diagnostics [omission LABELS Springs "Spring labels"]
+    }
+
+    set graphics {}
+    set materials [material list]
+    foreach molid $liveMolecules {
+        set commands [capture_graphics $molid $materials diagnostics]
+        if {![llength $commands]} {
+            continue
+        }
+        if {![dict exists $localIDs $molid]} {
+            lassign [molinfo $molid get {name numatoms numframes}] name atomCount frameCount
+            set localID m[dict size $molecules]
+            dict set localIDs $molid $localID
+            dict set molecules $localID [dict create sourceMolid $molid name $name \
+                atomCount $atomCount frameCount $frameCount]
+        }
+        set localID [dict get $localIDs $molid]
+        dict set graphics $localID $commands
+        if {![dict exists $objectStates $localID]} {
+            dict set objectStates $localID [capture_object_state $molid]
+        }
     }
 
     set views {}
@@ -973,13 +1053,19 @@ proc ::portable_snapshot::capture_views {{request current}} {
                 return -code error -errorcode {PORTABLE_SNAPSHOT MAPPING} \
                     "Unavailable frame $frame for molecule $molid in $id."
             }
+            if {[dict get $molecules $localID atomCount] == 0} {
+                dict set state reps {}
+            }
             dict set states $localID $state
         }
-        dict set views $id [dict create molecules [dict merge $labelStates $states] colors [dict get $raw colors]]
+        dict set views $id [dict create molecules [dict merge $objectStates $states] colors [dict get $raw colors]]
     }
     set shared [capture_shared]
     if {[llength $labels]} {
         dict set shared labels $labels
+    }
+    if {[dict size $graphics]} {
+        dict set shared graphics $graphics
     }
     return [dict create molecules $molecules views $views catalog [dict values $selected] \
         shared $shared diagnostics $diagnostics]

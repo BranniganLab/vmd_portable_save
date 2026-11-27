@@ -56,8 +56,11 @@ Atom labels and bond, angle, and dihedral measurements are shared across views.
 They retain their atom references, visibility, offsets, and atom label formats.
 Spring labels are reported as omitted.
 
-Custom drawn graphics (including cell-box outlines), volumetric
-data, orbital data, thumbnails, and a GUI save macro are outside v1. Saving
+Replayable Tcl graphics are captured in order with their styling and are shared
+across views. Graphics-only molecules retain visibility and transforms per view.
+Unsupported graphics are reported as omitted.
+
+Volumetric data, orbital data, thumbnails, and a GUI save macro are outside v1. Saving
 omits representations that require volumetric or orbital data and warns about
 the affected molecule and representation. Supported content is still saved.
 Excluded independent annotations are reported as omitted.
