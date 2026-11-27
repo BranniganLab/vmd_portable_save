@@ -135,6 +135,8 @@ proc ::portable_snapshot::capture_shared {} {
     } {
         dict set display $setting [display get $setting]
     }
+    dict set display axes [axes location]
+    dict set display size [display get size]
     set lights {}
     for {set i 0} {$i < [light num]} {incr i} {
         lassign [light $i status] enabled highlighted

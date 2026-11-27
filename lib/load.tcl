@@ -103,6 +103,24 @@ proc ::portable_load::check_and_filter_visual_settings {bundle policy diagnostic
                 continue
             }
             set reason $count
+        } elseif {$setting eq "axes"} {
+            if {![catch {axes locations} locations]} {
+                if {$value in $locations} {
+                    continue
+                }
+                set reason "Axes location '$value' is unavailable."
+            } else {
+                set reason $locations
+            }
+        } elseif {$setting eq "size"} {
+            if {![catch {display get size} reason]} {
+                if {![catch {llength $value} count] && $count == 2 &&
+                    [string is integer -strict [lindex $value 0]] && [lindex $value 0] > 0 &&
+                    [string is integer -strict [lindex $value 1]] && [lindex $value 1] > 0} {
+                    continue
+                }
+                set reason "Viewport size must contain two positive integers."
+            }
         } elseif {![catch {display get $setting} reason]} {
             continue
         }
@@ -415,6 +433,10 @@ proc ::portable_load::apply_shared {shared policy diagnosticsVar} {
                     light $index [dict get $light highlighted]
                 }
             }
+        } elseif {$setting eq "axes"} {
+            apply_visual_with_policy $policy diagnostics "display axes" {axes location $value}
+        } elseif {$setting eq "size"} {
+            apply_visual_with_policy $policy diagnostics "display size" {display resize {*}$value}
         } elseif {$setting in {nearclip farclip}} {
             apply_visual_with_policy $policy diagnostics "display $setting" {display $setting set $value}
         } else {

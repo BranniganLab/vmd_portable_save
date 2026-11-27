@@ -58,6 +58,8 @@ proc run_load_check {temp} {
     set rampIndex [expr {[colorinfo num] + 205}]
     color change rgb $rampIndex 0.25 0.75 1.0
     display projection Orthographic
+    axes location Off
+    display resize 840 480
     set snapshot [::portable_snapshot::capture_current_configuration]
     set stage [file join $temp stage]
     portable_save $stage -all -psf [dict create $source auto]
@@ -81,6 +83,8 @@ proc run_load_check {temp} {
     color Display Background black
     color change rgb $rampIndex 0.0 0.0 0.0
     display projection Perspective
+    axes location LowerLeft
+    display resize 640 640
     set portable_load_result dict
     set loaded [source $relocated/load.tcl]
     assert {[occupied_state $existing] eq $before}
@@ -116,6 +120,8 @@ proc run_load_check {temp} {
     assert {[colorinfo rgb $rampIndex] eq {0.25 0.75 1.0}}
     assert {[colorinfo category Molecule {PSF fixture}] eq "red"}
     assert {[display get projection] eq "Orthographic"}
+    assert {[axes location] eq "Off"}
+    assert {[display get size] eq {840 480}}
     portable_view show current
     assert {[occupied_state $existing] eq $before}
 

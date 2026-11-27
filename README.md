@@ -209,6 +209,13 @@ portable_save {/path/to/outputdir} -topology {0 {/path/to/system.prmtop}}
    portable_load -view viewmaster:1
    ```
 
+### OpenGL viewport and axes
+
+Loading a full configuration restores the axes location and the saved OpenGL
+viewport width and height. The window system may constrain the realized size.
+Older configuration directories without these settings retain the receiving
+session's axes location and viewport size.
+
 ### Load in best-effort mode
 
 Message output identifies each skipped visual setting,
