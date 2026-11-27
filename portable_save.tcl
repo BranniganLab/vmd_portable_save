@@ -43,10 +43,10 @@ Usage in the VMD Tk Console
 The output directory's parent must exist.
 
 Options
-  -list                       List available view IDs and notes. Takes no value.
+  -list                       List available view IDs and notes.
   -views current|all|viewIDs   Select views (default current). all includes the
                               current view first. Supply viewIDs as a Tcl list.
-  -all                        Export all loaded frames. Takes no value.
+  -all                        Export all loaded frames.
   -frame now|index|all        Export the displayed frame (default now), one
                               zero-based frame, or all loaded frames.
   -beg index                  First frame of an inclusive range (default 0).
@@ -63,7 +63,7 @@ Options
                               publication (default off).
   -timing on|off              Report save stage timings in milliseconds (default off).
   -result message|dict        Return readable text or structured data (default message).
-  -help                       Show this help. Takes no value and is used alone.
+  -help                       Show this help. Use alone.
 
 Use one frame selector: -all, -frame, or a range with -beg and/or -end.
 With -skip alone, stride over all loaded frames.

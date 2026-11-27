@@ -133,7 +133,7 @@ portable_load -view viewID
 
 | Option | Values | Default | Effect |
 | --- | --- | --- | --- |
-| `-list` | No value | — | Lists available view IDs and notes. Use without an output directory. Add `-result dict` for structured output. Creates no files. |
+| `-list` | — | — | Lists available view IDs and notes. Use without an output directory. Add `-result dict` for structured output. Creates no files. |
 | `-result` | `message` or `dict` | `message` | Returns a readable confirmation, or structured data for scripts. |
 | `-views` | `current`, `all`, or an ordered list of saved ViewMaster IDs | `current` | Selects views. `all` includes the current view first. |
 | `-overwrite` | `on` or `off` | `off` | Accepts new or empty directories. `on` also permits replacing a version 2 or 3 scene directory containing exactly the expected files. |
@@ -153,7 +153,7 @@ loaded file list. Graphical VMD can prompt for a file if autodiscovery fails.
 
 | Option | Values | Default | Effect |
 | --- | --- | --- | --- |
-| `-list` | No value | — | Lists views in `inputdir` without loading molecules. Without a directory, lists views in the active scene. Add `-result dict` for structured output. |
+| `-list` | — | — | Lists views in `inputdir` without loading molecules. Without a directory, lists views in the active scene. Add `-result dict` for structured output. |
 | `-view` | One view ID | Saved scene's initial view | Chooses the view to open. Without a directory, switches the active scene's view using its existing molecules. |
 | `-result` | `message` or `dict` | `message` | Returns a readable confirmation, or structured data for scripts. |
 | `-timing` | `on` or `off` | `off` | Reports load stage timings. Requires an input directory. |

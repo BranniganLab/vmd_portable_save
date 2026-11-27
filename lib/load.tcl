@@ -892,7 +892,7 @@ Usage in the VMD Tk Console
 
 Options
   -list                             List view IDs and notes without loading
-                                    molecules. Takes no value. Omit inputdir
+                                    molecules. Omit inputdir
                                     to list views of the active configuration.
   -view viewID                      Choose the view to load (default saved
                                     initial view). Omit inputdir to switch
@@ -904,7 +904,7 @@ Options
                                     (default off). Requires inputdir.
   -result message|dict              Return readable text or structured data
                                     (default message).
-  -help                             Show this help. Takes no value and is used alone.
+  -help                             Show this help. Use alone.
 
 Required molecular data must pass validation under either compatibility policy.
 Boolean options also accept true/false, yes/no, and 1/0.
