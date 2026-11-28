@@ -885,23 +885,25 @@ proc ::portable_load {args} {
     tailcall ::portable_common::run_command portable_load {Load a full configuration or work with its views.
 
 Usage in the VMD Tk Console
-  portable_load inputdir ?options?
-  portable_load ?inputdir? -list ?-result message|dict?
+  portable_load input_path ?options?
+  portable_load ?input_path? -list ?-result message|dict?
   portable_load -view viewID ?-result message|dict?
   portable_load ?-help?
 
+input_path is the path to the saved scene directory.
+
 Options
   -list                             List view IDs and notes without loading
-                                    molecules. Omit inputdir
+                                    molecules. Omit input_path
                                     to list views of the active configuration.
   -view viewID                      Choose the view to load (default saved
-                                    initial view). Omit inputdir to switch
+                                    initial view). Omit input_path to switch
                                     views in the active configuration.
   -compatibility strict|best-effort  Set the visual compatibility policy
                                     (default strict). Best effort reports
-                                    omitted visual settings. Requires inputdir.
+                                    omitted visual settings. Requires input_path.
   -timing on|off                    Report load stage timings in milliseconds
-                                    (default off). Requires inputdir.
+                                    (default off). Requires input_path.
   -result message|dict              Return readable text or structured data
                                     (default message).
   -help                             Show this help. Use alone.
@@ -910,8 +912,8 @@ Required molecular data must pass validation under either compatibility policy.
 Boolean options also accept true/false, yes/no, and 1/0.
 
 Examples
-  portable_load inputdir -list
-  portable_load inputdir -view viewmaster:1
+  portable_load input_path -list
+  portable_load input_path -view viewmaster:1
   portable_load -list
   portable_load -view viewmaster:1} ::portable_load::run_load $args
 }
@@ -944,7 +946,7 @@ proc ::portable_load::run_load {args} {
             ::portable_load::fail ARGUMENT "Use -timing only when loading a configuration directory."
         }
         if {"-view" ni $seen || "-compatibility" in $seen || [dict get $options -view] eq ""} {
-            ::portable_load::fail ARGUMENT "Provide inputdir, or use -list or -view with an active full configuration."
+            ::portable_load::fail ARGUMENT "Provide input_path, or use -list or -view with an active full configuration."
         }
         set result [::portable_session::show [dict get $options -view]]
         set message "Switched to [dict get $result view]"

@@ -119,13 +119,13 @@ warnings are available in `diagnostics`.
 **Load**
 
 ```text
-portable_load inputdir [options]
-portable_load inputdir -list
+portable_load input_path [options]
+portable_load input_path -list
 portable_load -list
 portable_load -view viewID
 ```
 
-`inputdir` is the directory containing the saved scene, such as
+`input_path` is the directory containing the saved scene, such as
 `/home/user/figure_4`.
 
 ## Options
@@ -154,7 +154,7 @@ loaded file list. Graphical VMD can prompt for a file if autodiscovery fails.
 
 | Option | Values | Default | Effect |
 | --- | --- | --- | --- |
-| `-list` | — | — | Lists views in `inputdir` without loading molecules. Without a directory, lists views in the active scene. Add `-result dict` for structured output. |
+| `-list` | — | — | Lists views in `input_path` without loading molecules. Without a directory, lists views in the active scene. Add `-result dict` for structured output. |
 | `-view` | One view ID | Saved scene's initial view | Chooses the view to open. Without a directory, switches the active scene's view using its existing molecules. |
 | `-result` | `message` or `dict` | `message` | Returns a readable confirmation, or structured data for scripts. |
 | `-timing` | `on` or `off` | `off` | Reports load stage timings. Requires an input directory. |
@@ -215,7 +215,7 @@ portable_save {/path/to/results/figure_4} -topology {0 {/path/to/system.prmtop}}
 1. Load the saved scene and list its view IDs.
 
    ```tcl
-   portable_load {/path/to/inputdir}
+   portable_load {/path/to/results/figure_4}
    portable_load -list
    ```
 
@@ -272,7 +272,7 @@ strict mode and is reported as an omission in best-effort mode.
 1. Set the load policy and capture the result.
 
    ```tcl
-   set result [portable_load {/path/to/inputdir} -compatibility best-effort -result dict]
+   set result [portable_load {/path/to/results/figure_4} -compatibility best-effort -result dict]
    ```
 
 2. Inspect the diagnostics for omissions.
@@ -314,7 +314,7 @@ from the scene directory.
 **Load timings**
 
 ```tcl
-portable_load inputdir -timing on
+portable_load input_path -timing on
 ```
 
 Load timings cover preflight checks, trajectory reading, molecular metadata,
