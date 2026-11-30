@@ -7,6 +7,12 @@ be able to move and restore the scene without editing hardcoded paths, saving
 custom materials, colors, or other display preferences separately, or reapplying
 coordinate transformations.
 
+Volumetric data or representations that require volumetric or orbital data are
+not currently supported and `portable_save` will issue a warning. The bundle
+will still preserve supported molecular data and representations, but will
+omit each dependent representation in full, including representations colored
+by volume.
+
 ## Quick start
 
 Run these commands in the VMD Tk Console.
@@ -265,12 +271,6 @@ strict mode and is reported as an omission in best-effort mode.
    ```
 
 ## Scene data and display settings
-
-Saving warns when a selected view contains volumetric data or representations
-that require volumetric or orbital data. The configuration preserves supported
-molecular data and representations and omits each dependent representation in
-full, including representations colored by volume. With `-result dict`, the
-warnings are available in `diagnostics`.
 
 ### Custom graphics
 
