@@ -100,10 +100,11 @@ cartoon and a close-up of its binding site as licorice.
 
 Integration between `vmd_portable_save` and ViewMaster is currently only on the
 backend; `vmd_portable_save` is not yet integrated into the ViewMaster GUI.
-However, if you create multiple views in the ViewMaster GUI, you can save all
-of them with `vmd_portable_save`, and access them again when you reload. This
-can be particularly desirable if you are saving the trajectory in the bundle
-because each bundle can get large.
+If you create multiple views in the ViewMaster GUI, you can save them together
+with `vmd_portable_save` and switch between them after reloading. The views
+share one copy of the molecular data. This matters for long trajectories.
+For example, the coordinates alone for 100,000 atoms over 10,000 frames
+take about 12 GB in a DCD file.
 
 We recommend patching ViewMaster to prevent failed thumbnail captures from
 leaving incomplete views and to fix molecule tracking after deletions.
@@ -203,7 +204,7 @@ All commands should be run in the **VMD Tk Console**.
 
 ### Saving
 
-Examples
+**Examples**
 
 Show the available saving options and examples.
 
@@ -211,8 +212,9 @@ Show the available saving options and examples.
 portable_save -help
 ```
 
-Save the current view and each molecule's displayed frame in the `figure_4`
-directory.
+Save the current view and each molecule's displayed frame in `figure_4`.
+Here, `results` is an existing parent directory you choose. The command
+creates the `figure_4` configuration directory inside it.
 
 ```tcl
 portable_save results/figure_4
@@ -274,7 +276,11 @@ Supply an AMBER topology file for molecule 0.
 portable_save {/path/to/results/figure_4} -topology {0 {/path/to/system.prmtop}}
 ```
 
-#### Options
+For each molecule, use either `-psf` or `-topology`. Use `auto` to look for
+the topology file among the files VMD loaded for that molecule. If VMD can't
+find a match and you're using the GUI, it may ask you to choose the file.
+
+**Options**
 
 | Option | Values | Default | Effect |
 | --- | --- | --- | --- |
@@ -287,10 +293,6 @@ portable_save {/path/to/results/figure_4} -topology {0 {/path/to/system.prmtop}}
 | `-validate` | `on` or `off` | `off` | With `on`, reads back the staged trajectories and checks atom counts, frame counts, and coordinates before publication. |
 | `-psf` | Dictionary mapping live VMD molecule IDs to `auto` or absolute PSF paths | Empty dictionary | Includes PSF files as topology bases. |
 | `-topology` | Dictionary mapping live VMD molecule IDs to `auto` or absolute topology paths | Empty dictionary | Includes PSF, AMBER `.prmtop` or `.parm7`, or GROMACS `.tpr` files as topology bases. |
-
-For each molecule, use either `-psf` or `-topology`. Use `auto` to look for
-the topology file among the files VMD loaded for that molecule. If VMD can't
-find a match and you're using the GUI, it may ask you to choose the file.
 
 ### Loading
 
@@ -327,16 +329,6 @@ its ID is `viewmaster:1`.
 portable_load -view viewmaster:1
 ```
 
-**Options**
-
-| Option | Values | Default | Effect |
-| --- | --- | --- | --- |
-| `-list` | — | — | Lists views in `input_path` without loading molecules. Without a directory, lists views in the active scene. Add `-result dict` for structured output. |
-| `-view` | One view ID | Saved scene's initial view | Chooses the view to open. Without a directory, switches the active scene's view using its existing molecules. |
-| `-result` | `message` or `dict` | `message` | Returns a readable confirmation, or structured data for scripts. |
-| `-timing` | `on` or `off` | `off` | Reports [load stage timings](docs/verification.md#save-and-load-timings). Requires an input directory. |
-| `-compatibility` | `strict` or `best-effort` | `strict` | Controls compatibility checks when loading a directory. Best effort reports visual omissions in `diagnostics`. |
-
 #### Load in best-effort mode
 
 By default, loading stops if VMD cannot restore a saved visual setting.
@@ -352,6 +344,16 @@ portable_load results/figure_4 -compatibility best-effort
 VMD loads the molecular data, applies the settings it can restore, and prints
 a warning in the Tk Console for each setting it skips. Loading still stops
 if required molecular data is missing or invalid.
+
+**Options**
+
+| Option | Values | Default | Effect |
+| --- | --- | --- | --- |
+| `-list` | — | — | Lists views in `input_path` without loading molecules. Without a directory, lists views in the active scene. Add `-result dict` for structured output. |
+| `-view` | One view ID | Saved scene's initial view | Chooses the view to open. Without a directory, switches the active scene's view using its existing molecules. |
+| `-result` | `message` or `dict` | `message` | Returns a readable confirmation, or structured data for scripts. |
+| `-timing` | `on` or `off` | `off` | Reports [load stage timings](docs/verification.md#save-and-load-timings). Requires an input directory. |
+| `-compatibility` | `strict` or `best-effort` | `strict` | Controls compatibility checks when loading a directory. Best effort reports visual omissions in `diagnostics`. |
 
 ## Known display limitations
 
