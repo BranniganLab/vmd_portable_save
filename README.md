@@ -7,11 +7,7 @@ be able to move and restore the scene without editing hardcoded paths, saving
 custom materials, colors, or other display preferences separately, or reapplying
 coordinate transformations.
 
-The standard tests passed with VMD 1.9.4a57 on macOS (Apple Silicon) and,
-for an earlier revision of this tool, with VMD 2.0.0 on Linux (x86-64).
-VMD 2.1.0 should also work. Loading a configuration into an existing session
-may cause problems on that version, so use a fresh VMD session when loading.
-See the [verification report](docs/verification.md#tested-environment) for details.
+This tool requires Tcl 8.6. VMD versions earlier than 1.9.4a57 are unsupported.
 
 Volumetric data or representations that require volumetric or orbital data are
 not currently supported and `portable_save` will issue a warning. The bundle
