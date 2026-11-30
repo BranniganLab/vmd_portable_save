@@ -31,9 +31,6 @@ Run these commands in the VMD Tk Console.
    portable_load {/path/to/results/figure_4}
    ```
 
-   Molecules already open in VMD stay loaded. Loading the scene applies its
-   colors, materials, and display settings to the VMD session.
-
    **Alternative loading method:** To load `figure_4` directly, run this
    command in the VMD Tk Console:
 
