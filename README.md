@@ -15,6 +15,23 @@ will still preserve supported molecular data and representations, but will
 omit each dependent representation in full, including representations colored
 by volume.
 
+## Features
+
+Save a complete VMD scene, including:
+
+- All atoms in visible molecules, with their current coordinates, user values, and other atom properties
+- Multiple trajectory frames, when selected
+- Periodic cell information
+- The current view and any selected ViewMaster views, including their molecular representations and camera settings
+- Display preferences, including custom colors and materials
+- Custom graphics, labels, and measurements
+
+Reload a saved VMD scene without editing file paths, locating the original input files, or reapplying coordinate transformations.
+
+Switch between saved views without reloading the molecules.
+
+Load a configuration in best-effort mode when your version of VMD can’t restore every display setting.
+
 ## Quick start
 
 Run these commands in the VMD Tk Console.
