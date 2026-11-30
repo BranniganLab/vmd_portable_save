@@ -8,26 +8,16 @@ and you can restore it in another VMD session with `portable_load`.
 
 Run these commands in the VMD Tk Console.
 
-1. Source the tool.
+1. Source the tool, then save the current view and each molecule's displayed
+   frame. In this example, `portable_save` writes the files to the `figure_4`
+   directory.
 
    ```tcl
    source {/path/to/vmd_portable_save/portable_save.tcl}
-   ```
-
-2. Choose one of the following commands to save the current view. The default
-   saves a single frame per molecule, the one currently displayed.
-
-   ```tcl
    portable_save {/path/to/results/figure_4}
    ```
 
-   To save the full trajectory (all loaded frames for each molecule), use `-all`.
-
-   ```tcl
-   portable_save {/path/to/results/figure_4} -all
-   ```
-
-3. Load the saved scene from the same directory. A fresh VMD session is
+2. Load the saved scene from the same directory. A fresh VMD session is
    recommended. In most cases, you can also load into the current session.
 
    ```tcl
