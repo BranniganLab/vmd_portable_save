@@ -86,8 +86,11 @@ because each bundle can get large.
    portable_save {/path/to/results/figure_4} -views {viewmaster:3 viewmaster:1}
    ```
 
-3. If the mapping dialog opens, use the saved frame, styles, and selections
-   to match each slot to a loaded molecule. Click **Confirm** to continue or
+3. If `portable_save` cannot tell which loaded molecules correspond to those
+   in a saved ViewMaster view, it opens the **Match molecules for saved view**
+   dialog. Select each saved molecule in turn. Use its saved frame, drawing
+   styles, and atom selections to identify the corresponding molecule in VMD,
+   then choose that molecule by ID and name. Click **Confirm** to continue or
    **Cancel** to abort the save.
 
 ### Load and switch between exported views
