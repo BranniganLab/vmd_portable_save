@@ -119,10 +119,19 @@ For help with saving, use `portable_save -help`. For help with loading, use
 
 **Examples**
 
-| What you want to do | Command |
-| --- | --- |
-| Save the current view and each molecule's displayed frame in the `figure_4` directory. | `portable_save results/figure_4` |
-| Check which views you can include before saving. This lists their IDs and notes without writing files. | `portable_save -list` |
+Save the current view and each molecule's displayed frame in the `figure_4`
+directory.
+
+```tcl
+portable_save results/figure_4
+```
+
+Check which views you can include before saving. This lists their IDs and
+notes without writing files.
+
+```tcl
+portable_save -list
+```
 
 **Save options**
 
@@ -148,12 +157,29 @@ loaded file list. Graphical VMD can prompt for a file if autodiscovery fails.
 
 **Examples**
 
-| Frames to save | Command |
-| --- | --- |
-| The whole loaded trajectory | `portable_save results/figure_4 -all` |
-| Only frame 10 (frame numbers start at 0) | `portable_save results/figure_4 -frame 10` |
-| Every frame from 10 through 100 | `portable_save results/figure_4 -beg 10 -end 100` |
-| Every fifth frame from 10 through 100 | `portable_save results/figure_4 -beg 10 -end 100 -skip 5` |
+Save the whole loaded trajectory.
+
+```tcl
+portable_save results/figure_4 -all
+```
+
+Save only frame 10 (frame numbers start at 0).
+
+```tcl
+portable_save results/figure_4 -frame 10
+```
+
+Save every frame from 10 through 100.
+
+```tcl
+portable_save results/figure_4 -beg 10 -end 100
+```
+
+Save every fifth frame from 10 through 100.
+
+```tcl
+portable_save results/figure_4 -beg 10 -end 100 -skip 5
+```
 
 #### Save with a topology file
 
@@ -173,12 +199,30 @@ portable_save {/path/to/results/figure_4} -topology {0 {/path/to/system.prmtop}}
 
 **Examples**
 
-| What you want to do | Command |
-| --- | --- |
-| Open the saved configuration in its initial view. | `portable_load results/figure_4` |
-| Inspect the views in a configuration directory before loading its molecules. | `portable_load results/figure_4 -list` |
-| Find the IDs of the views in the configuration you already loaded. | `portable_load -list` |
-| Switch to a listed view using the molecules already loaded. In this example its ID is `viewmaster:1`. | `portable_load -view viewmaster:1` |
+Open the saved configuration in its initial view.
+
+```tcl
+portable_load results/figure_4
+```
+
+Inspect the views in a configuration directory before loading its molecules.
+
+```tcl
+portable_load results/figure_4 -list
+```
+
+Find the IDs of the views in the configuration you already loaded.
+
+```tcl
+portable_load -list
+```
+
+Switch to a listed view using the molecules already loaded. In this example
+its ID is `viewmaster:1`.
+
+```tcl
+portable_load -view viewmaster:1
+```
 
 **Load options**
 
