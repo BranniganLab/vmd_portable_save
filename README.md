@@ -356,3 +356,9 @@ See the [verification report](docs/verification.md) for tested versions,
 known gaps, and system-terminal test commands. The
 [version 3 channel encoding](docs/channel-encoding.md) describes the compact records. The
 [version 2 file format](docs/configuration-format-v2.md) describes the base directory layout.
+
+## License
+
+The project's original code is licensed under [GPL-3.0-only](LICENSE).
+The optional ViewMaster patch is distributed under CC BY-SA 2.0.
+See the [patch license and attribution](viewmaster-vmd2.patch.license).

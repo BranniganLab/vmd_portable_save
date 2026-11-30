@@ -1,0 +1,10 @@
+ViewMaster 2.6 patch (viewmaster-vmd2.patch)
+
+Based on ViewMaster (viewmaster.tcl).
+Copyright (C) 2004 Justin Gullingsrud <jgulling@mccammon.ucsd.edu>
+Upstream: https://www.ks.uiuc.edu/Research/vmd/plugins/viewmaster/
+
+This patch contains excerpts from ViewMaster and modifies its thumbnail
+capture and molecule tracking. It is distributed under the Creative Commons
+Attribution-ShareAlike 2.0 Generic license (CC BY-SA 2.0).
+https://creativecommons.org/licenses/by-sa/2.0/
