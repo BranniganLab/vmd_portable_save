@@ -265,42 +265,16 @@ VMD loads the molecular data, applies the settings it can restore, and prints
 a warning in the Tk Console for each setting it skips. Loading still stops
 if required molecular data is missing or invalid.
 
-## Which visual details are restored?
+## Known display limitations
 
-If your figure includes custom drawings, labels, or measurements, you can
-save them with the molecules. The details below explain what reappears when
-you load the configuration, which items VMD may omit, and which display
-settings change for the whole session.
-
-### Custom graphics
-
-Saving preserves replayable Tcl graphics and their styling in draw order,
-including graphics-only molecules. The graphics are shared across views.
-Loading uses each saved view's visibility and transforms, with the live state
-at save time as a fallback for graphics added after a historical view. Saving
-reports graphics that VMD cannot describe with replayable arguments, such as
-sphere tubes on VMD 1.9.4a57.
-
-### Labels and measurements
-
-The configuration stores atom labels and bond, angle, and dihedral measurements
-as shared scene state. Loading restores their visibility, text offsets, and
-atom label formats, including labels that reference multiple molecules.
-Saving reports omitted spring labels and labels that reference deleted molecules.
-
-### OpenGL viewport and axes
-
-Loading a full configuration restores the axes location and the saved OpenGL
-viewport width and height. The window system may constrain the realized size
-and aspect ratio. These settings apply to the whole VMD session, including when
-you load into an occupied workspace. Older configuration directories without
-these fields retain the receiving session's axes location and viewport size.
-
-Full configurations also restore the stage location, size, and panel count,
-stereo mode and eye swap, culling, render mode, FPS overlay, and label text size
-and thickness. These settings apply to all views in the configuration. If the
-receiving VMD cannot apply a saved visual setting, strict mode reports an error
-and best-effort mode reports the omission and continues.
+- VMD 1.9.4a57 cannot recreate sphere tubes. If a drawing cannot be saved,
+  `portable_save` warns you.
+- Saving omits spring labels and labels that refer to deleted molecules.
+- Custom drawings and labels are shared across saved views. A drawing added
+  after you created a ViewMaster view can appear when you reopen that view.
+- Loading into an existing session changes display settings such as the axes
+  location for every molecule already on screen. Your window manager may also
+  limit the restored viewport size, changing the figure's aspect ratio.
 
 ## Recommended ViewMaster patch
 
