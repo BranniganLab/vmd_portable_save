@@ -3,9 +3,9 @@
 `portable_save` saves a Visual Molecular Dynamics (VMD) session as a self-
 contained folder with molecular data, visualization settings, and one or more
 saved views. Reopen the session later, move the folder to another directory or
-computer, or share it with a collaborator. Open the included `load.tcl` in VMD
-to restore the scene without editing file paths or locating the original input
-files.
+computer, or share it with a collaborator. In VMD’s Tk Console, source the
+included `load.tcl` to restore the scene without editing file paths or
+locating the original input files.
 
 **This is an alpha release.** It works well in our lab, and we’d love to know
 how it works with your VMD scenes. Your testing and bug reports will help us
@@ -80,7 +80,7 @@ Run these commands in the VMD Tk Console.
    To save the whole trajectory (all loaded frames), use `-all`.
 
    ```tcl
-   portable_save {/path/to/results/figure_4} -all
+   portable_save {/path/to/results/figure_4_all} -all
    ```
 
 2. Load the saved scene from the same directory. A fresh VMD session is
