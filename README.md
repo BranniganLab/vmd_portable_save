@@ -24,6 +24,7 @@ by volume.
 ## Contents
 
 - [Features](#features)
+- [Installation](#installation)
 - [Quick start](#quick-start)
 - [ViewMaster integration](#viewmaster-integration)
   - [Save views from ViewMaster](#save-views-from-viewmaster)
@@ -52,6 +53,13 @@ Reload a saved VMD scene without editing file paths, locating the original input
 Switch between saved views without reloading the molecules.
 
 Load a configuration in best-effort mode when your version of VMD can’t restore every display setting.
+
+## Installation
+
+Download the repository from GitHub using **Code → Download ZIP**, then extract
+it. You can also clone the repository. Keep `portable_save.tcl` and the `lib/`
+directory together, then follow the [Quick start](#quick-start) in the VMD Tk
+Console.
 
 ## Quick start
 
