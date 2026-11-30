@@ -244,31 +244,19 @@ Required molecular data must pass validation under either policy.
 
 #### Load in best-effort mode
 
-Message output identifies each skipped visual setting,
-for example: `Warning: Skipped color assignment Name G: Unable to change color name`.
-Structured diagnostics retain separate `subject`, `action`, and `message` fields.
-Loading creates missing color-category entries with their saved colors in either
-compatibility mode. Molecule-name assignments remain limited to imported molecules.
+By default, loading stops if VMD cannot restore a saved visual setting.
+For example, a scene may use a custom color scale that your version of VMD
+cannot reproduce.
 
-The current view preserves the session-wide RGB color ramp, including entries
-changed directly by plugins such as Blobulator. Loading restores the ramp after
-setting the color scale. Historical ViewMaster views and older configuration
-directories may have only the scale settings. A ramp size mismatch fails in
-strict mode and is reported as an omission in best-effort mode.
+**Example — Open the scene even if some colors or display settings differ**
 
-**Example — Load a configuration and check which visual settings were skipped**
+```tcl
+portable_load results/figure_4 -compatibility best-effort
+```
 
-1. Set the load policy and capture the result.
-
-   ```tcl
-   set result [portable_load {/path/to/results/figure_4} -compatibility best-effort -result dict]
-   ```
-
-2. Inspect the diagnostics for omissions.
-
-   ```tcl
-   dict get $result diagnostics
-   ```
+VMD loads the molecular data, applies the settings it can restore, and prints
+a warning in the Tk Console for each setting it skips. Loading still stops
+if required molecular data is missing or invalid.
 
 ## Scene data and display settings
 
