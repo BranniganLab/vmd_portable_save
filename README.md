@@ -112,23 +112,19 @@ because each bundle can get large.
 
 All commands should be run in the **VMD Tk Console**.
 
-To see the available flags, values, defaults, and examples, run:
-
-```tcl
-portable_save -help
-portable_load -help
-```
-
-Running either command with no arguments also shows its help.
+For help with saving, use `portable_save -help`. For help with loading, use
+`portable_load -help`. Running either command with no arguments also shows its help.
 
 ### Save
 
-```text
-portable_save output_path [options]
-portable_save -list
-```
+**Examples**
 
-`output_path` is the scene directory to create, including its name.
+| What you want to do | Command |
+| --- | --- |
+| Save the current view and each molecule's displayed frame in the `figure_4` directory. | `portable_save results/figure_4` |
+| Check which views you can include before saving. This lists their IDs and notes without writing files. | `portable_save -list` |
+
+**Save options**
 
 | Option | Values | Default | Effect |
 | --- | --- | --- | --- |
@@ -150,25 +146,24 @@ loaded file list. Graphical VMD can prompt for a file if autodiscovery fails.
 
 #### Frame selection
 
-By default, save the current view and each molecule's displayed frame.
-To choose frames:
+**Examples**
 
-```tcl
-portable_save results/figure_4 -all                    ;# all loaded frames
-portable_save results/figure_4 -frame $f               ;# one frame (zero-based index)
-portable_save results/figure_4 -beg 10 -end 100         ;# frames 10 through 100
-portable_save results/figure_4 -beg 10 -end 100 -skip 5 ;# frames 10, 15, 20, ... 100
-```
+| Frames to save | Command |
+| --- | --- |
+| The whole loaded trajectory | `portable_save results/figure_4 -all` |
+| Only frame 10 (frame numbers start at 0) | `portable_save results/figure_4 -frame 10` |
+| Every frame from 10 through 100 | `portable_save results/figure_4 -beg 10 -end 100` |
+| Every fifth frame from 10 through 100 | `portable_save results/figure_4 -beg 10 -end 100 -skip 5` |
 
 #### Save with a topology file
 
-**PSF with autodiscovery**
+**Example — Include the PSF used to load molecule 0**
 
 ```tcl
 portable_save {/path/to/results/figure_4} -psf {0 auto}
 ```
 
-**Explicit topology path**
+**Example — Supply an AMBER topology file for molecule 0**
 
 ```tcl
 portable_save {/path/to/results/figure_4} -topology {0 {/path/to/system.prmtop}}
@@ -176,15 +171,16 @@ portable_save {/path/to/results/figure_4} -topology {0 {/path/to/system.prmtop}}
 
 ### Load
 
-```text
-portable_load input_path [options]
-portable_load input_path -list
-portable_load -list
-portable_load -view viewID
-```
+**Examples**
 
-`input_path` is the directory containing the saved scene, such as
-`/home/user/figure_4`.
+| What you want to do | Command |
+| --- | --- |
+| Open the saved configuration in its initial view. | `portable_load results/figure_4` |
+| Inspect the views in a configuration directory before loading its molecules. | `portable_load results/figure_4 -list` |
+| Find the IDs of the views in the configuration you already loaded. | `portable_load -list` |
+| Switch to a listed view using the molecules already loaded. In this example its ID is `viewmaster:1`. | `portable_load -view viewmaster:1` |
+
+**Load options**
 
 | Option | Values | Default | Effect |
 | --- | --- | --- | --- |
@@ -209,6 +205,8 @@ changed directly by plugins such as Blobulator. Loading restores the ramp after
 setting the color scale. Historical ViewMaster views and older configuration
 directories may have only the scale settings. A ramp size mismatch fails in
 strict mode and is reported as an omission in best-effort mode.
+
+**Example — Load a configuration and check which visual settings were skipped**
 
 1. Set the load policy and capture the result.
 
