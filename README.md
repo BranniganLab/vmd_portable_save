@@ -50,16 +50,9 @@ molecules in a session. A *view* records how those molecules appear: their
 orientation and zoom, which molecules are visible, which representations and
 colors are used, and which trajectory frame each molecule displays. For
 example, two views of the same frame might show the entire protein as a
-cartoon and a close-up of its binding site as sticks.
+cartoon and a close-up of its binding site as licorice.
 
-The ViewMaster window is where you create and manage views. Portable saving
-happens outside that window. The tool reads the view records maintained by
-ViewMaster 2.6 and can include several of them in one configuration directory.
-
-Keeping related views together lets them share one copy of the molecular data,
-which saves space when they use the same trajectory. Someone opening the
-configuration can load the molecules once and switch between the overview and
-the close-up, even without ViewMaster installed.
+Integration between vmd_portable_save and ViewMaster is currently only on the backend; vmd_portable_save is not yet integrated into the ViewMaster GUI. However, if you create multiple views in the ViewMaster GUI, you can save all of them with vmd_portable_save, and access them again when you reload. This can be particularly desirable if you are saving the trajectory in the bundle because each bundle can get large.
 
 ## Command syntax
 
