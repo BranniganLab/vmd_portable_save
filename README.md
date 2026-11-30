@@ -45,99 +45,21 @@ Keep the files together in their directory when moving or sharing a saved scene.
 
 ## ViewMaster integration
 
-ViewMaster is optional. By default, `portable_save` captures the current VMD
-view. If you have saved views in ViewMaster 2.6, use `-views` to include them
-in the same configuration directory. Frame selection is independent: `-all`
-includes all loaded trajectory frames, and `-views all` includes the current
-view and all complete ViewMaster views. You can use both flags together.
+ViewMaster is a VMD plugin for saving and recalling different views of the
+molecules in a session. A *view* records how those molecules appear: their
+orientation and zoom, which molecules are visible, which representations and
+colors are used, and which trajectory frame each molecule displays. For
+example, two views of the same frame might show the entire protein as a
+cartoon and a close-up of its binding site as sticks.
 
-Once the configuration is saved, you can load it and switch between its views
-with `portable_load` alone, even in a VMD session without ViewMaster.
+The ViewMaster window is where you create and manage views. Portable saving
+happens outside that window. The tool reads the view records maintained by
+ViewMaster 2.6 and can include several of them in one configuration directory.
 
-### Save views from ViewMaster
-
-1. In the VMD session containing your saved ViewMaster views, run these commands
-   in the **VMD Tk Console** to list the available view IDs.
-
-   ```tcl
-   source {/path/to/vmd_portable_save/portable_save.tcl}
-   portable_save -list
-   ```
-
-2. Run one of the following commands.
-
-   **All views**
-
-   ```tcl
-   portable_save {/path/to/results/figure_4} -views all
-   ```
-
-   `-views all` includes the current view and the saved views shown by
-   `portable_save -list`. Both commands skip incomplete ViewMaster entries.
-
-   **Selected views in the requested order**
-
-   ```tcl
-   portable_save {/path/to/results/figure_4} -views {viewmaster:3 viewmaster:1}
-   ```
-
-3. If the mapping dialog opens, use the saved frame, styles, and selections
-   to match each slot to a loaded molecule. Click **Confirm** to continue or
-   **Cancel** to abort the save.
-
-### Load and switch between exported views
-
-1. In the **VMD Tk Console**, load the saved scene and list its view IDs.
-
-   ```tcl
-   portable_load {/path/to/results/figure_4}
-   portable_load -list
-   ```
-
-2. Pass an ID from that list to `portable_load -view`.
-
-   ```tcl
-   portable_load -view viewmaster:1
-   ```
-
-### Recommended ViewMaster patch
-
-Applying [viewmaster-vmd2.patch](viewmaster-vmd2.patch) is recommended for
-ViewMaster users. It prevents a failed thumbnail capture from leaving an
-incomplete view and fixes molecule tracking around incomplete entries and
-molecule deletion.
-
-1. In the **VMD Tk Console**, load ViewMaster.
-
-   ```tcl
-   package require ViewMaster
-   ```
-
-2. In the same console, save the ViewMaster directory in a variable.
-
-   ```tcl
-   set viewmasterDir "$env(VMDDIR)/plugins/noarch/tcl/viewmaster[package present ViewMaster]"
-   ```
-
-3. Set the path to your copy of the patch.
-
-   ```tcl
-   set patchFile {/path/to/vmd_portable_save/viewmaster-vmd2.patch}
-   ```
-
-4. Check that the patch applies cleanly to the installed script.
-
-   ```tcl
-   exec patch -d $viewmasterDir --dry-run viewmaster.tcl < $patchFile
-   ```
-
-5. If the check succeeds, apply the patch.
-
-   ```tcl
-   exec patch -d $viewmasterDir viewmaster.tcl < $patchFile
-   ```
-
-6. Restart VMD to use the patched ViewMaster.
+Keeping related views together lets them share one copy of the molecular data,
+which saves space when they use the same trajectory. Someone opening the
+configuration can load the molecules once and switch between the overview and
+the close-up, even without ViewMaster installed.
 
 ## Command syntax
 
@@ -229,6 +151,52 @@ Required molecular data must pass validation under either policy.
 
 Run these examples in the VMD Tk Console.
 
+### Save views from ViewMaster
+
+1. In the VMD session containing your saved ViewMaster views, run these commands
+   in the **VMD Tk Console** to list the available view IDs.
+
+   ```tcl
+   source {/path/to/vmd_portable_save/portable_save.tcl}
+   portable_save -list
+   ```
+
+2. Run one of the following commands.
+
+   **All views**
+
+   ```tcl
+   portable_save {/path/to/results/figure_4} -views all
+   ```
+
+   `-views all` includes the current view and the saved views shown by
+   `portable_save -list`. Both commands skip incomplete ViewMaster entries.
+
+   **Selected views in the requested order**
+
+   ```tcl
+   portable_save {/path/to/results/figure_4} -views {viewmaster:3 viewmaster:1}
+   ```
+
+3. If the mapping dialog opens, use the saved frame, styles, and selections
+   to match each slot to a loaded molecule. Click **Confirm** to continue or
+   **Cancel** to abort the save.
+
+### Load and switch between exported views
+
+1. In the **VMD Tk Console**, load the saved scene and list its view IDs.
+
+   ```tcl
+   portable_load {/path/to/results/figure_4}
+   portable_load -list
+   ```
+
+2. Pass an ID from that list to `portable_load -view`.
+
+   ```tcl
+   portable_load -view viewmaster:1
+   ```
+
 ### Save with a topology file
 
 **PSF with autodiscovery**
@@ -306,6 +274,45 @@ See the [verification report](docs/verification.md) for tested versions,
 known gaps, and system-terminal test commands. The
 [version 3 channel encoding](docs/channel-encoding.md) describes the compact records. The
 [version 2 file format](docs/configuration-format-v2.md) describes the base directory layout.
+
+## Recommended ViewMaster patch
+
+Applying [viewmaster-vmd2.patch](viewmaster-vmd2.patch) is recommended for
+ViewMaster users. It prevents a failed thumbnail capture from leaving an
+incomplete view and fixes molecule tracking around incomplete entries and
+molecule deletion.
+
+1. In the **VMD Tk Console**, load ViewMaster.
+
+   ```tcl
+   package require ViewMaster
+   ```
+
+2. In the same console, save the ViewMaster directory in a variable.
+
+   ```tcl
+   set viewmasterDir "$env(VMDDIR)/plugins/noarch/tcl/viewmaster[package present ViewMaster]"
+   ```
+
+3. Set the path to your copy of the patch.
+
+   ```tcl
+   set patchFile {/path/to/vmd_portable_save/viewmaster-vmd2.patch}
+   ```
+
+4. Check that the patch applies cleanly to the installed script.
+
+   ```tcl
+   exec patch -d $viewmasterDir --dry-run viewmaster.tcl < $patchFile
+   ```
+
+5. If the check succeeds, apply the patch.
+
+   ```tcl
+   exec patch -d $viewmasterDir viewmaster.tcl < $patchFile
+   ```
+
+6. Restart VMD to use the patched ViewMaster.
 
 ## Diagnostics
 
