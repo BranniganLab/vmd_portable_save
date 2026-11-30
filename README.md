@@ -67,6 +67,10 @@ of them with `vmd_portable_save`, and access them again when you reload. This
 can be particularly desirable if you are saving the trajectory in the bundle
 because each bundle can get large.
 
+We recommend patching ViewMaster to prevent failed thumbnail captures from
+leaving incomplete views and to fix molecule tracking after deletions.
+See the [ViewMaster patch instructions](#recommended-viewmaster-patch).
+
 ### Save views from ViewMaster
 
 1. In the VMD session containing your saved ViewMaster views, run these commands
