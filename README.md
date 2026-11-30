@@ -202,8 +202,9 @@ portable_save {/path/to/results/figure_4} -topology {0 {/path/to/system.prmtop}}
 | `-psf` | Dictionary mapping live VMD molecule IDs to `auto` or absolute PSF paths | Empty dictionary | Includes PSF files as topology bases. |
 | `-topology` | Dictionary mapping live VMD molecule IDs to `auto` or absolute topology paths | Empty dictionary | Includes PSF, AMBER `.prmtop` or `.parm7`, or GROMACS `.tpr` files as topology bases. |
 
-A molecule ID may appear in only one topology option. `auto` searches VMD's
-loaded file list. Graphical VMD can prompt for a file if autodiscovery fails.
+For each molecule, use either `-psf` or `-topology`. Use `auto` to look for
+the topology file among the files VMD loaded for that molecule. If VMD can't
+find a match and you're using the GUI, it may ask you to choose the file.
 
 ### Loading
 
