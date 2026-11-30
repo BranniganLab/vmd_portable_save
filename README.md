@@ -108,7 +108,7 @@ because each bundle can get large.
    portable_load -view viewmaster:1
    ```
 
-## Command syntax
+## Command reference
 
 All commands should be run in the **VMD Tk Console**.
 
@@ -121,7 +121,7 @@ portable_load -help
 
 Running either command with no arguments also shows its help.
 
-**Save**
+### Save
 
 ```text
 portable_save output_path [options]
@@ -129,40 +129,6 @@ portable_save -list
 ```
 
 `output_path` is the scene directory to create, including its name.
-For example, `portable_save /path/to/results/figure_4` writes the files to
-the `figure_4` directory.
-
-By default, save the current view and each molecule's displayed frame.
-To choose frames:
-
-```tcl
-portable_save results/figure_4 -all                    ;# all loaded frames
-portable_save results/figure_4 -frame $f               ;# one frame (zero-based index)
-portable_save results/figure_4 -beg 10 -end 100         ;# frames 10 through 100
-portable_save results/figure_4 -beg 10 -end 100 -skip 5 ;# frames 10, 15, 20, ... 100
-```
-
-Saving warns when a selected view contains volumetric data or representations
-that require volumetric or orbital data. The configuration preserves supported
-molecular data and representations and omits each dependent representation in
-full, including representations colored by volume. With `-result dict`, the
-warnings are available in `diagnostics`.
-
-**Load**
-
-```text
-portable_load input_path [options]
-portable_load input_path -list
-portable_load -list
-portable_load -view viewID
-```
-
-`input_path` is the directory containing the saved scene, such as
-`/home/user/figure_4`.
-
-## Options
-
-**Save**
 
 | Option | Values | Default | Effect |
 | --- | --- | --- | --- |
@@ -170,7 +136,7 @@ portable_load -view viewID
 | `-result` | `message` or `dict` | `message` | Returns a readable confirmation, or structured data for scripts. |
 | `-views` | `current`, `all`, or an ordered list of saved ViewMaster IDs | `current` | Selects views. `all` includes the current view first. |
 | `-overwrite` | `on` or `off` | `off` | Accepts new or empty directories. `on` also permits replacing a version 2 or 3 scene directory containing exactly the expected files. |
-| `-all`, `-frame`, `-beg`, `-end`, `-skip` | See frame selection above | `-frame now` | Selects exported coordinates, user channels, and periodic cells together. |
+| `-all`, `-frame`, `-beg`, `-end`, `-skip` | [Frame selection](#frame-selection) | `-frame now` | Selects exported coordinates, user channels, and periodic cells together. |
 | `-timing` | `on` or `off` | `off` | Reports save stage timings. |
 | `-validate` | `on` or `off` | `off` | With `on`, reads back the staged trajectories and checks atom counts, frame counts, and coordinates before publication. |
 | `-psf` | Dictionary mapping live VMD molecule IDs to `auto` or absolute PSF paths | Empty dictionary | Includes PSF files as topology bases. |
@@ -182,23 +148,19 @@ portable_load -view viewID
 A molecule ID may appear in only one topology option. `auto` searches VMD's
 loaded file list. Graphical VMD can prompt for a file if autodiscovery fails.
 
-**Load**
+#### Frame selection
 
-| Option | Values | Default | Effect |
-| --- | --- | --- | --- |
-| `-list` | — | — | Lists views in `input_path` without loading molecules. Without a directory, lists views in the active scene. Add `-result dict` for structured output. |
-| `-view` | One view ID | Saved scene's initial view | Chooses the view to open. Without a directory, switches the active scene's view using its existing molecules. |
-| `-result` | `message` or `dict` | `message` | Returns a readable confirmation, or structured data for scripts. |
-| `-timing` | `on` or `off` | `off` | Reports load stage timings. Requires an input directory. |
-| `-compatibility` | `strict` or `best-effort` | `strict` | Controls compatibility checks when loading a directory. Best effort reports visual omissions in `diagnostics`. |
+By default, save the current view and each molecule's displayed frame.
+To choose frames:
 
-Required molecular data must pass validation under either policy.
+```tcl
+portable_save results/figure_4 -all                    ;# all loaded frames
+portable_save results/figure_4 -frame $f               ;# one frame (zero-based index)
+portable_save results/figure_4 -beg 10 -end 100         ;# frames 10 through 100
+portable_save results/figure_4 -beg 10 -end 100 -skip 5 ;# frames 10, 15, 20, ... 100
+```
 
-## Examples
-
-Run these examples in the VMD Tk Console.
-
-### Save with a topology file
+#### Save with a topology file
 
 **PSF with autodiscovery**
 
@@ -211,6 +173,62 @@ portable_save {/path/to/results/figure_4} -psf {0 auto}
 ```tcl
 portable_save {/path/to/results/figure_4} -topology {0 {/path/to/system.prmtop}}
 ```
+
+### Load
+
+```text
+portable_load input_path [options]
+portable_load input_path -list
+portable_load -list
+portable_load -view viewID
+```
+
+`input_path` is the directory containing the saved scene, such as
+`/home/user/figure_4`.
+
+| Option | Values | Default | Effect |
+| --- | --- | --- | --- |
+| `-list` | — | — | Lists views in `input_path` without loading molecules. Without a directory, lists views in the active scene. Add `-result dict` for structured output. |
+| `-view` | One view ID | Saved scene's initial view | Chooses the view to open. Without a directory, switches the active scene's view using its existing molecules. |
+| `-result` | `message` or `dict` | `message` | Returns a readable confirmation, or structured data for scripts. |
+| `-timing` | `on` or `off` | `off` | Reports load stage timings. Requires an input directory. |
+| `-compatibility` | `strict` or `best-effort` | `strict` | Controls compatibility checks when loading a directory. Best effort reports visual omissions in `diagnostics`. |
+
+Required molecular data must pass validation under either policy.
+
+#### Load in best-effort mode
+
+Message output identifies each skipped visual setting,
+for example: `Warning: Skipped color assignment Name G: Unable to change color name`.
+Structured diagnostics retain separate `subject`, `action`, and `message` fields.
+Loading creates missing color-category entries with their saved colors in either
+compatibility mode. Molecule-name assignments remain limited to imported molecules.
+
+The current view preserves the session-wide RGB color ramp, including entries
+changed directly by plugins such as Blobulator. Loading restores the ramp after
+setting the color scale. Historical ViewMaster views and older configuration
+directories may have only the scale settings. A ramp size mismatch fails in
+strict mode and is reported as an omission in best-effort mode.
+
+1. Set the load policy and capture the result.
+
+   ```tcl
+   set result [portable_load {/path/to/results/figure_4} -compatibility best-effort -result dict]
+   ```
+
+2. Inspect the diagnostics for omissions.
+
+   ```tcl
+   dict get $result diagnostics
+   ```
+
+## Scene data and display settings
+
+Saving warns when a selected view contains volumetric data or representations
+that require volumetric or orbital data. The configuration preserves supported
+molecular data and representations and omits each dependent representation in
+full, including representations colored by volume. With `-result dict`, the
+warnings are available in `diagnostics`.
 
 ### Custom graphics
 
@@ -241,32 +259,6 @@ stereo mode and eye swap, culling, render mode, FPS overlay, and label text size
 and thickness. These settings apply to all views in the configuration. If the
 receiving VMD cannot apply a saved visual setting, strict mode reports an error
 and best-effort mode reports the omission and continues.
-
-### Load in best-effort mode
-
-Message output identifies each skipped visual setting,
-for example: `Warning: Skipped color assignment Name G: Unable to change color name`.
-Structured diagnostics retain separate `subject`, `action`, and `message` fields.
-Loading creates missing color-category entries with their saved colors in either
-compatibility mode. Molecule-name assignments remain limited to imported molecules.
-
-The current view preserves the session-wide RGB color ramp, including entries
-changed directly by plugins such as Blobulator. Loading restores the ramp after
-setting the color scale. Historical ViewMaster views and older configuration
-directories may have only the scale settings. A ramp size mismatch fails in
-strict mode and is reported as an omission in best-effort mode.
-
-1. Set the load policy and capture the result.
-
-   ```tcl
-   set result [portable_load {/path/to/results/figure_4} -compatibility best-effort -result dict]
-   ```
-
-2. Inspect the diagnostics for omissions.
-
-   ```tcl
-   dict get $result diagnostics
-   ```
 
 See the [runtime file layout](docs/refactoring-contracts.md#consolidated-runtime-layout)
 for implementation organization.
