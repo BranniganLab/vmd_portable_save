@@ -265,7 +265,12 @@ VMD loads the molecular data, applies the settings it can restore, and prints
 a warning in the Tk Console for each setting it skips. Loading still stops
 if required molecular data is missing or invalid.
 
-## Scene data and display settings
+## Which visual details are restored?
+
+If your figure includes custom drawings, labels, or measurements, you can
+save them with the molecules. The details below explain what reappears when
+you load the configuration, which items VMD may omit, and which display
+settings change for the whole session.
 
 ### Custom graphics
 
@@ -296,14 +301,6 @@ stereo mode and eye swap, culling, render mode, FPS overlay, and label text size
 and thickness. These settings apply to all views in the configuration. If the
 receiving VMD cannot apply a saved visual setting, strict mode reports an error
 and best-effort mode reports the omission and continues.
-
-See the [runtime file layout](docs/refactoring-contracts.md#consolidated-runtime-layout)
-for implementation organization.
-
-See the [verification report](docs/verification.md) for tested versions,
-known gaps, and system-terminal test commands. The
-[version 3 channel encoding](docs/channel-encoding.md) describes the compact records. The
-[version 2 file format](docs/configuration-format-v2.md) describes the base directory layout.
 
 ## Recommended ViewMaster patch
 
@@ -395,3 +392,13 @@ XTC and TRR source trajectories are exported as DCD because VMD's XTC/TRR
 plugins are read-only. The save result reports this format fallback. Export
 uses the live molecule frames, including coordinate edits; original trajectory
 files are not copied. Other writer failures still abort saving.
+
+## Technical references
+
+See the [runtime file layout](docs/refactoring-contracts.md#consolidated-runtime-layout)
+for implementation organization.
+
+See the [verification report](docs/verification.md) for tested versions,
+known gaps, and system-terminal test commands. The
+[version 3 channel encoding](docs/channel-encoding.md) describes the compact records. The
+[version 2 file format](docs/configuration-format-v2.md) describes the base directory layout.
