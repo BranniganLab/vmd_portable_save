@@ -2,7 +2,10 @@
 
 `portable_save` writes the molecular data and visualization settings for a VMD
 scene to a self-contained directory. The scene can include one or more views,
-and you can restore it in another VMD session with `portable_load`.
+and you can restore it in another VMD session with `portable_load`. You should
+be able to move and restore the scene without editing hardcoded paths, saving
+custom materials, colors, or other display preferences separately, or reapplying
+coordinate transformations.
 
 ## Quick start
 
