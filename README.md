@@ -59,6 +59,52 @@ of them with `vmd_portable_save`, and access them again when you reload. This
 can be particularly desirable if you are saving the trajectory in the bundle
 because each bundle can get large.
 
+### Save views from ViewMaster
+
+1. In the VMD session containing your saved ViewMaster views, run these commands
+   in the **VMD Tk Console** to list the available view IDs.
+
+   ```tcl
+   source {/path/to/vmd_portable_save/portable_save.tcl}
+   portable_save -list
+   ```
+
+2. Run one of the following commands.
+
+   **All views**
+
+   ```tcl
+   portable_save {/path/to/results/figure_4} -views all
+   ```
+
+   `-views all` includes the current view and the saved views shown by
+   `portable_save -list`. Both commands skip incomplete ViewMaster entries.
+
+   **Selected views in the requested order**
+
+   ```tcl
+   portable_save {/path/to/results/figure_4} -views {viewmaster:3 viewmaster:1}
+   ```
+
+3. If the mapping dialog opens, use the saved frame, styles, and selections
+   to match each slot to a loaded molecule. Click **Confirm** to continue or
+   **Cancel** to abort the save.
+
+### Load and switch between exported views
+
+1. In the **VMD Tk Console**, load the saved scene and list its view IDs.
+
+   ```tcl
+   portable_load {/path/to/results/figure_4}
+   portable_load -list
+   ```
+
+2. Pass an ID from that list to `portable_load -view`.
+
+   ```tcl
+   portable_load -view viewmaster:1
+   ```
+
 ## Command syntax
 
 Run these commands in the **VMD Tk Console**.
@@ -148,52 +194,6 @@ Required molecular data must pass validation under either policy.
 ## Examples
 
 Run these examples in the VMD Tk Console.
-
-### Save views from ViewMaster
-
-1. In the VMD session containing your saved ViewMaster views, run these commands
-   in the **VMD Tk Console** to list the available view IDs.
-
-   ```tcl
-   source {/path/to/vmd_portable_save/portable_save.tcl}
-   portable_save -list
-   ```
-
-2. Run one of the following commands.
-
-   **All views**
-
-   ```tcl
-   portable_save {/path/to/results/figure_4} -views all
-   ```
-
-   `-views all` includes the current view and the saved views shown by
-   `portable_save -list`. Both commands skip incomplete ViewMaster entries.
-
-   **Selected views in the requested order**
-
-   ```tcl
-   portable_save {/path/to/results/figure_4} -views {viewmaster:3 viewmaster:1}
-   ```
-
-3. If the mapping dialog opens, use the saved frame, styles, and selections
-   to match each slot to a loaded molecule. Click **Confirm** to continue or
-   **Cancel** to abort the save.
-
-### Load and switch between exported views
-
-1. In the **VMD Tk Console**, load the saved scene and list its view IDs.
-
-   ```tcl
-   portable_load {/path/to/results/figure_4}
-   portable_load -list
-   ```
-
-2. Pass an ID from that list to `portable_load -view`.
-
-   ```tcl
-   portable_load -view viewmaster:1
-   ```
 
 ### Save with a topology file
 
