@@ -122,7 +122,7 @@ All commands should be run in the **VMD Tk Console**.
 
 ### Saving
 
-#### Save examples
+Examples
 
 Show the available saving options and examples.
 
@@ -184,7 +184,7 @@ Supply an AMBER topology file for molecule 0.
 portable_save {/path/to/results/figure_4} -topology {0 {/path/to/system.prmtop}}
 ```
 
-#### Save options
+#### Options
 
 | Option | Values | Default | Effect |
 | --- | --- | --- | --- |
@@ -239,7 +239,7 @@ its ID is `viewmaster:1`.
 portable_load -view viewmaster:1
 ```
 
-**Load options**
+**Ooptions**
 
 | Option | Values | Default | Effect |
 | --- | --- | --- | --- |
@@ -248,8 +248,6 @@ portable_load -view viewmaster:1
 | `-result` | `message` or `dict` | `message` | Returns a readable confirmation, or structured data for scripts. |
 | `-timing` | `on` or `off` | `off` | Reports load stage timings. Requires an input directory. |
 | `-compatibility` | `strict` or `best-effort` | `strict` | Controls compatibility checks when loading a directory. Best effort reports visual omissions in `diagnostics`. |
-
-Required molecular data must pass validation under either policy.
 
 #### Load in best-effort mode
 
