@@ -1,11 +1,11 @@
 # Portable VMD scenes
 
-`portable_save` writes the molecular data and visualization settings for a VMD
-scene to a self-contained directory. The scene can include one or more views,
-and you can restore it in another VMD session with `portable_load`. You should
-be able to move and restore the scene without editing hardcoded paths, saving
-custom materials, colors, or other display preferences separately, or reapplying
-coordinate transformations.
+`portable_save` saves a Visual Molecular Dynamics (VMD) session as a self-
+contained folder with molecular data, visualization settings, and one or more
+saved views. Reopen the session later, move the folder to another directory or
+computer, or share it with a collaborator. Open the included `load.tcl` in VMD
+to restore the scene without editing file paths or locating the original input
+files.
 
 **This is an alpha release.** It works well in our lab, and we’d love to know
 how it works with your VMD scenes. Your testing and bug reports will help us
