@@ -123,7 +123,7 @@ For help with saving, use `portable_save -help`. For help with loading, use
 
 ### Save
 
-**Examples**
+#### Save examples
 
 Save the current view and each molecule's displayed frame in the `figure_4`
 directory.
@@ -139,29 +139,7 @@ notes without writing files.
 portable_save -list
 ```
 
-**Save options**
-
-| Option | Values | Default | Effect |
-| --- | --- | --- | --- |
-| `-list` | — | — | Lists available view IDs and notes. Use without an output directory. Add `-result dict` for structured output. Creates no files. |
-| `-result` | `message` or `dict` | `message` | Returns a readable confirmation, or structured data for scripts. |
-| `-views` | `current`, `all`, or an ordered list of saved ViewMaster IDs | `current` | Selects views. `all` includes the current view first. |
-| `-overwrite` | `on` or `off` | `off` | Accepts new or empty directories. `on` also permits replacing a version 2 or 3 scene directory containing exactly the expected files. |
-| `-all`, `-frame`, `-beg`, `-end`, `-skip` | [Frame selection](#frame-selection) | `-frame now` | Selects exported coordinates, user channels, and periodic cells together. |
-| `-timing` | `on` or `off` | `off` | Reports save stage timings. |
-| `-validate` | `on` or `off` | `off` | With `on`, reads back the staged trajectories and checks atom counts, frame counts, and coordinates before publication. |
-| `-psf` | Dictionary mapping live VMD molecule IDs to `auto` or absolute PSF paths | Empty dictionary | Includes PSF files as topology bases. |
-| `-topology` | Dictionary mapping live VMD molecule IDs to `auto` or absolute topology paths | Empty dictionary | Includes PSF, AMBER `.prmtop` or `.parm7`, or GROMACS `.tpr` files as topology bases. |
-
-`-overwrite`, `-validate`, and `-timing` also accept Tcl boolean values such as
-`true`/`false`, `yes`/`no`, and `1`/`0`.
-
-A molecule ID may appear in only one topology option. `auto` searches VMD's
-loaded file list. Graphical VMD can prompt for a file if autodiscovery fails.
-
-#### Frame selection
-
-**Examples**
+##### Frame selection
 
 Save the whole loaded trajectory.
 
@@ -187,19 +165,39 @@ Save every fifth frame from 10 through 100.
 portable_save results/figure_4 -beg 10 -end 100 -skip 5
 ```
 
-#### Save with a topology file
+##### Save with a topology file
 
-**Example — Include the PSF used to load molecule 0**
+Include the PSF used to load molecule 0.
 
 ```tcl
 portable_save {/path/to/results/figure_4} -psf {0 auto}
 ```
 
-**Example — Supply an AMBER topology file for molecule 0**
+Supply an AMBER topology file for molecule 0.
 
 ```tcl
 portable_save {/path/to/results/figure_4} -topology {0 {/path/to/system.prmtop}}
 ```
+
+#### Save options
+
+| Option | Values | Default | Effect |
+| --- | --- | --- | --- |
+| `-list` | — | — | Lists available view IDs and notes. Use without an output directory. Add `-result dict` for structured output. Creates no files. |
+| `-result` | `message` or `dict` | `message` | Returns a readable confirmation, or structured data for scripts. |
+| `-views` | `current`, `all`, or an ordered list of saved ViewMaster IDs | `current` | Selects views. `all` includes the current view first. |
+| `-overwrite` | `on` or `off` | `off` | Accepts new or empty directories. `on` also permits replacing a version 2 or 3 scene directory containing exactly the expected files. |
+| `-all`, `-frame`, `-beg`, `-end`, `-skip` | [Frame selection](#frame-selection) | `-frame now` | Selects exported coordinates, user channels, and periodic cells together. |
+| `-timing` | `on` or `off` | `off` | Reports save stage timings. |
+| `-validate` | `on` or `off` | `off` | With `on`, reads back the staged trajectories and checks atom counts, frame counts, and coordinates before publication. |
+| `-psf` | Dictionary mapping live VMD molecule IDs to `auto` or absolute PSF paths | Empty dictionary | Includes PSF files as topology bases. |
+| `-topology` | Dictionary mapping live VMD molecule IDs to `auto` or absolute topology paths | Empty dictionary | Includes PSF, AMBER `.prmtop` or `.parm7`, or GROMACS `.tpr` files as topology bases. |
+
+`-overwrite`, `-validate`, and `-timing` also accept Tcl boolean values such as
+`true`/`false`, `yes`/`no`, and `1`/`0`.
+
+A molecule ID may appear in only one topology option. `auto` searches VMD's
+loaded file list. Graphical VMD can prompt for a file if autodiscovery fails.
 
 ### Load
 
