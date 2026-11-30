@@ -267,6 +267,8 @@ if required molecular data is missing or invalid.
 
 ## Known display limitations
 
+- Saving omits volumetric data and any representation that needs volumetric
+  or orbital data, including representations colored by volume.
 - VMD 1.9.4a57 cannot recreate sphere tubes. If a drawing cannot be saved,
   `portable_save` warns you.
 - Saving omits spring labels and labels that refer to deleted molecules.
