@@ -88,6 +88,45 @@ We recommend patching ViewMaster to prevent failed thumbnail captures from
 leaving incomplete views and to fix molecule tracking after deletions.
 See the [ViewMaster patch instructions](#recommended-viewmaster-patch).
 
+### Recommended ViewMaster patch
+
+Applying [viewmaster-vmd2.patch](viewmaster-vmd2.patch) is recommended for
+ViewMaster users. It prevents a failed thumbnail capture from leaving an
+incomplete view and fixes molecule tracking around incomplete entries and
+molecule deletion.
+
+1. In the **VMD Tk Console**, load ViewMaster.
+
+   ```tcl
+   package require ViewMaster
+   ```
+
+2. In the same console, save the ViewMaster directory in a variable.
+
+   ```tcl
+   set viewmasterDir "$env(VMDDIR)/plugins/noarch/tcl/viewmaster[package present ViewMaster]"
+   ```
+
+3. Set the path to your copy of the patch.
+
+   ```tcl
+   set patchFile {/path/to/vmd_portable_save/viewmaster-vmd2.patch}
+   ```
+
+4. Check that the patch applies cleanly to the installed script.
+
+   ```tcl
+   exec patch -d $viewmasterDir --dry-run viewmaster.tcl < $patchFile
+   ```
+
+5. If the check succeeds, apply the patch.
+
+   ```tcl
+   exec patch -d $viewmasterDir viewmaster.tcl < $patchFile
+   ```
+
+6. Restart VMD to use the patched ViewMaster.
+
 ### Save views from ViewMaster
 
 1. In the VMD session containing your saved ViewMaster views, run these commands
@@ -305,45 +344,6 @@ if required molecular data is missing or invalid.
 - Loading into an existing session changes display settings such as the axes
   location for every molecule already on screen. Your window manager may also
   limit the restored viewport size, changing the figure's aspect ratio.
-
-## Recommended ViewMaster patch
-
-Applying [viewmaster-vmd2.patch](viewmaster-vmd2.patch) is recommended for
-ViewMaster users. It prevents a failed thumbnail capture from leaving an
-incomplete view and fixes molecule tracking around incomplete entries and
-molecule deletion.
-
-1. In the **VMD Tk Console**, load ViewMaster.
-
-   ```tcl
-   package require ViewMaster
-   ```
-
-2. In the same console, save the ViewMaster directory in a variable.
-
-   ```tcl
-   set viewmasterDir "$env(VMDDIR)/plugins/noarch/tcl/viewmaster[package present ViewMaster]"
-   ```
-
-3. Set the path to your copy of the patch.
-
-   ```tcl
-   set patchFile {/path/to/vmd_portable_save/viewmaster-vmd2.patch}
-   ```
-
-4. Check that the patch applies cleanly to the installed script.
-
-   ```tcl
-   exec patch -d $viewmasterDir --dry-run viewmaster.tcl < $patchFile
-   ```
-
-5. If the check succeeds, apply the patch.
-
-   ```tcl
-   exec patch -d $viewmasterDir viewmaster.tcl < $patchFile
-   ```
-
-6. Restart VMD to use the patched ViewMaster.
 
 ## Technical references
 
