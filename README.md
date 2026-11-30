@@ -362,6 +362,20 @@ if required molecular data is missing or invalid.
 
 ## Technical references
 
+### Repository structure
+
+- [`portable_save.tcl`](portable_save.tcl) registers the save and load commands in VMD.
+- [`load.tcl`](load.tcl) provides the startup code for the standalone loader.
+- [`lib/`](lib/) contains the save and load workflows, configuration format,
+  validation, and ViewMaster integration.
+- [`tests/`](tests/) contains integration checks and their fixtures.
+- [`diagnostics/`](diagnostics/) contains the test runner and troubleshooting tools.
+- [`docs/`](docs/) contains format, architecture, and verification references.
+  [`docs/history/`](docs/history/) contains earlier specifications and development notes.
+- [`viewmaster-vmd2.patch`](viewmaster-vmd2.patch) is the optional patch for ViewMaster.
+
+### Implementation and verification
+
 See the [runtime file layout](docs/runtime-layout.md)
 for implementation organization and the [sequence diagram](docs/save-load-sequence.md)
 for the save and load workflow. Earlier specifications, implementation plans,
