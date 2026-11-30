@@ -7,6 +7,12 @@ be able to move and restore the scene without editing hardcoded paths, saving
 custom materials, colors, or other display preferences separately, or reapplying
 coordinate transformations.
 
+**This is an alpha release.** It works well in our lab, and we’d love to know
+how it works with your VMD scenes. Your testing and bug reports will help us
+improve it. If something doesn’t work as described, please
+[open a GitHub issue](https://github.com/BranniganLab/vmd_portable_save/issues/new)
+with your VMD version, operating system, what you tried, and what happened.
+
 This tool requires Tcl 8.6. VMD versions earlier than 1.9.4a57 are unsupported.
 
 Volumetric data or representations that require volumetric or orbital data are
