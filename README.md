@@ -15,6 +15,21 @@ will still preserve supported molecular data and representations, but will
 omit each dependent representation in full, including representations colored
 by volume.
 
+## Contents
+
+- [Features](#features)
+- [Quick start](#quick-start)
+- [ViewMaster integration](#viewmaster-integration)
+  - [Save views from ViewMaster](#save-views-from-viewmaster)
+  - [Load and switch between exported views](#load-and-switch-between-exported-views)
+  - [Recommended ViewMaster patch](#recommended-viewmaster-patch)
+- [Command reference](#command-reference)
+  - [Saving](#saving)
+  - [Loading](#loading)
+- [Known display limitations](#known-display-limitations)
+- [Technical references](#technical-references)
+- [License](#license)
+
 ## Features
 
 Save a complete VMD scene, including:
