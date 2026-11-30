@@ -1,11 +1,18 @@
 # Portable VMD scenes
 
-`portable_save` writes the molecular data and visualization settings for a VMD
-scene to a self-contained directory. The scene can include one or more views,
-and you can restore it in another VMD session with `portable_load`. You should
-be able to move and restore the scene without editing hardcoded paths, saving
-custom materials, colors, or other display preferences separately, or reapplying
-coordinate transformations.
+Save your VMD session so you can reopen it later or share it with someone on
+another computer. The molecular data and display settings travel together in
+one directory, so you can pick up where you left off without editing file
+paths or recreating the scene.
+
+## Features
+
+- Save the displayed frame, a range of frames, or the whole loaded trajectory,
+  including coordinate edits made in VMD.
+- Restore the scene's orientation, molecular representations, custom colors,
+  and materials. Labels, measurements, and custom drawings travel with the scene.
+- Keep several ViewMaster views in one directory. Load the molecules once
+  and switch between views, even on a computer without ViewMaster.
 
 This tool requires Tcl 8.6. VMD versions earlier than 1.9.4a57 are unsupported.
 
@@ -339,3 +346,9 @@ See the [verification report](docs/verification.md) for tested versions,
 known gaps, and system-terminal test commands. The
 [version 3 channel encoding](docs/channel-encoding.md) describes the compact records. The
 [version 2 file format](docs/configuration-format-v2.md) describes the base directory layout.
+
+## Citing this tool
+
+If you use this tool in a publication, cite the repository and include the
+release tag or commit you used so readers can identify the same version.
+[BranniganLab/vmd_portable_save on GitHub](https://github.com/BranniganLab/vmd_portable_save)
