@@ -110,7 +110,7 @@ because each bundle can get large.
 
 ## Command syntax
 
-Run these commands in the **VMD Tk Console**.
+All commands should be run in the **VMD Tk Console**.
 
 To see the available flags, values, defaults, and examples, run:
 
