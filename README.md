@@ -382,9 +382,13 @@ for the save and load workflow. Earlier specifications, implementation plans,
 and refactoring notes are in [development history](docs/history/).
 
 See the [verification report](docs/verification.md) for tested versions,
-known gaps, and system-terminal test commands. The
-[version 3 channel encoding](docs/channel-encoding.md) describes the compact records. The
-[version 2 file format](docs/configuration-format-v2.md) describes the base directory layout.
+known gaps, and system-terminal test commands.
+
+- [Files in a saved configuration](docs/configuration-format-v2.md) explains
+  what gets written to the directory and what each file contains.
+- [How per-atom user values are stored](docs/channel-encoding.md) explains
+  how the tool records VMD's `user`, `user2`, `user3`, and `user4` values
+  for each frame.
 
 ## License
 
