@@ -52,7 +52,12 @@ colors are used, and which trajectory frame each molecule displays. For
 example, two views of the same frame might show the entire protein as a
 cartoon and a close-up of its binding site as licorice.
 
-Integration between vmd_portable_save and ViewMaster is currently only on the backend; vmd_portable_save is not yet integrated into the ViewMaster GUI. However, if you create multiple views in the ViewMaster GUI, you can save all of them with vmd_portable_save, and access them again when you reload. This can be particularly desirable if you are saving the trajectory in the bundle because each bundle can get large.
+Integration between `vmd_portable_save` and ViewMaster is currently only on the
+backend; `vmd_portable_save` is not yet integrated into the ViewMaster GUI.
+However, if you create multiple views in the ViewMaster GUI, you can save all
+of them with `vmd_portable_save`, and access them again when you reload. This
+can be particularly desirable if you are saving the trajectory in the bundle
+because each bundle can get large.
 
 ## Command syntax
 
