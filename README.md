@@ -57,9 +57,11 @@ Load a configuration in best-effort mode when your version of VMD can’t restor
 ## Installation
 
 Download the repository from GitHub using **Code → Download ZIP**, then extract
-it. You can also clone the repository. Keep `portable_save.tcl` and the `lib/`
-directory together, then follow the [Quick start](#quick-start) in the VMD Tk
-Console.
+it. You can also clone the repository. Keep the entire extracted or cloned
+folder intact. `portable_save` uses the top-level `load.tcl` to generate the
+loader included in each saved configuration.
+
+Follow the [Quick start](#quick-start) in the VMD Tk Console.
 
 ## Quick start
 
