@@ -69,7 +69,8 @@ Run these commands in the VMD Tk Console.
 
 1. Source the tool, then run `portable_save` to generate a directory containing
    all files needed for the current frame of the current view. In this example,
-   `portable_save` writes the files to the `figure_4` directory.
+   the `results` directory must already exist. `portable_save` creates a new
+   `figure_4` directory inside it.
 
    ```tcl
    source {/path/to/vmd_portable_save/portable_save.tcl}
