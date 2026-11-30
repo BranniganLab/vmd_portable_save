@@ -395,3 +395,47 @@ All seven Tcl contract scripts, both Python tests, and all 17 standard integrati
 checks passed on local VMD 1.9.4a57. The user's VMD 2.1.0 probe independently
 confirmed that native XTC writing fails with an empty error and native DCD writing
 succeeds; the updated full save still needs verification on that executable.
+
+## Save and load timings
+
+Run these timing commands in the **VMD Tk Console**. With `-result dict`,
+both commands return millisecond values in the `timings` dictionary.
+
+**Save timings**
+
+```tcl
+portable_save results/figure_4 -all -timing on
+```
+
+Timings cover trajectory writing, user-channel processing, periodic-cell capture,
+and the total save across all included molecules. With `-validate on`, they also
+include reference-coordinate capture and the validation process. Validation times
+are zero when validation is off. Total time includes other save work, so it may
+exceed the sum of the reported stages. These are elapsed times, including buffered
+writes; they do not measure how long data takes to reach physical storage.
+
+Save timing fields are `trajectory`, `userChannels`, `cells`,
+`validationReference`, `validation`, and `total`. Save timings are omitted
+from the scene directory.
+
+**Load timings**
+
+```tcl
+portable_load input_path -timing on
+```
+
+Load timings cover preflight checks, trajectory reading, molecular metadata,
+user-channel restoration, periodic cells, appearance, and total elapsed time.
+Load timing fields are `preflight`,
+`trajectory`, `metadata`, `userChannels`, `cells`, `appearance`, and `total`.
+The operating-system cache can affect read timings, so they cannot establish
+cold-storage throughput.
+
+## Material compatibility
+
+Material capture accepts VMD's nine- and thirteen-value settings layouts based
+on the returned settings, without relying on the VMD version. The thirteen-value
+layout also preserves emission RGB and emission power. Unknown layouts fail saving.
+When loading on a VMD build without those properties, strict compatibility fails;
+`-compatibility best-effort` reports each omitted property and continues restoring
+the remaining material settings. Saved scenes with nine-property materials remain supported.

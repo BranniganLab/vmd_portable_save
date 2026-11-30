@@ -150,6 +150,9 @@ portable_save -list
 
 ##### Frame selection
 
+XTC and TRR trajectories are saved as DCD files, including any coordinate
+edits you made in VMD.
+
 Save the whole loaded trajectory.
 
 ```tcl
@@ -203,7 +206,7 @@ portable_save {/path/to/results/figure_4} -topology {0 {/path/to/system.prmtop}}
 | `-views` | `current`, `all`, or an ordered list of saved ViewMaster IDs | `current` | Selects views. `all` includes the current view first. |
 | `-overwrite` | `on` or `off` | `off` | Accepts new or empty directories. `on` also permits replacing a version 2 or 3 scene directory containing exactly the expected files. |
 | `-all`, `-frame`, `-beg`, `-end`, `-skip` | [Frame selection](#frame-selection) | `-frame now` | Selects exported coordinates, user channels, and periodic cells together. |
-| `-timing` | `on` or `off` | `off` | Reports save stage timings. |
+| `-timing` | `on` or `off` | `off` | Reports [save stage timings](docs/verification.md#save-and-load-timings). |
 | `-validate` | `on` or `off` | `off` | With `on`, reads back the staged trajectories and checks atom counts, frame counts, and coordinates before publication. |
 | `-psf` | Dictionary mapping live VMD molecule IDs to `auto` or absolute PSF paths | Empty dictionary | Includes PSF files as topology bases. |
 | `-topology` | Dictionary mapping live VMD molecule IDs to `auto` or absolute topology paths | Empty dictionary | Includes PSF, AMBER `.prmtop` or `.parm7`, or GROMACS `.tpr` files as topology bases. |
@@ -254,7 +257,7 @@ portable_load -view viewmaster:1
 | `-list` | — | — | Lists views in `input_path` without loading molecules. Without a directory, lists views in the active scene. Add `-result dict` for structured output. |
 | `-view` | One view ID | Saved scene's initial view | Chooses the view to open. Without a directory, switches the active scene's view using its existing molecules. |
 | `-result` | `message` or `dict` | `message` | Returns a readable confirmation, or structured data for scripts. |
-| `-timing` | `on` or `off` | `off` | Reports load stage timings. Requires an input directory. |
+| `-timing` | `on` or `off` | `off` | Reports [load stage timings](docs/verification.md#save-and-load-timings). Requires an input directory. |
 | `-compatibility` | `strict` or `best-effort` | `strict` | Controls compatibility checks when loading a directory. Best effort reports visual omissions in `diagnostics`. |
 
 #### Load in best-effort mode
@@ -324,58 +327,6 @@ molecule deletion.
    ```
 
 6. Restart VMD to use the patched ViewMaster.
-
-## Diagnostics
-
-Run these timing commands in the **VMD Tk Console**. With `-result dict`,
-both commands return millisecond values in the `timings` dictionary.
-
-**Save timings**
-
-```tcl
-portable_save results/figure_4 -all -timing on
-```
-
-Timings cover trajectory writing, user-channel processing, periodic-cell capture,
-and the total save across all included molecules. With `-validate on`, they also
-include reference-coordinate capture and the validation process. Validation times
-are zero when validation is off. Total time includes other save work, so it may
-exceed the sum of the reported stages. These are elapsed times, including buffered
-writes; they do not measure how long data takes to reach physical storage.
-
-Save timing fields are `trajectory`, `userChannels`, `cells`,
-`validationReference`, `validation`, and `total`. Save timings are omitted
-from the scene directory.
-
-**Load timings**
-
-```tcl
-portable_load input_path -timing on
-```
-
-Load timings cover preflight checks, trajectory reading, molecular metadata,
-user-channel restoration, periodic cells, appearance, and total elapsed time.
-Load timing fields are `preflight`,
-`trajectory`, `metadata`, `userChannels`, `cells`, `appearance`, and `total`.
-The operating-system cache can affect read timings, so they cannot establish
-cold-storage throughput.
-
-Run `python3 diagnostics/run-tests.py` from the repository root in the **system
-terminal** to prepare and run the checks automatically. Send back the `.tar.gz`
-file named at the end. See [diagnostic instructions](docs/verification.md#run-the-local-checks)
-for selecting a VMD executable or recording a failure with your loaded scene.
-
-Material capture accepts VMD's nine- and thirteen-value settings layouts based
-on the returned settings, without relying on the VMD version. The thirteen-value
-layout also preserves emission RGB and emission power. Unknown layouts fail saving.
-When loading on a VMD build without those properties, strict compatibility fails;
-`-compatibility best-effort` reports each omitted property and continues restoring
-the remaining material settings. Saved scenes with nine-property materials remain supported.
-
-XTC and TRR source trajectories are exported as DCD because VMD's XTC/TRR
-plugins are read-only. The save result reports this format fallback. Export
-uses the live molecule frames, including coordinate edits; original trajectory
-files are not copied. Other writer failures still abort saving.
 
 ## Technical references
 
