@@ -90,7 +90,8 @@ Run these commands in the VMD Tk Console.
    portable_load {/path/to/results/figure_4}
    ```
 
-   **Alternative loading method:** To load `figure_4` directly, run this
+   **Alternative loading method:** You can use the `load.tcl`
+   included in `figure_4`, even without `portable_save` installed. Run this
    command in the VMD Tk Console:
 
    ```tcl
