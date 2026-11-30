@@ -317,8 +317,8 @@ dialog copy and sizing were not visually checked after the layout changes.
 The integrated multi-view check uses the public save command and loads a
 relocated bundle with three-frame trajectories and changing cells. All six
 text-mode VMD checks passed on the local macOS build. The
-[verification report](verification.md) records the test procedure, actual
-coverage, and open gaps. The [quick start](../README.md) covers save,
+[verification report](../verification.md) records the test procedure, actual
+coverage, and open gaps. The [quick start](../../README.md) covers save,
 relocation, load, view selection, and optional topology files.
 
 ## Parallel command interface

@@ -1,5 +1,5 @@
 # Repository root: /Users/grace/work/Research/Workshop/vmd_portable_save/vmd_portable_save
-# Companion contract: docs/behavior-spec.md (relative to the repository root).
+# Companion contract: docs/history/behavior-spec.md (relative to the repository root).
 Feature: Portable molecular state snapshots
   As a researcher using VMD
   I want to save selected views with their molecular data

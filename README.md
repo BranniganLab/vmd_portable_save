@@ -330,8 +330,10 @@ molecule deletion.
 
 ## Technical references
 
-See the [runtime file layout](docs/refactoring-contracts.md#consolidated-runtime-layout)
-for implementation organization.
+See the [runtime file layout](docs/runtime-layout.md)
+for implementation organization and the [sequence diagram](docs/save-load-sequence.md)
+for the save and load workflow. Earlier specifications, implementation plans,
+and refactoring notes are in [development history](docs/history/).
 
 See the [verification report](docs/verification.md) for tested versions,
 known gaps, and system-terminal test commands. The

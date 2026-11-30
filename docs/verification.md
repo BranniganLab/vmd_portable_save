@@ -365,7 +365,7 @@ the bulk channel validator; its read wrapper forwards the internal validator arg
 
 ## Architecture refactoring baseline
 
-The [refactoring contracts](refactoring-contracts.md) record current command,
+The [refactoring contracts](history/refactoring-contracts.md) record current command,
 format, source-time, and session behavior and map those boundaries to tests.
 They separate behavior to preserve from operational improvements deferred to later work.
 The VMD-independent source check can be run from the repository root in the

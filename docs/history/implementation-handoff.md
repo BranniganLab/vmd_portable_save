@@ -9,8 +9,8 @@ or place implementation files in its parent directory.
 
 Read these specifications first:
 
-- `docs/behavior-spec.md`
-- `docs/portable_snapshot.feature`
+- `docs/history/behavior-spec.md`
+- `docs/history/portable_snapshot.feature`
 
 Treat them as the agreed requirements. Follow the eight implementation checkpoints
 in the behavior specification. Begin with checkpoint 1 only; stop at each checkpoint
