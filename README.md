@@ -241,7 +241,7 @@ its ID is `viewmaster:1`.
 portable_load -view viewmaster:1
 ```
 
-**Ooptions**
+**Options**
 
 | Option | Values | Default | Effect |
 | --- | --- | --- | --- |
