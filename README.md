@@ -118,12 +118,15 @@ because each bundle can get large.
 
 All commands should be run in the **VMD Tk Console**.
 
-For help with saving, use `portable_save -help`. For help with loading, use
-`portable_load -help`. Running either command with no arguments also shows its help.
-
-### Save
+### Saving
 
 #### Save examples
+
+Show the available saving options and examples.
+
+```tcl
+portable_save -help
+```
 
 Save the current view and each molecule's displayed frame in the `figure_4`
 directory.
@@ -199,9 +202,15 @@ portable_save {/path/to/results/figure_4} -topology {0 {/path/to/system.prmtop}}
 A molecule ID may appear in only one topology option. `auto` searches VMD's
 loaded file list. Graphical VMD can prompt for a file if autodiscovery fails.
 
-### Load
+### Loading
 
 **Examples**
+
+Show the available loading options and examples.
+
+```tcl
+portable_load -help
+```
 
 Open the saved configuration in its initial view.
 
