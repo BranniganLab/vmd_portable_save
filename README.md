@@ -9,7 +9,8 @@ coordinate transformations.
 
 The standard tests passed with VMD 1.9.4a57 on macOS (Apple Silicon) and,
 for an earlier revision of this tool, with VMD 2.0.0 on Linux (x86-64).
-Full save and load support on VMD 2.1.0 is unverified.
+VMD 2.1.0 should also work. Loading a configuration into an existing session
+may cause problems on that version, so use a fresh VMD session when loading.
 See the [verification report](docs/verification.md#tested-environment) for details.
 
 Volumetric data or representations that require volumetric or orbital data are
