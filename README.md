@@ -176,6 +176,12 @@ portable_save results/figure_4 -beg 10 -end 100 -skip 5
 
 ##### Save with a topology file
 
+A regular save includes the atoms, bonds, and coordinates needed to reopen
+your figure. Include the original topology file if you also need it for later
+analysis, for example to look up the dihedrals defined in a PSF.
+`portable_load` opens the included topology first, then restores the atoms,
+bonds, and coordinates as they were in VMD when you saved.
+
 Include the PSF used to load molecule 0.
 
 ```tcl
