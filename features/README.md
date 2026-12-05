@@ -1,0 +1,21 @@
+# Acceptance sequence
+
+Each scenario is a manual acceptance check until an automated counterpart is recorded. Tags identify the first relevant checkpoint and baseline behavior. Exercise GUI scenarios with stock and patched ViewMaster 2.6. Run console checks with the repository diagnostic runner. Repeat restoration after editing and resaving, relocate both copies, and verify standalone loading after uninstall.
+
+1. Document ViewMaster integration BDD specification
+2. Extend bundle format for metadata and incremental saving
+3. Preserve exact view frames with per-molecule frame selection
+4. Add automatic topology selection and per-molecule overrides
+5. Track bundle molecule and view associations across a VMD session
+6. Support incremental bundle updates with per-molecule save actions
+7. Estimate bundle size and additional disk requirements
+8. Preserve ViewMaster thumbnails in portable bundles
+9. Restore editable ViewMaster views from bundles
+10. Add progress reporting and safe cancellation to bundle operations
+11. Integrate bundle commands into the ViewMaster File menu
+12. Add the ViewMaster Save Bundle dialog
+13. Add the ViewMaster Load Bundle dialog
+14. Add graphical and command-line installation management
+15. Document and verify the complete ViewMaster bundle workflow
+
+Existing regression coverage includes load-views, export-trajectory, load-channels, load-topology, save-safety and load-validation. Run each checkpoint's focused checks before committing. Repeat the full suite at release.
