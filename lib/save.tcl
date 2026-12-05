@@ -788,7 +788,7 @@ proc ::portable_snapshot::write_stage {stage snapshot topologyPaths scratch {tim
         }
     }
     with_record_file [file join $stage manifest.tcldata] channel {
-        puts $channel [dict create owner portable-vmd-snapshot version 3 initialView [dict get [lindex $catalog 0] id] \
+        puts $channel [dict create owner portable-vmd-snapshot version 4 metadata [dict merge {title {} description {}} [dict filter $snapshot key title description]] initialView [dict get [lindex $catalog 0] id] \
             molecules $molecules views $catalog \
             shared shared.tcldata diagnostics $diagnostics]
     }
@@ -868,6 +868,7 @@ proc ::portable_snapshot::save_configuration {directory options seen} {
     set destination [file join $parent $tail]
     ::portable_snapshot::check_destination $destination $overwrite
     set snapshot [::portable_snapshot::capture_views [dict get $options -views]]
+    foreach key {title description} { dict set snapshot $key [dict get $options -$key] }
     set snapshot [::portable_snapshot::select_export_frames $snapshot $options $seen]
     set topology [::portable_snapshot::resolve_topology_paths $snapshot \
         [dict get $options -psf] [dict get $options -topology]]

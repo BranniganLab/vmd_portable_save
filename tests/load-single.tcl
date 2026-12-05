@@ -75,9 +75,11 @@ proc run_load_check {temp} {
     display resize 840 480
     set snapshot [::portable_snapshot::capture_current_configuration]
     set stage [file join $temp stage]
-    portable_save $stage -all -psf [dict create $source auto]
+    portable_save $stage -title {Two molecules} -description "one\ntwo" -all -psf [dict create $source auto]
     set manifest [::portable_load::read_data [file join $stage manifest.tcldata]]
-    assert {[dict get $manifest version] == 3}
+    assert {[dict get $manifest version] == 4}
+    assert {[dict get $manifest metadata title] eq {Two molecules}}
+    assert {[dict get $manifest metadata description] eq "one\ntwo"}
     assert {[dict get $manifest molecules m0 trajectory format] eq "dcd"}
     assert {[dict get $manifest molecules m1 trajectory format] eq "xyz"}
     assert {![file exists [file join $stage molecules m0 frames.tcldata]]}

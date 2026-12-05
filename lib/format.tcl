@@ -161,7 +161,7 @@ proc ::portable_format::validate_molecule_records {root id entry {version 2} {re
         dict set data trajectory [dict create format $format file $path]
     }
     set encoding dense
-    if {$version eq "3"} {
+    if {$version in {3 4}} {
         require_keys $entry {channelsEncoding} $id
         set encoding [dict get $entry channelsEncoding]
         if {$encoding ni {zero framed-v1} || ($frameCount == 0 && $encoding ne "zero")} {
@@ -275,8 +275,11 @@ proc ::portable_format::validate_configuration_records {root {readerCheck {}}} {
     if {$version eq "1"} {
         fail VERSION "Version 1 full configurations require their included loader. Open the configuration with that loader before saving again."
     }
-    if {$version ni {2 3}} {
-        fail VERSION "Unsupported full configuration version $version. Expected version 2 or 3."
+    if {$version ni {2 3 4}} {
+        fail VERSION "Unsupported full configuration version $version. Expected version 2, 3 or 4."
+    }
+    if {$version == 4 && [dict exists $manifest metadata]} {
+        require_keys [dict get $manifest metadata] {title description} metadata
     }
     require_keys $manifest {initialView molecules views shared diagnostics} manifest
     set catalog {}

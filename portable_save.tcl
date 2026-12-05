@@ -18,7 +18,7 @@ source $::portable_snapshot::scriptDir/lib/validation.tcl
 # Normalize Tcl booleans for -overwrite, -validate, and -timing to 0 or 1.
 proc ::portable_snapshot::parse_save_options {arguments} {
     set parsed [::portable_common::parse_options $arguments \
-        [dict create -list 0 -views current -overwrite 0 -validate 0 -timing 0 -all 0 -frame now -beg 0 -end last -skip 1 -psf {} -topology {} -result message]]
+        [dict create -list 0 -views current -title {} -description {} -overwrite 0 -validate 0 -timing 0 -all 0 -frame now -beg 0 -end last -skip 1 -psf {} -topology {} -result message]]
     lassign $parsed directory options seen
     if {("-all" in $seen && ("-frame" in $seen || "-beg" in $seen || "-end" in $seen)) ||
         ("-frame" in $seen && ("-beg" in $seen || "-end" in $seen))} {
@@ -65,6 +65,8 @@ Options
   -overwrite on|off           Allow replacing a recognized saved scene
                               directory (default off). All on/off options
                               accept Tcl booleans.
+  -title text                 Optional scene title.
+  -description text           Optional scene description.
   -validate on|off            Read back and verify exported trajectories before
                               publication (default off).
   -timing on|off              Report save stage timings in milliseconds (default off).
