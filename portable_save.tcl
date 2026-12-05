@@ -19,13 +19,13 @@ source $::portable_snapshot::scriptDir/lib/validation.tcl
 # Normalize Tcl booleans for -overwrite, -validate, and -timing to 0 or 1.
 proc ::portable_snapshot::parse_save_options {arguments} {
     set parsed [::portable_common::parse_options $arguments \
-        [dict create -list 0 -views current -frames {} -title {} -description {} -overwrite 0 -validate 0 -timing 0 -all 0 -frame now -beg 0 -end last -skip 1 -psf {} -topology {} -result message]]
+        [dict create -list 0 -views current -autotopology 1 -frames {} -title {} -description {} -overwrite 0 -validate 0 -timing 0 -all 0 -frame now -beg 0 -end last -skip 1 -psf {} -topology {} -result message]]
     lassign $parsed directory options seen
     if {("-all" in $seen && ("-frame" in $seen || "-beg" in $seen || "-end" in $seen)) ||
         ("-frame" in $seen && ("-beg" in $seen || "-end" in $seen))} {
         ::portable_common::fail ARGUMENT "Use -all, -frame now|index, or -beg first -end last."
     }
-    foreach option {-overwrite -validate -timing} {
+    foreach option {-autotopology -overwrite -validate -timing} {
         set value [dict get $options $option]
         dict set options $option [::portable_common::boolean_option $option $value]
     }
@@ -58,6 +58,7 @@ Options
                               Either or both bounds can define a range.
   -skip stride                Frame interval, a positive integer (default 1).
                               With no frame or range specified, start at frame 0.
+  -autotopology on|off         Include unique detected topologies (default on). Use -topology {0 none} to exclude molecule 0.
   -psf mapping                Dictionary of VMD molecule IDs to auto or
                               absolute PSF paths (default empty).
   -topology mapping           Dictionary of VMD molecule IDs to auto or absolute

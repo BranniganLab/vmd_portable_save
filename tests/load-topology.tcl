@@ -40,7 +40,13 @@ proc check_topology {temp input} {
         mol addrep $source
     }
     set stage [file join $temp stage]
-    portable_save $stage -all -topology [dict create $source $original]
+    portable_save $stage -all
+    assert {[file exists $stage/molecules/m0/structure.$type]}
+    foreach args [list {-autotopology off} [list -topology [dict create $source none]]] {
+        portable_save $temp/plain -overwrite on {*}$args
+        assert {![file exists $temp/plain/molecules/m0/structure.$type]}
+    }
+    portable_save $stage -overwrite on -all -topology [dict create $source $original]
     mol delete $source
     file delete -- $original
     set moved [file join $temp {Moved bundle}]

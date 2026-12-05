@@ -220,6 +220,41 @@ proc ::portable_snapshot::capture_shared {} {
     return [dict create materials $materials display $display selectionMacros $selectionMacros]
 }
 
+# Return distinct readable topology paths recorded by VMD for a live molecule.
+proc ::portable_snapshot::topologies {m allowed} {
+    lassign [molinfo $m get {filename filetype}] paths types
+    set found {}
+    foreach path $paths type $types {
+        if {$type in $allowed && [file isfile $path] && [file readable $path]} {
+            lappend found [file normalize $path]
+        }
+    }
+    return [lsort -unique $found]
+}
+
+# Resolve explicit assignments first and report ambiguous automatic matches to the caller.
+proc ::portable_snapshot::plan_topology {sceneVar options} {
+    upvar 1 $sceneVar scene
+    set psfs [dict get $options -psf]
+    set choices [dict get $options -topology]
+    dict for {id e} [dict get $scene molecules] {
+        set m [dict get $e sourceMolid]
+        if {[dict exists $choices $m]} {
+            if {[dict get $choices $m] eq "none"} {
+                if {[dict exists $psfs $m]} {error "Conflicting topology options for molecule $m"}
+                dict unset choices $m
+            }
+        } elseif {[dict get $options -autotopology] && ![dict exists $psfs $m] && [dict get $e atomCount]} {
+            set paths [topologies $m {psf parm7 tpr}]
+            if {[llength $paths] == 1} {dict set choices $m [lindex $paths 0]}
+            if {[llength $paths] > 1} {
+                dict lappend scene diagnostics [dict create code AMBIGUOUS action warn message "Multiple topology files for molecule $m. None included."]
+            }
+        }
+    }
+    return [resolve_topology_paths $scene $psfs $choices]
+}
+
 # Resolve requested topology sources to bundle-local IDs before writing any files.
 proc ::portable_snapshot::resolve_topology_paths {snapshot psfs topology} {
     set ids {}
@@ -819,8 +854,7 @@ proc ::portable_snapshot::save_configuration {directory options seen} {
     set snapshot [::portable_snapshot::capture_views [dict get $options -views]]
     foreach key {title description} { dict set snapshot $key [dict get $options -$key] }
     set snapshot [::portable_snapshot::select_export_frames $snapshot $options $seen]
-    set topology [::portable_snapshot::resolve_topology_paths $snapshot \
-        [dict get $options -psf] [dict get $options -topology]]
+    set topology [plan_topology snapshot $options]
     set lock [file join $parent .$tail.portable-save.lock]
     if {[catch {open $lock {WRONLY CREAT EXCL}} channel]} {
         return -code error -errorcode {PORTABLE_SNAPSHOT DESTINATION} "Cannot acquire destination lock $lock: $channel"
