@@ -11,6 +11,7 @@ source $::portable_snapshot::scriptDir/lib/save.tcl
 source $::portable_snapshot::scriptDir/lib/frames.tcl
 source $::portable_snapshot::scriptDir/lib/session.tcl
 source $::portable_snapshot::scriptDir/lib/incremental.tcl
+source $::portable_snapshot::scriptDir/lib/estimate.tcl
 source $::portable_snapshot::scriptDir/lib/viewmaster.tcl
 source $::portable_snapshot::scriptDir/lib/validation.tcl
 
@@ -21,7 +22,7 @@ source $::portable_snapshot::scriptDir/lib/validation.tcl
 # Normalize Tcl booleans for -overwrite, -validate, and -timing to 0 or 1.
 proc ::portable_snapshot::parse_save_options {arguments} {
     set parsed [::portable_common::parse_options $arguments \
-        [dict create -list 0 -views current -from {} -reuse {} -retain {} -remove {} -molecules 0 -autotopology 1 -frames {} -title {} -description {} -overwrite 0 -validate 0 -timing 0 -all 0 -frame now -beg 0 -end last -skip 1 -psf {} -topology {} -result message]]
+        [dict create -list 0 -views current -estimate 0 -from {} -reuse {} -retain {} -remove {} -molecules 0 -autotopology 1 -frames {} -title {} -description {} -overwrite 0 -validate 0 -timing 0 -all 0 -frame now -beg 0 -end last -skip 1 -psf {} -topology {} -result message]]
     lassign $parsed directory options seen
     if {("-all" in $seen && ("-frame" in $seen || "-beg" in $seen || "-end" in $seen)) ||
         ("-frame" in $seen && ("-beg" in $seen || "-end" in $seen))} {
@@ -48,6 +49,7 @@ For example, portable_save /path/to/results/figure_4 writes the files to
 the figure_4 directory.
 
 Options
+  -estimate                   Estimate sizes without writing a bundle. Destination optional.
   -from directory             Associated source for an independent copy.
   -molecules                  List associated bundle IDs and live molecule IDs.
   -reuse ids                  Keep molecular data for listed live IDs.
@@ -99,6 +101,15 @@ Examples
 # under timings, alongside directory, views, and diagnostics.
 proc ::portable_snapshot::run_save {args} {
     lassign [::portable_snapshot::parse_save_options $args] directory options seen
+    if {[dict get $options -estimate]} {
+        set sizes [estimate $directory $options $seen]
+        if {[dict get $options -result] eq "dict"} {return $sizes}
+        set lines {}
+        dict for {id row} [dict get $sizes molecules] {
+            lappend lines "$id    [dict get $row frames] frames    [human [dict get $row write]] to write"
+        }
+        return [join $lines \n]\n[size_summary $sizes]
+    }
     if {[dict get $options -molecules]} {
         set a [association $directory [expr {$directory eq ""}]]
         if {$a eq ""} {error "No associated bundle. Save or load it first."}

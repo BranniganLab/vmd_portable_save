@@ -100,6 +100,10 @@ proc check_current_frame {folder} {
     set manifest [::portable_load::read_data [file join $full manifest.tcldata]]
     assert {[dict get $manifest molecules m0 frameCount] == 3}
     assert {[dict get [portable_save $full -molecules -result dict] m0 live] == $source}
+    set estimate [portable_save $folder/absent -estimate -all -result dict]
+    assert {![file exists $folder/absent] && [dict get $estimate write] > 0}
+    set estimate [portable_save $full -estimate -reuse $source -result dict]
+    assert {[dict get $estimate molecules m0 write] == 0 && [dict get $estimate existing] > 0}
     set traj $full/molecules/m0/trajectory.dcd
     file stat $traj before
     portable_save $full -overwrite on -reuse $source -validate on
