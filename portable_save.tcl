@@ -15,6 +15,7 @@ source $::portable_snapshot::scriptDir/lib/estimate.tcl
 source $::portable_snapshot::scriptDir/lib/viewmaster.tcl
 source $::portable_snapshot::scriptDir/lib/validation.tcl
 
+source $::portable_snapshot::scriptDir/lib/ui.tcl
 ::portable_snapshot::watch_viewmaster
 
 # Parse save options with the shared command parser; reject conflicting frame selectors.

@@ -360,6 +360,7 @@ proc ::portable_load::restore_user_channels_and_cells {molid selection data {tim
         set cells [open [dict get $data cells] rb]
         try {
             for {set frame 0} {$frame < $frames} {incr frame} {
+                ::portable_common::progress "Restoring frame data" $frame $frames
                 timed $timingTarget userChannels {
                     if {$channels ne ""} {
                         set subject "molecule $molid user channels, frame $frame"
@@ -679,10 +680,12 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}} {native 0}} {
     }
     set diagnostics [dict get $manifest diagnostics]
     set bundle [timed $timingTarget preflight { check_and_filter_visual_settings $bundle $policy diagnostics }]
+    set undo {}
     set links {}
     if {$native} {
         if {![llength [info commands ::portable_viewmaster::prepare]]} {error "Source portable_save.tcl for ViewMaster integration or use -viewmaster off."}
         ::portable_viewmaster::prepare
+        set undo [list [::portable_snapshot::capture_shared] [::portable_snapshot::capture_colors]]
     }
     set existing [molinfo list]
     set transforms {rotate_matrix center_matrix scale_matrix global_matrix}
@@ -707,6 +710,7 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}} {native 0}} {
     set mapping {}
     try {
         dict for {id data} [dict get $bundle molecules] {
+            ::portable_common::progress "Loading molecule $id" [dict size $mapping] [dict size [dict get $bundle molecules]]
             timed $timingTarget metadata {
                 if {[dict get $data entry atomCount] == 0} {
                     set molid [mol new]
@@ -726,6 +730,7 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}} {native 0}} {
             timed $timingTarget trajectory { load_trajectory $molid $id $data }
             restore_molecular_records $molid $data $timingTarget
         }
+        ::portable_common::progress "Restoring appearance"
         timed $timingTarget appearance {
             apply_shared [dict get $bundle shared] $policy diagnostics
             apply_view [dict get $bundle views $viewID] $mapping $policy diagnostics
@@ -740,8 +745,16 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}} {native 0}} {
     } on error {message options} {
         foreach molid [molinfo list] {
             if {$molid ni $existing} {
-                mol delete $molid
+                if {[catch {mol delete $molid} why]} {append message "\nCleanup failed for $molid. $why"}
             }
+        }
+        if {$undo ne ""} {
+            set issues {}
+            if {[catch {
+                apply_shared [lindex $undo 0] best-effort issues
+                apply_colors [lindex $undo 1] {} best-effort issues
+            } why]} {append message "\nAppearance cleanup failed. $why"}
+            foreach issue $issues {append message "\n[dict get $issue message]"}
         }
         return -options $options $message
     } finally {

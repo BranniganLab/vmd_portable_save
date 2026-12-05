@@ -561,6 +561,7 @@ proc ::portable_viewmaster::restore {root bundle mapping initial policy diagnost
     set links {}
     try {
         foreach entry [dict get $bundle catalog] {
+            ::portable_common::progress "Restoring ViewMaster views" [llength $ids] [llength [dict get $bundle catalog]]
             set v [dict get $entry id]
             if {$v eq "current"} continue
             ::portable_load::apply_view [dict get $bundle views $v] $mapping $policy diagnostics

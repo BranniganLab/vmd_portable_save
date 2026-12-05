@@ -136,6 +136,7 @@ proc ::portable_snapshot::stage_preserved {stage scene} {
     set root [dict get $scene origin root]
     dict for {id entry} [dict get $scene preserved] {
         if {![dict get $entry atomCount]} continue
+        ::portable_common::progress "Preserving molecule $id"
         set folder $root/molecules/$id
         file mkdir $stage/molecules/$id
         foreach name [directory_entries $folder] {

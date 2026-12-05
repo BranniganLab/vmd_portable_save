@@ -6,11 +6,16 @@ proc ::portable_common::run_command {command help operation arguments} {
     if {$arguments in {{} -help}} {
         return $help
     }
+    variable busy
+    variable cancel
+    if {[info exists busy] && $busy} {error "Another bundle operation is running."}
+    set busy 1
+    set cancel 0
     try {
         $operation {*}$arguments
     } trap {PORTABLE_SNAPSHOT ARGUMENT} {message options} {
         return -options $options "$message\nRun $command -help for usage."
-    }
+    } finally {set busy 0}
 }
 
 # Raise a categorized tool error with the supplied message.
@@ -119,4 +124,13 @@ proc ::portable_snapshot::with_record_file {path channelVar body {mode text}} {
 # Preserve the body's result and errors, recording elapsed time even on failure.
 proc ::portable_snapshot::timed {timingVar key body} {
     tailcall ::portable_common::timed $timingVar $key $body
+}
+
+# Notify an optional UI at a rollback-safe boundary. Observers can request cancellation.
+proc ::portable_common::progress {label {done 0} {total 0}} {
+    variable observer
+    variable cancel
+    if {![info exists observer] || $observer eq ""} return
+    {*}$observer $label $done $total
+    if {$cancel} {fail CANCELLED "Operation cancelled."}
 }

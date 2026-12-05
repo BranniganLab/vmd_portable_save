@@ -407,6 +407,7 @@ proc ::portable_snapshot::export_molecules {stage molecules {scratch {}} {framed
                 dict set manifest $id [dict filter $entry key name atomCount frameCount]
                 continue
             }
+            ::portable_common::progress "Writing molecule $id" [dict size $manifest] [dict size $molecules]
             set folder [file join $root $id]
             file mkdir $folder
             if {$scratch ne "" && [dict get $entry frameCount] > 0} {
@@ -639,7 +640,9 @@ proc ::portable_snapshot::export_molecule {folder entry framedUserChannels {timi
         with_record_file $channelsPath channels {
             with_record_file [file join $folder cells.bin] cells {
                 lassign [export_frame_range $entry] first last
+                set done 0
                 foreach frame [frame_indices $entry] {
+                    ::portable_common::progress "Writing frame data for molecule $molid" [incr done] [dict get $trajectory frameCount]
                     timed $timingTarget userChannels {
                         $selection frame $frame
                         set subject "molecule $molid user channels, frame $frame"
@@ -749,6 +752,7 @@ proc ::portable_snapshot::write_and_verify_staged_configuration {stage snapshot 
         file delete -- $scratch
         file mkdir $scratch
         set diagnostics [write_stage $stage $snapshot $topologyPaths $scratch $timingTarget]
+        ::portable_common::progress "Validating trajectories"
         timed $timingTarget validation { run_coordinate_verification $stage $scratch }
         return $diagnostics
     } finally {
@@ -872,6 +876,7 @@ proc ::portable_snapshot::save_configuration {directory options seen} {
         file delete -- $stage
         file mkdir $stage
         set diagnostics [::portable_snapshot::write_and_verify_staged_configuration $stage $snapshot $topology $validate $timingTarget]
+        ::portable_common::progress "Publishing bundle"
         validate_configuration_records $stage
         if {[dict exists $snapshot origin]} {
             set a [dict get $snapshot origin]

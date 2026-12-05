@@ -22,6 +22,15 @@ if {[catch {
     set id $::ViewMaster::current_view
     set ::ViewMaster::states($id,note) First
     portable_save $root/scene -views all
+    # Cancel at the last safe point to exercise rollback of a completed stage.
+    proc cancel_at_publish {label done total} {
+        if {$label eq "Publishing bundle"} {set ::portable_common::cancel 1}
+    }
+    set before [::portable_snapshot::signature $root/scene]
+    set ::portable_common::observer cancel_at_publish
+    check {[catch {portable_save $root/scene -overwrite on} why] && [string match *cancelled* $why]}
+    set ::portable_common::observer {}
+    check {$before eq [::portable_snapshot::signature $root/scene]}
     set bundle [::portable_format::validate_configuration_records $root/scene]
     set entry [lindex [dict get $bundle catalog] 1]
     check {[dict exists $entry thumbnail]}
@@ -34,6 +43,14 @@ if {[catch {
     ::ViewMaster::do_delete $id
     mol delete all
     file delete $root/native.vmd
+    # Cancel during native restoration, after molecule creation.
+    proc cancel_load {label done total} {
+        if {$label eq "Restoring ViewMaster views"} {set ::portable_common::cancel 1}
+    }
+    set ::portable_common::observer cancel_load
+    check {[catch {portable_load $root/scene -viewmaster yes} why] && [string match *cancelled* $why]}
+    check {![llength [molinfo list]] && $::ViewMaster::autosave}
+    set ::portable_common::observer {}
     portable_load $root/scene -viewmaster yes
     check {$::ViewMaster::autosave && ![file exists $root/native.vmd]}
     check {[llength $::ViewMaster::viewlist] == 1}
