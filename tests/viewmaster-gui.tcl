@@ -12,6 +12,7 @@ file mkdir $root
 if {[catch {
     source portable_save.tcl
     package require ViewMaster
+    set ::ViewMaster::sessionfile $root/native.vmd
     ::ViewMaster::init
     ::portable_snapshot::watch_viewmaster
     set m [mol new tests/fixtures/three-atom.psf waitfor all]
@@ -29,6 +30,17 @@ if {[catch {
     image delete $image
     file delete $root/scene/[dict get $entry thumbnail]
     ::portable_format::validate_configuration_records $root/scene
+    check {[catch {portable_load $root/scene -viewmaster on}]}
+    ::ViewMaster::do_delete $id
+    mol delete all
+    file delete $root/native.vmd
+    portable_load $root/scene -viewmaster yes
+    check {$::ViewMaster::autosave && ![file exists $root/native.vmd]}
+    check {[llength $::ViewMaster::viewlist] == 1}
+    set id [lindex $::ViewMaster::viewlist 0]
+    check {$::ViewMaster::states($id,note) eq "First"}
+    ::ViewMaster::do_restore $id
+    portable_save $root/scene -views all -overwrite on -reuse [molinfo list]
 } message opts]} {
     puts $log [dict get $opts -errorinfo]
 } else {puts $log PASS}

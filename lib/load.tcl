@@ -653,7 +653,7 @@ namespace eval ::portable_load {}
 
 # Load a full configuration; remove newly created molecules on reconstruction failure.
 # Optional timingVar accumulates stage microseconds in the caller's dictionary.
-proc ::portable_load::load {root policy {viewID {}} {timingVar {}}} {
+proc ::portable_load::load {root policy {viewID {}} {timingVar {}} {native 0}} {
     set timingTarget {}
     if {$timingVar ne ""} {
         upvar 1 $timingVar timings
@@ -679,6 +679,11 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}}} {
     }
     set diagnostics [dict get $manifest diagnostics]
     set bundle [timed $timingTarget preflight { check_and_filter_visual_settings $bundle $policy diagnostics }]
+    set links {}
+    if {$native} {
+        if {![llength [info commands ::portable_viewmaster::prepare]]} {error "Source portable_save.tcl for ViewMaster integration or use -viewmaster off."}
+        ::portable_viewmaster::prepare
+    }
     set existing [molinfo list]
     set transforms {rotate_matrix center_matrix scale_matrix global_matrix}
     set previous {}
@@ -730,6 +735,7 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}}} {
             if {[dict exists $bundle shared labels]} {
                 apply_labels [dict get $bundle shared labels] $mapping $policy diagnostics
             }
+            if {$native} {set links [::portable_viewmaster::restore $root $bundle $mapping $viewID $policy diagnostics]}
         }
     } on error {message options} {
         foreach molid [molinfo list] {
@@ -750,7 +756,7 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}}} {
         }
     }
     if {[llength [info commands ::portable_snapshot::loaded]]} {
-        ::portable_snapshot::loaded $root $manifest $mapping
+        ::portable_snapshot::loaded $root $manifest $mapping $links
     }
     ::portable_session::register [dict get $bundle catalog] [dict get $bundle views] $mapping $policy $root
     if {$deferDashboard} {
@@ -902,6 +908,7 @@ Options
   -view viewID                      Choose the view to load (default saved
                                     initial view). Omit input_path to switch
                                     views in the active configuration.
+  -viewmaster on|off                Restore editable views in an empty graphical session (default off).
   -compatibility strict|best-effort  Set the visual compatibility policy
                                     (default strict). Best effort reports
                                     omitted visual settings. Requires input_path.
@@ -927,13 +934,15 @@ Examples
 # -timing on adds load stages in milliseconds; timing is unavailable for view-only operations.
 proc ::portable_load::run_load {args} {
     lassign [::portable_common::parse_options $args \
-        [dict create -list 0 -view {} -compatibility strict -timing 0 -result message]] directory options seen
+        [dict create -list 0 -viewmaster 0 -view {} -compatibility strict -timing 0 -result message]] directory options seen
     if {$directory ne ""} {
         set directory [file normalize $directory]
     }
     if {[dict get $options -compatibility] ni {strict best-effort}} {
         ::portable_load::fail ARGUMENT "Use -compatibility strict or best-effort."
     }
+    set native [::portable_common::boolean_option -viewmaster [dict get $options -viewmaster]]
+    if {$native && $directory eq ""} {fail ARGUMENT "Use -viewmaster with a bundle directory."}
     set timing [dict get $options -timing]
     set timing [::portable_common::boolean_option -timing $timing]
     if {[dict get $options -list]} {
@@ -963,7 +972,7 @@ proc ::portable_load::run_load {args} {
             set timings [dict create preflight 0 trajectory 0 metadata 0 userChannels 0 cells 0 appearance 0]
             set timingTarget timings
         }
-        set result [::portable_load::load $directory [dict get $options -compatibility] [dict get $options -view] $timingTarget]
+        set result [::portable_load::load $directory [dict get $options -compatibility] [dict get $options -view] $timingTarget $native]
         if {$timing} {
             dict set timings total [expr {[clock clicks -microseconds] - $started}]
             dict for {key microseconds} $timings {

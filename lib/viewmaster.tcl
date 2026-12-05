@@ -528,3 +528,79 @@ proc ::portable_viewmaster::store_thumbnail {root index entry} {
     dict set entry thumbnail $path
     return $entry
 }
+
+# Check GUI import prerequisites before creating any molecules.
+proc ::portable_viewmaster::prepare {} {
+    if {![llength [info commands wm]] || [catch {package require ViewMaster 2.6}] || [package provide ViewMaster] ne "2.6"} {
+        error "ViewMaster 2.6 and Tk are required. Load with -viewmaster off instead."
+    }
+    if {[llength [molinfo list]] || [llength $::ViewMaster::viewlist]} {
+        error "Open an empty VMD session to restore ViewMaster views."
+    }
+    ::ViewMaster::init
+    install
+}
+
+# Disable native selected-view actions while the separate live view is displayed.
+proc ::portable_viewmaster::selection_changed {args} {
+    if {![winfo exists .viewmaster.top2]} return
+    set state [expr {$::ViewMaster::current_view in $::ViewMaster::viewlist ? "normal" : "disabled"}]
+    foreach button {save dup del} {.viewmaster.top2.$button configure -state $state}
+}
+
+# Rebuild native editable records from the restored scene. Return native-to-bundle IDs.
+# Roll back partial widgets and photos on failure and always restore native autosave.
+proc ::portable_viewmaster::restore {root bundle mapping initial policy diagnosticsVar} {
+    upvar 1 $diagnosticsVar diagnostics
+    variable viewSlots
+    upvar #0 ::ViewMaster::states states ::ViewMaster::viewlist ids ::ViewMaster::imageid next
+    set first $next
+    set selected -1
+    set savedAuto $::ViewMaster::autosave
+    set ::ViewMaster::autosave 0
+    set links {}
+    try {
+        foreach entry [dict get $bundle catalog] {
+            set v [dict get $entry id]
+            if {$v eq "current"} continue
+            ::portable_load::apply_view [dict get $bundle views $v] $mapping $policy diagnostics
+            set n $next
+            incr next
+            lappend ids $n
+            set img [read_thumbnail $root $entry]
+            if {$img eq ""} {
+                if {[catch {display update; ::ViewMaster::save_screenshot} img]} {
+                    lappend diagnostics [dict create code THUMBNAIL action warn subject $v message "Could not render $v. Using a placeholder."]
+                    set img [image create photo -width 50 -height 50]
+                    $img put gray -to 0 0 50 50
+                }
+            }
+            set states($n,thumb) $img
+            foreach field {mols reps frames colors colordefs colorscale graphics} reader {
+                save_molecules save_reps save_frames save_colors save_colordefs save_colorscale save_graphics
+            } {set states($n,$field) [::ViewMaster::$reader]}
+            set states($n,note) [dict get $entry note]
+            ::ViewMaster::add_widgets $n $img
+            dict set viewSlots $n [molinfo list]
+            dict set links viewmaster:$n $v
+            if {$v eq $initial} {set selected $n}
+        }
+        ::portable_load::apply_view [dict get $bundle views $initial] $mapping $policy diagnostics
+        set hook ::portable_viewmaster::selection_changed
+        if {[list write $hook] ni [trace info variable ::ViewMaster::current_view]} {
+            trace add variable ::ViewMaster::current_view write $hook
+        }
+        set ::ViewMaster::current_view $selected
+        return $links
+    } on error {message opts} {
+        foreach n $ids {
+            catch {destroy .viewmaster.views.$n}
+            catch {image delete $states($n,thumb)}
+            array unset states $n,*
+        }
+        set ids {}
+        set next $first
+        set ::ViewMaster::current_view -1
+        return -options $opts $message
+    } finally {set ::ViewMaster::autosave $savedAuto}
+}
