@@ -75,7 +75,12 @@ if {[catch {
     check {[catch {portable_load $root/scene -viewmaster yes} why] && [string match *cancelled* $why]}
     check {![llength [molinfo list]] && $::ViewMaster::autosave}
     set ::portable_common::observer {}
-    portable_load $root/scene -viewmaster yes
+    $menu invoke "Load Bundle…"
+    update
+    check {![llength [molinfo list]]}
+    check {[.portableBundle.foot.go instate !disabled]}
+    .portableBundle.foot.go invoke
+    if {[winfo exists .portableBundle]} {error $::messageBox}
     check {$::ViewMaster::autosave && ![file exists $root/native.vmd]}
     check {[llength $::ViewMaster::viewlist] == 1}
     set id [lindex $::ViewMaster::viewlist 0]

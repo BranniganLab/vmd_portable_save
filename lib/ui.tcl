@@ -477,3 +477,59 @@ proc ::portable_ui::submit {} {
     } finally {set running 0}
     close_dialog
 }
+
+# Build a read-only preview and optional loader settings.
+proc ::portable_ui::load_form {} {
+    variable body
+    pack [ttk::frame $body.preview] -fill both -expand 1
+    set adv [group $body.advanced "Advanced options"]
+    flag $adv.best best "Best-effort compatibility"
+    flag $adv.timing timing "Report timings"
+}
+
+# Inspect only the manifest and bounded thumbnail paths. Full validation runs at load.
+proc ::portable_ui::preview {} {
+    variable body
+    variable form
+    variable summary
+    variable photos
+    set p $body.preview
+    foreach child [winfo children $p] {destroy $child}
+    foreach img $photos {catch {image delete $img}}
+    set photos {}
+    set root $form(path)
+    if {$root eq ""} {error "Choose a bundle directory."}
+    set path [::portable_format::resolve_configuration_file $root manifest.tcldata manifest.tcldata]
+    set data [::portable_format::read_data $path]
+    if {[dict get $data owner] ne "portable-vmd-snapshot" || [dict get $data version] ni {2 3 4}} {
+        error "Unsupported bundle format."
+    }
+    if {[dict exists $data metadata]} {
+        foreach k {title description} {
+            pack [ttk::label $p.$k -text [dict get $data metadata $k] -wraplength 780] -anchor w -pady 3
+        }
+    }
+    pack [ttk::label $p.m -text Molecules] -anchor w -pady 8
+    set n 0
+    dict for {id e} [dict get $data molecules] {
+        pack [ttk::label $p.m[incr n] -text "$id    [dict get $e name]    [dict get $e frameCount] frames"] -anchor w
+    }
+    pack [ttk::label $p.v -text Views] -anchor w -pady 8
+    set i 0
+    foreach entry [dict get $data views] {
+        set img {}
+        if {[dict exists $entry thumbnail] && ![catch {
+            ::portable_format::resolve_configuration_file $root [dict get $entry thumbnail] views/v$i.png
+        }]} {
+            set img [::portable_viewmaster::read_thumbnail $root $entry]
+            if {$img ne ""} {lappend photos $img}
+        }
+        pack [ttk::label $p.v$i -image $img -compound left -wraplength 720 \
+            -text "[dict get $entry id]    [dict get $entry note]"] -anchor w -pady 3
+        incr i
+    }
+    set summary "All saved views will be restored. Loading requires an empty session."
+    if {[llength [molinfo list]] || [llength $::ViewMaster::viewlist]} {
+        error "Open an empty VMD session to load this bundle into ViewMaster."
+    }
+}
