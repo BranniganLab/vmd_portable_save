@@ -108,7 +108,7 @@ proc check_current_frame {folder} {
     assert {[file size [file join $single molecules m0 cells.bin]] == 48}
     assert {[catch {portable_save [file join $folder invalid] -frame invalid} message]}
     assert {$message eq "Use -frame now or -frame with a nonnegative index.\nRun portable_save -help for usage."}
-    foreach selectionArgs {{-frame now} {-all} {-beg 1 -end 2} {-frame 2} {-beg 1} {-end 1} {-all -skip 2} {-beg 1 -end 2 -skip 2} {-skip 5}} expected {1 3 2 1 2 2 2 1 1} {
+    foreach selectionArgs {{-frame now} {-all} {-beg 1 -end 2} {-frame 2} {-beg 1} {-end 1} {-all -skip 2} {-beg 1 -end 2 -skip 2} {-skip 5}} expected {1 3 2 2 2 2 3 1 2} {
         set target [file join $folder range$expected-[join $selectionArgs _]]
         portable_save $target {*}$selectionArgs -validate 1
         set data [::portable_load::read_data [file join $target manifest.tcldata]]
@@ -119,16 +119,24 @@ proc check_current_frame {folder} {
     foreach selectionArgs {{-all -frame now} {-frame now -beg 0} {-beg 2 -end 1} {-frame 99} {-end 99} {-beg 1 -beg 2} {-skip 0} {-skip invalid} {-skip 1 -skip 2} {-skip} {all} {frame now} {beg 0 end 1} {skip 2} {-all -all}} {
         assert {[catch {portable_save [file join $folder invalid-range] {*}$selectionArgs}]}
     }
+    set irregular $folder/irregular
+    animate dup $source
+    molinfo $source set frame 1
+    portable_save $irregular -frames [dict create $source {-beg 0 -end 3 -skip 3}] -validate on
+    set data [::portable_load::read_data $irregular/manifest.tcldata]
+    assert {[dict get $data molecules m0 sourceFrames] eq {0 1 3}}
+    animate delete beg 3 end 3 $source
+    molinfo $source set frame 1
     set strided [file join $folder strided]
     portable_save $strided -all -skip 2 -validate 1
     assert {[molinfo $source get frame] == 1}
     mol delete $source
     set restored [portable_load $strided -result dict]
     set result [dict get $restored molecules m0]
-    assert {[molinfo $result get numframes] == 2}
+    assert {[molinfo $result get numframes] == 3}
     assert {[molinfo $result get frame] == 1}
     set values [atomselect $result all]
-    foreach frame {0 1} original {0 2} {
+    foreach frame {0 2} original {0 2} {
         $values frame $frame
         foreach value [$values get x] { assert {$value == 40.0 + $original} }
         foreach value [$values get user4] { assert {$value == 50.0 + $original} }

@@ -240,7 +240,7 @@ proc check_native_frame_export {root} {
         }
         molinfo $molid set frame 2
         set selections [lsort [atomselect list]]
-        foreach name {full strided} args {{-all} {-beg 1 -end 4 -skip 2}} frames {{0 1 2 3 4} {1 3}} {
+        foreach name {full strided} args {{-all} {-beg 1 -end 4 -skip 2}} frames {{0 1 2 3 4} {1 2 3}} {
             set path [file join $root native-$name]
             trace add execution ::portable_snapshot::validate_user_channel_values enter forbid_tcl_channel_validation
             trace add execution ::portable_load::require_finite_numbers enter forbid_tcl_channel_row_validation
@@ -343,7 +343,7 @@ proc check_sparse_extraction {root} {
         set channel [open [file join $path molecules m0 channels.bin] rb]
         try { set bytes [read $channel] } finally { close $channel }
         set reference {}
-        foreach frame {1 3} {
+        foreach frame {1 2 3} {
             append reference [::portable_snapshot::encode_user_channel_frame [lindex $expected $frame] check]
         }
         assert {$bytes eq $reference}
@@ -351,8 +351,8 @@ proc check_sparse_extraction {root} {
         set loaded [dict get $restored molecules m0]
         set check [atomselect $loaded all]
         try {
-            assert {[molinfo $loaded get numframes] == 2}
-            foreach frame {0 1} original {1 3} {
+            assert {[molinfo $loaded get numframes] == 3}
+            foreach frame {0 1 2} original {1 2 3} {
                 $check frame $frame
                 foreach row [$check get {user user2 user3 user4}] reference [lindex $expected $original] {
                     foreach value $row wanted $reference { assert {$value == $wanted} }

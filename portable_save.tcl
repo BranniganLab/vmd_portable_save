@@ -8,6 +8,7 @@ source $::portable_snapshot::scriptDir/lib/common.tcl
 source $::portable_snapshot::scriptDir/lib/format.tcl
 source $::portable_snapshot::scriptDir/lib/load.tcl
 source $::portable_snapshot::scriptDir/lib/save.tcl
+source $::portable_snapshot::scriptDir/lib/frames.tcl
 source $::portable_snapshot::scriptDir/lib/viewmaster.tcl
 source $::portable_snapshot::scriptDir/lib/validation.tcl
 
@@ -18,7 +19,7 @@ source $::portable_snapshot::scriptDir/lib/validation.tcl
 # Normalize Tcl booleans for -overwrite, -validate, and -timing to 0 or 1.
 proc ::portable_snapshot::parse_save_options {arguments} {
     set parsed [::portable_common::parse_options $arguments \
-        [dict create -list 0 -views current -title {} -description {} -overwrite 0 -validate 0 -timing 0 -all 0 -frame now -beg 0 -end last -skip 1 -psf {} -topology {} -result message]]
+        [dict create -list 0 -views current -frames {} -title {} -description {} -overwrite 0 -validate 0 -timing 0 -all 0 -frame now -beg 0 -end last -skip 1 -psf {} -topology {} -result message]]
     lassign $parsed directory options seen
     if {("-all" in $seen && ("-frame" in $seen || "-beg" in $seen || "-end" in $seen)) ||
         ("-frame" in $seen && ("-beg" in $seen || "-end" in $seen))} {
@@ -48,8 +49,9 @@ Options
   -list                       List available view IDs and notes.
   -views current|all|viewIDs   Select views (default current). all includes the
                               current view first. Supply viewIDs as a Tcl list.
+  -frames mapping             Per-molecule selectors. Required view frames are always included.
   -all                        Export all loaded frames.
-  -frame now|index|all        Export the displayed frame (default now), one
+  -frame now|index|all        Export the displayed frame , one
                               zero-based frame, or all loaded frames.
   -beg index                  First frame of an inclusive range (default 0).
   -end index|last             Last frame of an inclusive range (default last).
@@ -81,7 +83,7 @@ Examples
 }
 
 # Capture and publish a full configuration or list views from the supplied arguments.
-# Default to each molecule's displayed frame (-frame now).
+# Default to the exact frames referenced by included views.
 # Use -all for all frames, -frame index for one frame, or -beg/-end for a range.
 # Use -skip with a positive stride (default 1) to subsample the selected range.
 # Use -validate on to verify the staged trajectory before publication.

@@ -1,0 +1,123 @@
+# Return ordered live frame indices, including legacy range-only export entries.
+proc ::portable_snapshot::frame_indices {entry} {
+    if {[dict exists $entry sourceFrames]} {return [dict get $entry sourceFrames]}
+    lassign [export_frame_range $entry] first last
+    set skip [export_frame_skip $entry]
+    set frames {}
+    for {set i $first} {$i <= $last} {incr i $skip} {lappend frames $i}
+    return $frames
+}
+
+# Validate a selector and return explicitly requested frames for one molecule.
+proc ::portable_snapshot::requested_frames {entry options seen} {
+    set count [dict get $entry frameCount]
+    set mode [dict get $options -frame]
+    set first [dict get $options -beg]
+    set last [dict get $options -end]
+    set skip [dict get $options -skip]
+    if {![string is integer -strict $skip] || $skip < 1} {
+        ::portable_common::fail ARGUMENT "Use -skip with a positive integer stride."
+    }
+    if {$mode ni {all now required} && (![string is integer -strict $mode] || $mode < 0)} {
+        ::portable_common::fail ARGUMENT "Use -frame now or -frame with a nonnegative index."
+    }
+    if {![string is integer -strict $first] || $first < 0 ||
+        ($last ne "last" && (![string is integer -strict $last] || $last < $first))} {
+        ::portable_common::fail ARGUMENT "Use -beg first -end last with nonnegative inclusive indices (or -end last)."
+    }
+    if {!$count} {return {}}
+    if {"-frame" ni $seen} {
+        set mode required
+        foreach k {-all -beg -end -skip} {if {$k in $seen} {set mode all}}
+    }
+    if {$mode eq "required"} {return {}}
+    if {$mode eq "now"} {set mode [molinfo [dict get $entry sourceMolid] get frame]}
+    if {$mode ne "all"} {set first $mode; set last $mode}
+    if {$last eq "last"} {set last [expr {$count-1}]}
+    if {$last >= $count || $first > $last} {
+        ::portable_common::fail ARGUMENT "Frame selection is outside molecule [dict get $entry sourceMolid]'s $count frames."
+    }
+    return [frame_indices [dict replace $entry exportRange [list $first $last] exportSkip $skip]]
+}
+
+# Union per-molecule selections with view frames and translate views to exact output indices.
+proc ::portable_snapshot::select_export_frames {scene options seen} {
+    set overrides [dict get $options -frames]
+    dict for {id entry} [dict get $scene molecules] {
+        set m [dict get $entry sourceMolid]
+        set opts $options
+        set keys $seen
+        if {[dict exists $overrides $m]} {
+            lassign [parse_save_options [linsert [dict get $overrides $m] 0 target]] ignored opts keys
+            foreach k $keys {if {$k ni {-frame -all -beg -end -skip}} {error "Invalid frame option $k"}}
+            dict unset overrides $m
+        }
+        set frames [requested_frames $entry $opts $keys]
+        set requested $frames
+        set extra {}
+        dict for {view state} [dict get $scene views] {
+            if {![dict exists $state molecules $id]} continue
+            set f [dict get $state molecules $id frame]
+            if {$f >= 0 && $f ni $frames} {lappend frames $f; lappend extra $f}
+        }
+        if {$extra ne {} && $requested ne {}} {
+            dict lappend scene diagnostics [dict create code EXTRA_FRAMES action include message "Molecule $m also includes required frames [join $extra {, }]."]
+        }
+        set frames [lsort -integer -unique $frames]
+        dict set scene molecules $id sourceFrames $frames
+        dict for {view state} [dict get $scene views] {
+            if {![dict exists $state molecules $id]} continue
+            dict set scene views $view molecules $id frame [lsearch -exact $frames [dict get $state molecules $id frame]]
+        }
+    }
+    if {[dict size $overrides]} {error "Unknown frame selection molecules [dict keys $overrides]"}
+    return $scene
+}
+
+# Group adjacent equally spaced indices for VMD's inclusive trajectory writer.
+proc ::portable_snapshot::frame_runs {frames} {
+    set runs {}
+    for {set i 0} {$i < [llength $frames]} {incr i} {
+        set first [set last [lindex $frames $i]]
+        set skip 1
+        if {$i+1 < [llength $frames]} {set skip [expr {[lindex $frames $i+1]-$first}]}
+        while {$i+1 < [llength $frames] && [lindex $frames $i+1]-$last == $skip} {
+            set last [lindex $frames [incr i]]
+        }
+        lappend runs [list $first $last $skip]
+    }
+    return $runs
+}
+
+# Join native VMD DCD runs, preserving one checked header and streaming frame records.
+# Only native-endian, unfixed-atom DCDs emitted here are accepted.
+proc ::portable_snapshot::write_selected_trajectory {folder entry} {
+    set m [dict get $entry sourceMolid]
+    set frames [frame_indices $entry]
+    set runs [frame_runs $frames]
+    if {[llength $runs] <= 1} {return [export_trajectory $folder $m {*}[lindex $runs 0]]}
+    set out [open $folder/trajectory.dcd wb]
+    try {
+        foreach run $runs {
+            lassign $run first last skip
+            set n [animate write dcd $folder/run.dcd beg $first end $last skip $skip waitfor all $m]
+            if {$n != ($last-$first)/$skip+1} {error "Incomplete DCD run for molecule $m"}
+            set in [open $folder/run.dcd rb]
+            try {
+                set header [read $in 92]
+                binary scan $header na4 size magic
+                if {$size != 84 || $magic ne "CORD"} {error "Unexpected DCD header"}
+                set length [read $in 4]
+                binary scan $length n bytes
+                append header $length [read $in [expr {$bytes+16}]]
+                if {![tell $out]} {
+                    set count [llength $frames]
+                    puts -nonewline $out [string replace $header 8 23 [binary format nnnn $count 0 1 $count]]
+                }
+                fcopy $in $out
+            } finally {close $in}
+            file delete $folder/run.dcd
+        }
+    } finally {close $out}
+    return [dict create format dcd file trajectory.dcd frameCount [llength $frames] fallback "Used DCD for nonuniform frames."]
+}

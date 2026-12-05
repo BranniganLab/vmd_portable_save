@@ -432,7 +432,7 @@ proc ::portable_snapshot::write_coordinate_reference {path entry} {
         with_record_file $path channel {
             lassign [export_frame_range $entry] first last
             set skip [export_frame_skip $entry]
-            for {set frame $first} {$frame <= $last} {incr frame $skip} {
+            foreach frame [frame_indices $entry] {
                 $selection frame $frame
                 foreach row [$selection get {x y z}] {
                     ::portable_load::require_finite_numbers $row 3 "molecule $molid coordinates, frame $frame"
@@ -597,14 +597,14 @@ proc ::portable_snapshot::export_molecule {folder entry framedUserChannels {timi
         lassign [export_frame_range $entry] first last
         set skip [export_frame_skip $entry]
         set trajectory [timed $timingTarget trajectory {
-            export_trajectory $folder $molid $first $last $skip
+            write_selected_trajectory $folder $entry
         }]
         set channelsPath [file join $folder channels.bin]
         set hasUserValues 0
         with_record_file $channelsPath channels {
             with_record_file [file join $folder cells.bin] cells {
                 lassign [export_frame_range $entry] first last
-                for {set frame $first} {$frame <= $last} {incr frame $skip} {
+                foreach frame [frame_indices $entry] {
                     timed $timingTarget userChannels {
                         $selection frame $frame
                         set subject "molecule $molid user channels, frame $frame"
@@ -794,57 +794,6 @@ proc ::portable_snapshot::write_stage {stage snapshot topologyPaths scratch {tim
     }
     write_loader [file join $stage load.tcl]
     return $diagnostics
-}
-
-# Select an inclusive export range per molecule and remap saved view frames.
-# -frame now uses each molecule's displayed frame; explicit indices must be in range.
-# Views select the nearest retained frame (ties go to the later frame). Do not change VMD.
-proc ::portable_snapshot::select_export_frames {configuration options seen} {
-    set mode [dict get $options -frame]
-    if {"-frame" ni $seen && ("-all" in $seen || "-beg" in $seen || "-end" in $seen || "-skip" in $seen)} {
-        set mode all
-    }
-    set first [dict get $options -beg]
-    set last [dict get $options -end]
-    set skip [dict get $options -skip]
-    if {![string is integer -strict $skip] || $skip < 1} {
-        ::portable_common::fail ARGUMENT "Use -skip with a positive integer stride."
-    }
-    if {$mode ni {all now} && (![string is integer -strict $mode] || $mode < 0)} {
-        ::portable_common::fail ARGUMENT "Use -frame now or -frame with a nonnegative index."
-    }
-    if {![string is integer -strict $first] || $first < 0 ||
-        ($last ne "last" && (![string is integer -strict $last] || $last < $first))} {
-        ::portable_common::fail ARGUMENT "Use -beg first -end last with nonnegative inclusive indices (or -end last)."
-    }
-    if {"-frame" in $seen && ("-beg" in $seen || "-end" in $seen) && $mode ne "all"} {
-        ::portable_common::fail ARGUMENT "Use -all, -frame now|index, or -beg first -end last."
-    }
-    dict for {id entry} [dict get $configuration molecules] {
-        set count [dict get $entry frameCount]
-        set start $first
-        set stop [expr {$last eq "last" ? $count - 1 : $last}]
-        if {$mode ne "all"} {
-            set start [expr {$mode eq "now" ? [molinfo [dict get $entry sourceMolid] get frame] : $mode}]
-            set stop $start
-        }
-        if {$count == 0} {
-            set start 0
-            set stop -1
-        } elseif {$start < 0 || $start >= $count || $stop >= $count || $stop < $start} {
-            ::portable_common::fail ARGUMENT "Frame selection is outside molecule [dict get $entry sourceMolid]'s $count frames."
-        }
-        dict set configuration molecules $id exportRange [list $start $stop]
-        dict set configuration molecules $id exportSkip $skip
-        dict for {view state} [dict get $configuration views] {
-            if {[dict exists $state molecules $id]} {
-                set frame [dict get $state molecules $id frame]
-                dict set configuration views $view molecules $id frame \
-                    [expr {$count == 0 ? -1 : max(0, min(($stop - $start) / $skip, ($frame - $start + $skip / 2) / $skip))}]
-            }
-        }
-    }
-    return $configuration
 }
 
 # Capture, stage, optionally validate, and publish using parsed save options and seen flags.

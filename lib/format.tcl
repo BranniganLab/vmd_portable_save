@@ -308,6 +308,15 @@ proc ::portable_format::validate_configuration_records {root {readerCheck {}}} {
         if {![regexp {^m(0|[1-9][0-9]*)$} $id]} {
             fail DATA "Invalid molecule ID: $id."
         }
+        if {[dict exists $entry sourceFrames]} {
+            set frames [dict get $entry sourceFrames]
+            if {[llength $frames] != [dict get $entry frameCount]} {fail DATA "Invalid frame map for $id."}
+            set previous -1
+            foreach f $frames {
+                if {![string is integer -strict $f] || $f <= $previous} {fail DATA "Unordered frame map for $id."}
+                set previous $f
+            }
+        }
         dict set molecules $id [validate_molecule_records $root $id $entry $version $readerCheck]
     }
     set graphics {}
