@@ -808,6 +808,9 @@ proc ::portable_snapshot::write_stage {stage snapshot topologyPaths scratch {tim
         with_record_file [file join $stage $relative] channel {
             puts $channel [dict get $snapshot views $id]
         }
+        if {![dict exists $snapshot invalidThumb $id]} {
+            set entry [::portable_viewmaster::store_thumbnail $stage $index $entry]
+        }
         dict set entry file $relative
         lappend catalog $entry
         incr index

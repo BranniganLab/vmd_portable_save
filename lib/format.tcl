@@ -238,6 +238,9 @@ proc ::portable_format::check_inventory {directory manifest} {
     set views {}
     foreach entry [dict get $manifest views] {
         lappend views [file tail [dict get $entry file]]
+        if {[dict exists $entry thumbnail] && [file exists $directory/[dict get $entry thumbnail]]} {
+            lappend views [file tail [dict get $entry thumbnail]]
+        }
     }
     if {[directory_entries [file join $directory views]] ne [lsort $views]} {
         fail DATA "Unexpected entries in the views directory."
@@ -292,6 +295,11 @@ proc ::portable_format::validate_configuration_records {root {readerCheck {}}} {
             fail DATA "Empty or duplicate view ID '$id'."
         }
         set view [read_data [resolve_configuration_file $root [dict get $entry file] views/v$index.tcldata]]
+        if {[dict exists $entry thumbnail]} {
+            set thumb [dict get $entry thumbnail]
+            if {$version != 4 || $thumb ne "views/v$index.png"} {fail DATA "Invalid thumbnail for $id."}
+            if {[file exists $root/$thumb] && [file type $root/$thumb] ne "file"} {fail DATA "Unsafe thumbnail for $id."}
+        }
         dict set views $id $view
         lappend catalog [dict remove $entry file]
         incr index

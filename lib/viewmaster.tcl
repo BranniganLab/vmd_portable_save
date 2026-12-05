@@ -509,3 +509,22 @@ proc ::portable_snapshot::mapping_dialog {id reps frames live} {
 proc ::portable_save_views {} {
     return [::portable_snapshot::list_views]
 }
+
+# Decode a validated optional thumbnail. The caller owns the Tk image.
+proc ::portable_viewmaster::read_thumbnail {root entry} {
+    if {![dict exists $entry thumbnail]} {return {}}
+    if {[catch {image create photo -format png -file $root/[dict get $entry thumbnail]} img]} {return {}}
+    return $img
+}
+
+# Store an available native photo without making a missing thumbnail fatal.
+proc ::portable_viewmaster::store_thumbnail {root index entry} {
+    if {![regexp {^viewmaster:([0-9]+)$} [dict get $entry id] -> n]} {return $entry}
+    if {![info exists ::ViewMaster::states($n,thumb)]} {return $entry}
+    set img $::ViewMaster::states($n,thumb)
+    set path views/v$index.png
+    if {![llength [info commands image]] || $img ni [image names]} {return $entry}
+    if {[catch {$img write $root/$path -format png}]} {file delete $root/$path; return $entry}
+    dict set entry thumbnail $path
+    return $entry
+}
