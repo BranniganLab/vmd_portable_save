@@ -122,6 +122,7 @@ proc ::portable_validation::verify_exported_coordinates {stage scratch} {
         set subject "Molecule $id ([dict get $data entry name]) $format trajectory"
         # Cap each batch at 256 frames or about 64 MiB of coordinate arrays.
         set batch [expr {max(1, min(256, 67108864 / (12 * $atoms)))}]
+        if {[file exists $scratch/$id.reused]} continue
         set reference [open [file join $scratch $id.bin] rb]
         try {
             for {set first 0} {$first < $frames} {incr first $batch} {

@@ -794,6 +794,11 @@ proc ::portable_snapshot::write_stage {stage snapshot topologyPaths scratch {tim
         file copy -- $path [file join $stage $relative]
         dict set molecules $id topology [dict create type $type file $relative]
     }
+    set kept [stage_preserved $stage $snapshot]
+    if {$scratch ne ""} {
+        foreach id [dict keys $kept] {close [open $scratch/$id.reused w]}
+    }
+    set molecules [dict merge $molecules $kept]
     file mkdir [file join $stage views]
     set catalog {}
     set index 0
@@ -851,10 +856,8 @@ proc ::portable_snapshot::save_configuration {directory options seen} {
     }
     set destination [file join $parent $tail]
     ::portable_snapshot::check_destination $destination $overwrite
-    set snapshot [::portable_snapshot::capture_views [dict get $options -views]]
-    foreach key {title description} { dict set snapshot $key [dict get $options -$key] }
-    set snapshot [::portable_snapshot::select_export_frames $snapshot $options $seen]
-    set topology [plan_topology snapshot $options]
+    set previous [expr {[file isdirectory $destination] ? [signature $destination] : {}}]
+    lassign [plan_save $destination $options $seen] snapshot topology
     set lock [file join $parent .$tail.portable-save.lock]
     if {[catch {open $lock {WRONLY CREAT EXCL}} channel]} {
         return -code error -errorcode {PORTABLE_SNAPSHOT DESTINATION} "Cannot acquire destination lock $lock: $channel"
@@ -866,6 +869,12 @@ proc ::portable_snapshot::save_configuration {directory options seen} {
         file delete -- $stage
         file mkdir $stage
         set diagnostics [::portable_snapshot::write_and_verify_staged_configuration $stage $snapshot $topology $validate $timingTarget]
+        validate_configuration_records $stage
+        if {[dict exists $snapshot origin]} {
+            set a [dict get $snapshot origin]
+            if {[signature [dict get $a root]] ne [dict get $a signature]} {error "Source bundle changed during save."}
+        }
+        if {[file isdirectory $destination] && [signature $destination] ne $previous} {error "Destination changed during save."}
         set exists [::portable_snapshot::check_destination $destination $overwrite]
         set diagnostics [concat $diagnostics \
             [::portable_snapshot::publish $stage $destination $exists]]

@@ -100,6 +100,24 @@ proc check_current_frame {folder} {
     set manifest [::portable_load::read_data [file join $full manifest.tcldata]]
     assert {[dict get $manifest molecules m0 frameCount] == 3}
     assert {[dict get [portable_save $full -molecules -result dict] m0 live] == $source}
+    set traj $full/molecules/m0/trajectory.dcd
+    file stat $traj before
+    portable_save $full -overwrite on -reuse $source -validate on
+    file stat $traj after
+    assert {$before(ino) == $after(ino)}
+    portable_save $folder/copy -reuse $source
+    file stat $folder/copy/molecules/m0/trajectory.dcd copied
+    assert {$copied(ino) != $after(ino)}
+    set added [mol new atoms 1]
+    animate dup $added
+    mol addrep $added
+    portable_save $full -overwrite on -reuse $source
+    assert {[file exists $full/molecules/m1/trajectory.dcd]}
+    mol delete $added
+    portable_save $full -overwrite on -reuse $source -retain m1
+    assert {[file exists $full/molecules/m1/trajectory.dcd]}
+    portable_save $full -overwrite on -reuse $source -remove m1
+    assert {![file exists $full/molecules/m1]}
     set single [file join $folder single]
     portable_save $single -validate 1
     assert {[molinfo $source get frame] == 1}

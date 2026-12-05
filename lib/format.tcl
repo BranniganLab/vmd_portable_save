@@ -164,7 +164,7 @@ proc ::portable_format::validate_molecule_records {root id entry {version 2} {re
     if {$version in {3 4}} {
         require_keys $entry {channelsEncoding} $id
         set encoding [dict get $entry channelsEncoding]
-        if {$encoding ni {zero framed-v1} || ($frameCount == 0 && $encoding ne "zero")} {
+        if {($encoding ni {zero framed-v1} && !($version == 4 && $encoding eq "dense")) || ($frameCount == 0 && $encoding ne "zero")} {
             fail DATA "Invalid user-channel encoding for $id."
         }
     }

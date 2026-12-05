@@ -10,6 +10,7 @@ source $::portable_snapshot::scriptDir/lib/load.tcl
 source $::portable_snapshot::scriptDir/lib/save.tcl
 source $::portable_snapshot::scriptDir/lib/frames.tcl
 source $::portable_snapshot::scriptDir/lib/session.tcl
+source $::portable_snapshot::scriptDir/lib/incremental.tcl
 source $::portable_snapshot::scriptDir/lib/viewmaster.tcl
 source $::portable_snapshot::scriptDir/lib/validation.tcl
 
@@ -20,7 +21,7 @@ source $::portable_snapshot::scriptDir/lib/validation.tcl
 # Normalize Tcl booleans for -overwrite, -validate, and -timing to 0 or 1.
 proc ::portable_snapshot::parse_save_options {arguments} {
     set parsed [::portable_common::parse_options $arguments \
-        [dict create -list 0 -views current -molecules 0 -autotopology 1 -frames {} -title {} -description {} -overwrite 0 -validate 0 -timing 0 -all 0 -frame now -beg 0 -end last -skip 1 -psf {} -topology {} -result message]]
+        [dict create -list 0 -views current -from {} -reuse {} -retain {} -remove {} -molecules 0 -autotopology 1 -frames {} -title {} -description {} -overwrite 0 -validate 0 -timing 0 -all 0 -frame now -beg 0 -end last -skip 1 -psf {} -topology {} -result message]]
     lassign $parsed directory options seen
     if {("-all" in $seen && ("-frame" in $seen || "-beg" in $seen || "-end" in $seen)) ||
         ("-frame" in $seen && ("-beg" in $seen || "-end" in $seen))} {
@@ -47,6 +48,11 @@ For example, portable_save /path/to/results/figure_4 writes the files to
 the figure_4 directory.
 
 Options
+  -from directory             Associated source for an independent copy.
+  -molecules                  List associated bundle IDs and live molecule IDs.
+  -reuse ids                  Keep molecular data for listed live IDs.
+  -retain ids                 Keep listed bundle-only IDs (default).
+  -remove ids                 Drop listed bundle-only IDs.
   -list                       List available view IDs and notes.
   -views current|all|viewIDs   Select views (default current). all includes the
                               current view first. Supply viewIDs as a Tcl list.
