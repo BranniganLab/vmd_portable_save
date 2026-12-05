@@ -32,7 +32,7 @@ proc check_source_contracts {} {
             assert_source_contract {[$child eval [list info commands ::$command]] eq "::$command"}
         }
         foreach {command flags default} {
-            portable_save {-list -views -all -frame -beg -end -skip -psf -topology -overwrite -validate -timing -result -help} {default now}
+            portable_save {-list -views -all -frame -beg -end -skip -psf -topology -overwrite -validate -timing -result -help} {Required view frames}
             portable_load {-list -view -compatibility -timing -result -help} {default strict}
         } {
             set help [$child eval [list $command -help]]

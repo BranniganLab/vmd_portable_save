@@ -16,6 +16,7 @@ proc ::portable_viewmaster::remember_view_slots {command code result operation} 
 # Drop identity evidence when positional records are replaced or removed.
 proc ::portable_viewmaster::invalidate_view_slots {arrayName key operation} {
     variable viewSlots
+    if {$operation eq "unset" && [llength [info commands ::portable_snapshot::forget_view]]} {::portable_snapshot::forget_view $key}
     if {$key eq ""} {
         set viewSlots {}
     } elseif {[regexp {^([^,]+),(mols|reps|frames)$} $key -> id]} {

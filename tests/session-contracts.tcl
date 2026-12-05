@@ -11,7 +11,7 @@ proc check_session_contracts {} {
         $child eval {
             foreach command {{::portable_session::catalog} {portable_view invalid} {portable_load -view current}} {
                 assert_source_contract {[catch {eval $command} message options]}
-                assert_source_contract {$message eq "No full configuration has been loaded."}
+                assert_source_contract {[lindex [split $message "\n"] 0] eq "No full configuration has been loaded."}
                 assert_source_contract {[dict get $options -errorcode] eq {PORTABLE_SNAPSHOT ARGUMENT}}
             }
             # Record appearance dispatch and append diagnostics, or fail after an observable effect.

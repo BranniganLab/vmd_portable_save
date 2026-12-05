@@ -99,6 +99,7 @@ proc check_current_frame {folder} {
     portable_save $full -all
     set manifest [::portable_load::read_data [file join $full manifest.tcldata]]
     assert {[dict get $manifest molecules m0 frameCount] == 3}
+    assert {[dict get [portable_save $full -molecules -result dict] m0 live] == $source}
     set single [file join $folder single]
     portable_save $single -validate 1
     assert {[molinfo $source get frame] == 1}

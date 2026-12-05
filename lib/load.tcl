@@ -749,6 +749,9 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}}} {
             mol top $previousTop
         }
     }
+    if {[llength [info commands ::portable_snapshot::loaded]]} {
+        ::portable_snapshot::loaded $root $manifest $mapping
+    }
     ::portable_session::register [dict get $bundle catalog] [dict get $bundle views] $mapping $policy $root
     if {$deferDashboard} {
         foreach molid [dict values $mapping] {

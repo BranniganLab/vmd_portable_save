@@ -880,6 +880,7 @@ proc ::portable_snapshot::save_configuration {directory options seen} {
         }
         file delete -- $lock
     }
+    saved $destination $snapshot
     set views [dict keys [dict get $snapshot views]]
     set result [dict create directory $destination views $views diagnostics $diagnostics]
     if {$timing} {

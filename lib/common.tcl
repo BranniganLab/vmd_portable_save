@@ -45,7 +45,7 @@ proc ::portable_common::parse_options {arguments defaults} {
             fail ARGUMENT "Unknown or repeated option '$option'."
         }
         lappend seen $option
-        if {$option in {-list -all}} {
+        if {$option in {-list -all -molecules}} {
             dict set defaults $option 1
         } else {
             if {![llength $arguments] || [string match -* [lindex $arguments 0]]} {

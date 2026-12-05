@@ -9,6 +9,7 @@ source $::portable_snapshot::scriptDir/lib/format.tcl
 source $::portable_snapshot::scriptDir/lib/load.tcl
 source $::portable_snapshot::scriptDir/lib/save.tcl
 source $::portable_snapshot::scriptDir/lib/frames.tcl
+source $::portable_snapshot::scriptDir/lib/session.tcl
 source $::portable_snapshot::scriptDir/lib/viewmaster.tcl
 source $::portable_snapshot::scriptDir/lib/validation.tcl
 
@@ -19,7 +20,7 @@ source $::portable_snapshot::scriptDir/lib/validation.tcl
 # Normalize Tcl booleans for -overwrite, -validate, and -timing to 0 or 1.
 proc ::portable_snapshot::parse_save_options {arguments} {
     set parsed [::portable_common::parse_options $arguments \
-        [dict create -list 0 -views current -autotopology 1 -frames {} -title {} -description {} -overwrite 0 -validate 0 -timing 0 -all 0 -frame now -beg 0 -end last -skip 1 -psf {} -topology {} -result message]]
+        [dict create -list 0 -views current -molecules 0 -autotopology 1 -frames {} -title {} -description {} -overwrite 0 -validate 0 -timing 0 -all 0 -frame now -beg 0 -end last -skip 1 -psf {} -topology {} -result message]]
     lassign $parsed directory options seen
     if {("-all" in $seen && ("-frame" in $seen || "-beg" in $seen || "-end" in $seen)) ||
         ("-frame" in $seen && ("-beg" in $seen || "-end" in $seen))} {
@@ -92,6 +93,18 @@ Examples
 # under timings, alongside directory, views, and diagnostics.
 proc ::portable_snapshot::run_save {args} {
     lassign [::portable_snapshot::parse_save_options $args] directory options seen
+    if {[dict get $options -molecules]} {
+        set a [association $directory [expr {$directory eq ""}]]
+        if {$a eq ""} {error "No associated bundle. Save or load it first."}
+        set rows [dict get $a rows]
+        if {[dict get $options -result] eq "dict"} {return $rows}
+        set lines {}
+        dict for {id row} $rows {
+            set m [dict get $row live]
+            lappend lines "$id — [expr {$m eq {} ? {bundle only} : "VMD molecule $m"}]"
+        }
+        return [join $lines \n]
+    }
     if {[dict get $options -list]} {
         if {$directory ne ""} {
             ::portable_common::fail ARGUMENT "Use portable_save -list without an output directory."
