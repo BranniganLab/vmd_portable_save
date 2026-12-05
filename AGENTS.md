@@ -39,8 +39,10 @@ operations. Document only tool-specific behavior and constraints.
 Identify where to run command examples. Distinguish the VMD Tk Console from
 the system terminal.
 
-Use “full configuration” or “configuration directory” in user-facing messages
-and documentation. Avoid “snapshot” and “bundle” in user-facing text.
+In user-facing messages and documentation, a “scene” is what the user saves.
+A “bundle” is the folder containing the saved scene. Use “bundle directory”
+when referring specifically to its filesystem location. Avoid “configuration”,
+“configuration directory”, and “snapshot” for these concepts.
 
 ## Public command consistency
 
