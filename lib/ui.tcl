@@ -55,3 +55,24 @@ proc ::portable_ui::run {parent command} {
         if {$previous ne "" && [winfo exists $previous]} {grab $previous}
     }
 }
+
+# Attach once to the native File menu after construction or when sourced late.
+proc ::portable_ui::attach {window} {
+    if {$window ne ".viewmaster" || [package provide ViewMaster] ne "2.6"} return
+    set menu $window.menubar.file.menu
+    if {![winfo exists $menu]} return
+    ::portable_viewmaster::install
+    if {![catch {$menu index "Save Bundle…"}]} return
+    $menu add separator
+    $menu add command -label "Load Bundle…" -command {::portable_ui::open load}
+    $menu add command -label "Save Bundle…" -command {::portable_ui::open save}
+}
+
+# Observe newly mapped ViewMaster windows without loading Tk or the plugin.
+proc ::portable_ui::watch {} {
+    if {![llength [info commands bind]]} return
+    set hook {::portable_ui::attach %W}
+    if {[string first $hook [bind Toplevel <Map>]] < 0} {bind Toplevel <Map> +$hook}
+    attach .viewmaster
+}
+::portable_ui::watch

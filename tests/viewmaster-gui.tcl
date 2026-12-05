@@ -14,7 +14,13 @@ if {[catch {
     package require ViewMaster
     set ::ViewMaster::sessionfile $root/native.vmd
     ::ViewMaster::init
-    ::portable_snapshot::watch_viewmaster
+    update
+    set menu .viewmaster.menubar.file.menu
+    check {[$menu index "Save Bundle…"] ne "none"}
+    set end [$menu index end]
+    source portable_save.tcl
+    ::ViewMaster::init
+    check {[$menu index end] == $end}
     set m [mol new tests/fixtures/three-atom.psf waitfor all]
     mol addfile tests/fixtures/three-atom.dcd waitfor all molid $m
     update
