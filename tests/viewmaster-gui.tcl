@@ -37,7 +37,25 @@ if {[catch {
     check {[catch {portable_save $root/scene -overwrite on} why] && [string match *cancelled* $why]}
     set ::portable_common::observer {}
     check {$before eq [::portable_snapshot::signature $root/scene]}
+    $menu invoke "Save Bundle…"
+    update
+    check {[winfo exists .portableBundle]}
+    check {$::portable_ui::form(current)}
+    ::portable_ui::bulk reuse
+    ::portable_ui::refresh
+    check {$::portable_ui::form(action,$m) eq "Reuse"}
+    check {[string match {*Estimated data to write*} $::portable_ui::summary]}
+    rename tk_messageBox nativeMessage
+    # Record modal outcomes and approve replacement only in this private test directory.
+    proc tk_messageBox {args} {
+        set ::messageBox [dict get $args -message]
+        return yes
+    }
+    set ::portable_ui::form(title) "Editable scene"
+    .portableBundle.foot.go invoke
+    if {[winfo exists .portableBundle]} {error $::messageBox}
     set bundle [::portable_format::validate_configuration_records $root/scene]
+    check {[dict get $bundle manifest metadata title] eq {Editable scene}}
     set entry [lindex [dict get $bundle catalog] 1]
     check {[dict exists $entry thumbnail]}
     set image [::portable_viewmaster::read_thumbnail $root/scene $entry]

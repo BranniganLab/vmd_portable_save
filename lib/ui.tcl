@@ -76,3 +76,404 @@ proc ::portable_ui::watch {} {
     attach .viewmaster
 }
 ::portable_ui::watch
+
+namespace eval ::portable_ui {
+    variable prefs
+    if {![info exists prefs]} {set prefs {}}
+    variable timer {}
+    variable photos {}
+    variable running 0
+}
+
+# Clear remembered controls after loading another scene.
+proc ::portable_ui::forget {} {
+    variable prefs
+    set prefs {}
+}
+
+# Release preview resources and pending callbacks before closing.
+proc ::portable_ui::close_dialog {} {
+    variable timer
+    variable photos
+    variable running
+    if {$running} return
+    after cancel $timer
+    foreach img $photos {catch {image delete $img}}
+    set photos {}
+    destroy .portableBundle
+}
+
+# Coalesce edits before recalculating potentially expensive previews.
+proc ::portable_ui::schedule {args} {
+    variable timer
+    after cancel $timer
+    set timer [after 250 ::portable_ui::refresh]
+}
+
+# Select a bundle path, allowing a new directory to be typed for saving.
+proc ::portable_ui::browse {} {
+    variable form
+    set path [tk_chooseDirectory -parent .portableBundle -mustexist [expr {$form(mode) eq "load"}] -title "Bundle directory"]
+    if {$path ne ""} {set form(path) $path; schedule}
+}
+
+# Create a reusable scrollable interior, keeping action buttons visible.
+proc ::portable_ui::scroll {w} {
+    canvas $w.c -width 890 -height [expr {min(480,[winfo screenheight $w]-350)}] -highlightthickness 0
+    ttk::scrollbar $w.s -command [list $w.c yview]
+    $w.c configure -yscrollcommand [list $w.s set]
+    pack $w.s -side right -fill y
+    pack $w.c -fill both -expand 1
+    set body [ttk::frame $w.c.body -padding 6]
+    $w.c create window 0 0 -anchor nw -window $body
+    bind $body <Configure> [list $w.c configure -scrollregion [list 0 0 %w %h]]
+    bind $w.c <Configure> [list $w.c itemconfigure 1 -width %w]
+    return $body
+}
+
+# Open a single save or load form with the last successful destination.
+proc ::portable_ui::open {mode} {
+    variable form
+    variable body
+    variable running
+    if {$running} return
+    close_dialog
+    array unset form
+    array set form [list mode $mode path $::portable_snapshot::latest timing 0 best 0]
+    set w [toplevel .portableBundle]
+    wm title $w "[string totitle $mode] Bundle"
+    wm protocol $w WM_DELETE_WINDOW ::portable_ui::close_dialog
+    set top [ttk::frame $w.top -padding 10]
+    pack $top -fill x
+    pack [ttk::label $top.label -text "Bundle directory"] -side left
+    pack [ttk::button $top.b -text Browse… -command ::portable_ui::browse] -side right
+    pack [ttk::entry $top.path -textvariable ::portable_ui::form(path)] -side left -fill x -expand 1 -padx 8
+    bind $top.path <KeyRelease> ::portable_ui::schedule
+    set foot [ttk::frame $w.foot -padding 10]
+    pack $foot -side bottom -fill x
+    pack [ttk::button $foot.go -text [string totitle $mode] -command ::portable_ui::submit] -side right
+    pack [ttk::button $foot.cancel -text Cancel -command ::portable_ui::close_dialog] -side right -padx 8
+    pack [ttk::label $w.summary -textvariable ::portable_ui::summary -wraplength 840 -padding 8] -side bottom -fill x
+    pack [ttk::frame $w.middle] -expand 1 -fill both
+    set body [scroll $w.middle]
+    if {$mode eq "save"} {
+        pack [ttk::button $foot.reset -text "Reset Defaults" -command {::portable_ui::save_form 1}] -side left
+        save_form 0
+    } else {load_form}
+    refresh
+}
+
+# Toggle an optional group directly below its disclosure button.
+proc ::portable_ui::toggle {w} {
+    if {[winfo manager $w.content] eq ""} {
+        pack $w.content -fill x
+        $w.b configure -text "▾ [$w cget -class]"
+    } else {
+        pack forget $w.content
+        $w.b configure -text "▸ [$w cget -class]"
+    }
+}
+
+# Create a collapsed group and return its content frame.
+proc ::portable_ui::group {path title} {
+    pack [ttk::frame $path -class $title] -fill x -pady 3
+    pack [ttk::button $path.b -text "▸ $title" -command [list ::portable_ui::toggle $path]] -anchor w
+    return [ttk::frame $path.content -padding 6]
+}
+
+# Add a bound boolean control and refresh estimates when it changes.
+proc ::portable_ui::flag {w key title} {
+    pack [ttk::checkbutton $w -text $title -variable ::portable_ui::form($key) -command ::portable_ui::schedule] -anchor w
+}
+
+# Build a read-only choice control bound to a form field.
+proc ::portable_ui::choice {w key values width} {
+    ttk::combobox $w -width $width -state readonly -values $values -textvariable ::portable_ui::form($key)
+    bind $w <<ComboboxSelected>> ::portable_ui::schedule
+    return $w
+}
+
+# Set a field only when a valid previous value is unavailable.
+proc ::portable_ui::default_field {key value} {
+    variable form
+    if {![info exists form($key)]} {set form($key) $value}
+}
+
+# Populate controls from live molecules, previous preferences and unloaded bundle entries.
+proc ::portable_ui::save_form {reset} {
+    variable form
+    variable body
+    variable prefs
+    variable source
+    variable rows
+    set path $form(path)
+    set source $::portable_snapshot::latest
+    if {[dict exists $::portable_snapshot::sessions [file normalize $path]]} {set source [file normalize $path]}
+    array unset form
+    if {!$reset && [dict exists $prefs $source]} {array set form [dict get $prefs $source]}
+    array set form [list mode save path $path]
+    foreach {k v} {current 1 validate 0 timing 0 title {} description {}} {default_field $k $v}
+    set a {}
+    if {$source ne "" && ![catch {::portable_snapshot::association $source} found]} {set a $found}
+    if {$a eq ""} {set source {}}
+    set linked {}
+    set rows {}
+    if {$a ne ""} {
+        set manifest [::portable_format::read_data $source/manifest.tcldata]
+        if {[dict exists $manifest metadata]} {
+            foreach k {title description} {set form($k) [dict get $manifest metadata $k]}
+        }
+        dict for {id row} [dict get $a rows] {
+            set m [dict get $row live]
+            if {$m eq ""} {
+                dict set rows $id [list [dict get $manifest molecules $id name] {Retain Remove}]
+            } else {dict set linked $m $id}
+        }
+    }
+    foreach m [molinfo list] {
+        set actions Save
+        if {[dict exists $linked $m]} {lappend actions Reuse}
+        dict set rows $m [list [lindex [molinfo $m get name] 0] $actions]
+    }
+    foreach child [winfo children $body] {destroy $child}
+    flag $body.current current "Include current view"
+    pack [ttk::label $body.label -text Molecules] -anchor w -pady 6
+    set tools [ttk::frame $body.tools]
+    pack $tools -fill x
+    foreach {key label} {reuse {Reuse all eligible} save {Save all} apply {Apply first molecule’s frame selection to all}} {
+        pack [ttk::button $tools.$key -text $label -command [list ::portable_ui::bulk $key]] -side left -padx 3
+    }
+    set t [ttk::frame $body.table]
+    pack $t -fill x -pady 6
+    set col 0
+    foreach label {ID Molecule Action Available Frames {Index or first / last / stride} Topology {To write}} {
+        grid [ttk::label $t.h$col -text $label] -row 0 -column $col -sticky w -padx 3
+        incr col
+    }
+    set r 0
+    dict for {m data} $rows {
+        incr r
+        lassign $data name actions
+        default_field action,$m [lindex $actions 0]
+        if {$form(action,$m) ni $actions} {set form(action,$m) [lindex $actions 0]}
+        set live [string is integer -strict $m]
+        set count Existing
+        if {$live} {set count [molinfo $m get numframes]}
+        foreach {col key value} [list 0 id $m 1 name $name 3 count $count 7 size —] {
+            grid [ttk::label $t.$key$m -text $value] -row $r -column $col -sticky w -padx 3
+        }
+        $t.name$m configure -width 16
+        grid [choice $t.action$m action,$m $actions 7] -row $r -column 2
+        if {!$live} continue
+        foreach {key value} {frames Required first 0 last last skip 1 file {}} {default_field $key,$m $value}
+        set candidates [::portable_snapshot::topologies $m {psf parm7 tpr}]
+        default_field topology,$m [expr {[llength $candidates] == 1 ? "Auto" : "None"}]
+        if {$form(topology,$m) eq "File" && ![file readable $form(file,$m)]} {set form(topology,$m) None}
+        grid [choice $t.frames$m frames,$m {Required All Single Range} 9] -row $r -column 4
+        set f [ttk::frame $t.range$m]
+        grid $f -row $r -column 5
+        foreach k {first last skip} {
+            pack [ttk::entry $f.$k -width 5 -textvariable ::portable_ui::form($k,$m)] -side left
+            bind $f.$k <KeyRelease> ::portable_ui::schedule
+        }
+        set p [ttk::frame $t.top$m]
+        grid $p -row $r -column 6
+        pack [choice $p.choice topology,$m {Auto None File} 7] -side left
+        pack [ttk::button $p.pick -text … -width 2 -command [list ::portable_ui::pick $m]] -side left
+        incr r
+        grid [ttk::label $t.detail$m -wraplength 660] -row $r -column 1 -columnspan 7 -sticky w
+    }
+    pack [ttk::label $body.notice -wraplength 800] -anchor w
+    set meta [group $body.meta "Scene metadata"]
+    pack [ttk::label $meta.title -text Title] -anchor w
+    pack [ttk::entry $meta.e -textvariable ::portable_ui::form(title)] -fill x
+    pack [ttk::label $meta.desc -text Description] -anchor w
+    pack [text $meta.d -height 4 -wrap word] -fill x
+    $meta.d insert end $form(description)
+    foreach w [list $meta.e $meta.d] {bind $w <KeyRelease> ::portable_ui::schedule}
+    set adv [group $body.advanced "Advanced options"]
+    flag $adv.validate validate "Validate exported trajectories"
+    flag $adv.timing timing "Report timings"
+    schedule
+}
+
+# Choose an explicit topology file for a single live molecule.
+proc ::portable_ui::pick {m} {
+    variable form
+    set path [tk_getOpenFile -parent .portableBundle -filetypes {{{Topology files} {.psf .parm7 .prmtop .tpr}}}]
+    if {$path ne ""} {set form(topology,$m) File; set form(file,$m) $path; schedule}
+}
+
+# Apply a bulk action to eligible live rows without touching bundle-only choices.
+proc ::portable_ui::bulk {action} {
+    variable rows
+    variable form
+    set first {}
+    dict for {m data} $rows {
+        if {![string is integer -strict $m]} continue
+        if {$first eq ""} {set first $m}
+        switch $action {
+            reuse {if {"Reuse" in [lindex $data 1]} {set form(action,$m) Reuse}}
+            save {set form(action,$m) Save}
+            apply {foreach k {frames first last skip} {set form($k,$m) $form($k,$first)}}
+        }
+    }
+    schedule
+}
+
+# Translate GUI choices to public options. ViewMaster owns ordering and selection.
+proc ::portable_ui::save_args {} {
+    variable form
+    variable rows
+    variable source
+    variable body
+    set views all
+    if {!$form(current)} {
+        set views {}
+        foreach v [lrange [::portable_viewmaster::catalog] 1 end] {lappend views [dict get $v id]}
+        if {![llength $views]} {error "Include the current view or save a view in ViewMaster."}
+    }
+    set form(description) [$body.meta.content.d get 1.0 end-1c]
+    set args [list -views $views -title $form(title) -description $form(description) -validate $form(validate) -timing $form(timing)]
+    if {$source ne ""} {lappend args -from $source}
+    set frames {}
+    set topology {}
+    set reuse {}
+    set retain {}
+    set remove {}
+    set included {}
+    dict for {id e} [dict get [::portable_snapshot::capture_views $views] molecules] {
+        lappend included [dict get $e sourceMolid]
+    }
+    set t $body.table
+    dict for {m data} $rows {
+        set action $form(action,$m)
+        $t.size$m configure -text —
+        if {$action eq "Retain"} {lappend retain $m; continue}
+        if {$action eq "Remove"} {lappend remove $m; continue}
+        set saving [expr {$action eq "Save"}]
+        set mode $form(frames,$m)
+        foreach w [list $t.frames$m $t.top$m.choice] {
+            $w configure -state [expr {$saving ? "readonly" : "disabled"}]
+        }
+        $t.top$m.pick configure -state [expr {$saving ? "normal" : "disabled"}]
+        foreach k {first last skip} {
+            set enabled [expr {$saving && ($mode eq "Range" || ($mode eq "Single" && $k eq "first"))}]
+            $t.range$m.$k configure -state [expr {$enabled ? "normal" : "disabled"}]
+        }
+        if {$m ni $included} {$t.detail$m configure -text "Outside the exported views"; continue}
+        if {!$saving} {
+            lappend reuse $m
+            $t.detail$m configure -text "Existing frames and topology"
+            continue
+        }
+        switch $mode {
+            Required {dict set frames $m {}}
+            All {dict set frames $m {-all}}
+            Single {dict set frames $m [list -frame $form(first,$m)]}
+            Range {dict set frames $m [list -beg $form(first,$m) -end $form(last,$m) -skip $form(skip,$m)]}
+        }
+        set paths [::portable_snapshot::topologies $m {psf parm7 tpr}]
+        set note {}
+        switch $form(topology,$m) {
+            None {
+                dict set topology $m none
+                if {[llength $paths] > 1} {set note "Multiple candidate topologies. None selected."}
+            }
+            Auto {
+                if {[llength $paths] == 1} {set note [lindex $paths 0]} else {set note "No unique topology. Choose a file to include one."}
+            }
+            File {
+                set note $form(file,$m)
+                if {$note eq ""} {error "Choose a topology file for molecule $m using the … button."}
+                dict set topology $m $note
+            }
+        }
+        $t.detail$m configure -text $note
+    }
+    $body.notice configure -text [expr {[llength $reuse] ? "Reuse preserves previously saved molecular data. Choose Save to include coordinate changes." : ""}]
+    return [concat $args [list -frames $frames -topology $topology -reuse $reuse -retain $retain -remove $remove]]
+}
+
+# Ask before expanding an unavailable reused frame into a complete molecule rewrite.
+proc ::portable_ui::offer_save {m message} {
+    variable form
+    if {[tk_messageBox -parent .portableBundle -type yesno -default no -message "$message\nSwitch this molecule to Save?"] eq "yes"} {
+        set form(action,$m) Save
+        schedule
+    }
+}
+
+# Recalculate estimates or preview contents and disable publication for invalid selections.
+proc ::portable_ui::refresh {} {
+    variable form
+    variable body
+    variable summary
+    variable running
+    variable timer
+    after cancel $timer
+    if {$running || ![winfo exists .portableBundle]} return
+    set go .portableBundle.foot.go
+    $go configure -state disabled
+    catch {destroy .portableBundle.foot.fix}
+    if {[catch {
+        if {$form(mode) eq "load"} {
+            preview
+        } else {
+            set args [save_args]
+            lassign [::portable_snapshot::parse_save_options $args] ignored opts seen
+            set sizes [::portable_snapshot::estimate $form(path) $opts $seen]
+            dict for {id row} [dict get $sizes molecules] {
+                set m [dict get $row live]
+                if {$m eq ""} {set m $id}
+                $body.table.size$m configure -text "[::portable_snapshot::human [dict get $row write]] ([dict get $row frames] frames)"
+            }
+            set summary [::portable_snapshot::size_summary $sizes]
+        }
+    } message opts]} {
+        set summary $message
+        set code [dict get $opts -errorcode]
+        if {[lindex $code 1] eq "MISSING_FRAME"} {
+            pack [ttk::button .portableBundle.foot.fix -text "Review missing frame…" -command [list ::portable_ui::offer_save [lindex $code 2] $message]] -side left
+        }
+        return
+    }
+    if {$form(path) ne ""} {$go configure -state normal}
+}
+
+# Confirm replacement and removals, run the selected command and remember successful settings.
+proc ::portable_ui::submit {} {
+    variable form
+    variable running
+    variable prefs
+    variable summary
+    if {$running} return
+    refresh
+    if {[.portableBundle.foot.go instate disabled]} return
+    set path [file normalize $form(path)]
+    set running 1
+    try {
+        if {$form(mode) eq "save"} {
+            set args [save_args]
+            set notices {}
+            if {[file exists $path/manifest.tcldata]} {
+                set old [::portable_format::read_data $path/manifest.tcldata]
+                lappend notices "Replace the existing bundle at $path?"
+                if {[dict get $old version] < 4} {lappend notices "This will upgrade the bundle to version 4."}
+            }
+            set remove [dict get $args -remove]
+            if {[llength $remove]} {lappend notices "Remove molecules [join $remove {, }]?\n$summary"}
+            if {[llength $notices] && [tk_messageBox -parent .portableBundle -type yesno -default no -message [join $notices \n]] ne "yes"} {return}
+            set result [run .portableBundle [list portable_save $path {*}$args -overwrite [expr {[llength $notices] > 0}]]]
+            dict set prefs $path [array get form]
+        } else {
+            set policy [expr {$form(best) ? "best-effort" : "strict"}]
+            set result [run .portableBundle [list portable_load $path -viewmaster on -compatibility $policy -timing $form(timing)]]
+        }
+        tk_messageBox -parent .portableBundle -message $result
+    } on error {message opts} {
+        tk_messageBox -parent .portableBundle -icon error -message $message
+        return
+    } finally {set running 0}
+    close_dialog
+}
