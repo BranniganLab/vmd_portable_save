@@ -37,6 +37,7 @@ proc ::portable_viewmaster::invalidate_view_slots {arrayName key operation} {
 }
 
 # Align complete views to the live molecule order before ViewMaster processes a change.
+# Prefer confirmed per-view slot order and refresh it after reconciliation.
 # Incomplete entries cannot supply slots. Colors, notes and thumbnails are global to a view.
 proc ::portable_viewmaster::update_viewmaster_slots {command operation} {
     set live [molinfo list]
@@ -68,7 +69,15 @@ proc ::portable_viewmaster::update_viewmaster_slots {command operation} {
             [llength $states($id,frames)] != [llength $previous]} {
             continue
         }
-        set verified [expr {[dict exists $viewSlots $id] && [dict get $viewSlots $id] eq $previous}]
+        set oldOrder $previous
+        set verified 0
+        if {[dict exists $viewSlots $id]} {
+            set known [dict get $viewSlots $id]
+            if {[lsort -integer $known] eq [lsort -integer $previous]} {
+                set oldOrder $known
+                set verified 1
+            }
+        }
         foreach field {mols reps frames graphics} {
             if {![info exists states($id,$field)]} {
                 continue
@@ -76,7 +85,7 @@ proc ::portable_viewmaster::update_viewmaster_slots {command operation} {
             set slots {}
             set index 0
             foreach molid $live {
-                set oldIndex [lsearch -exact $previous $molid]
+                set oldIndex [lsearch -exact $oldOrder $molid]
                 if {$oldIndex >= 0} {
                     lappend slots [lindex $states($id,$field) $oldIndex]
                 } else {

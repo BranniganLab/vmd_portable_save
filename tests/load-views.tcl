@@ -287,6 +287,39 @@ proc check_views {temp} {
     }
 }
 
+# Reconcile a confirmed reversed mapping through a molecule deletion and addition.
+proc check_reversed_slots {} {
+    mol delete all
+    prepare_viewmaster
+    ::portable_viewmaster::install
+    set a [fixture_molecule First]
+    set b [fixture_molecule Second]
+    molinfo $a set frame 0
+    molinfo $b set frame 1
+    set ::ViewMaster::oldlist [list $a $b]
+    ::ViewMaster::do_save 0
+
+    # Model saved records whose slot identities were confirmed in reverse order.
+    foreach field {mols reps frames graphics} {
+        set key 0,$field
+        set ::ViewMaster::states($key) [lreverse $::ViewMaster::states($key)]
+    }
+    dict set ::portable_viewmaster::viewSlots 0 [list $b $a]
+    mol delete $a
+    ::ViewMaster::update_molecules
+    assert {$::ViewMaster::states(0,frames) eq {1}}
+    assert {[dict get $::portable_viewmaster::viewSlots 0] eq [list $b]}
+
+    set c [fixture_molecule Added]
+    molinfo $c set frame 2
+    ::ViewMaster::update_molecules
+    assert {$::ViewMaster::states(0,frames) eq {1 2}}
+    assert {[dict get $::portable_viewmaster::viewSlots 0] eq [list $b $c]}
+    set view [::portable_viewmaster::capture_saved viewmaster:0]
+    assert {[dict get $view molecules $b frame] == 1}
+    assert {[dict get $view molecules $c frame] == 2}
+}
+
 if {[catch {
     prepare_viewmaster
     source portable_save.tcl
@@ -298,6 +331,7 @@ if {[catch {
     file mkdir $temp
     try {
         check_views $temp
+        check_reversed_slots
     } finally {
         file delete -force -- $temp
     }
