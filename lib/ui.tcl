@@ -619,6 +619,28 @@ proc ::portable_ui::show_save_estimate {estimate options} {
     set summary [join $messages \n]
 }
 
+# Check whether a displayed, smoothed representation uses a trajectory
+# that the save plan only exports or reuses in part.
+proc ::portable_ui::omits_smoothing_frames {capture sizes} {
+    set savedCounts {}
+    dict for {id row} [dict get $sizes molecules] {
+        dict set savedCounts [dict get $row live] [dict get $row frames]
+    }
+    dict for {view record} [dict get $capture views] {
+        dict for {id state} [dict get $record molecules] {
+            if {![dict get $state displayed]} continue
+            set entry [dict get $capture molecules $id]
+            set molid [dict get $entry sourceMolid]
+            if {![dict exists $savedCounts $molid] ||
+                [dict get $savedCounts $molid] >= [dict get $entry frameCount]} continue
+            foreach rep [dict get $state reps] {
+                if {[dict get $rep enabled] && [dict get $rep smoothing] > 0} {return 1}
+            }
+        }
+    }
+    return 0
+}
+
 # Reconcile molecule rows and trajectory lengths with the live session.
 proc ::portable_ui::refresh_molecule_rows {} {
     variable rows
@@ -680,6 +702,9 @@ proc ::portable_ui::refresh {} {
                 $body.table.size$m configure -text "$label ([dict get $row frames] frames)"
             }
             show_save_estimate $sizes $args
+            if {[omits_smoothing_frames $capture $sizes]} {
+                set summary [string trim "$summary\nTrajectory smoothing is enabled. Save the full trajectory to preserve the smoothed appearance."]
+            }
             set warning [replacement_warning $form(path)]
             if {$warning ne ""} {set summary [string trim "$warning\n$summary"]}
         }

@@ -125,10 +125,16 @@ if {[catch {
     check {[lindex [$table.frames$m cget -values] 0] eq "Frames used by views"}
     check {[lindex [$table.frames$m cget -values] end] eq "Frame range"}
     check {![winfo exists $body.tools]}
+    mol smoothrep $m 0 1
+    ::portable_ui::refresh
+    check {[string match {*Trajectory smoothing is enabled*} $::portable_ui::summary]}
+    check {[.portableBundle.foot.go instate !disabled]}
     $table.frames$m current 1
     event generate $table.frames$m <<ComboboxSelected>>
     ::portable_ui::refresh
     check {[$table.frames$m get] eq "All 3 frames"}
+    check {![string match {*Trajectory smoothing is enabled*} $::portable_ui::summary]}
+    mol smoothrep $m 0 0
     check {[winfo manager $table.range$m] eq ""}
     $table.frames$m current 2
     event generate $table.frames$m <<ComboboxSelected>>
