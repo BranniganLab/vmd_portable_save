@@ -91,10 +91,16 @@ if {[catch {
     set ::portable_ui::form(path) $root/independent
     ::portable_ui::refresh
     check {![winfo exists .portableBundle.destination]}
+    check {[$table.action$m cget -values] eq {{Data + views}}}
+    check {[$table.action$m instate disabled]}
+    ::portable_ui::bulk reuse
+    check {$::portable_ui::form(action,$m) eq "Data + views"}
     check {[regexp {^[0-9].* frames\)$} [$table.size$m cget -text]]}
     set ::portable_ui::form(path) $root/scene
     ::portable_ui::refresh
     check {![winfo exists .portableBundle.destination]}
+    check {[$table.action$m instate !disabled]}
+    check {$::portable_ui::form(action,$m) eq "Views only"}
     check {[lsearch -exact [pack slaves $body] $body.sizes] < [lsearch -exact [pack slaves $body] $body.meta]}
     update idletasks
     set right 0

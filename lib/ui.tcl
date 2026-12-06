@@ -196,6 +196,8 @@ proc ::portable_ui::save_form {reset} {
     variable prefs
     variable source
     variable rows
+    variable suspended
+    set suspended {}
     set path $form(path)
     set source $::portable_snapshot::latest
     if {[dict exists $::portable_snapshot::sessions [file normalize $path]]} {set source [file normalize $path]}
@@ -310,6 +312,8 @@ proc ::portable_ui::save_form {reset} {
     flag $adv.timing timing "Report timings"
     pack configure $adv.validate -side left
     pack configure $adv.timing -side left -padx 16
+    trace add variable form(path) write ::portable_ui::destination_changed
+    destination_actions
     schedule
 }
 
@@ -350,16 +354,55 @@ proc ::portable_ui::pick {m} {
     schedule
 }
 
+# Handle typed, pasted and browsed paths immediately, deferring the estimate.
+# Tcl supplies the traced variable name, index and operation, which are unused.
+proc ::portable_ui::destination_changed {name index operation} {
+    destination_actions
+    schedule
+}
+
+# Restrict live molecule updates to the associated destination. Temporarily
+# remember views-only choices while the user edits the bundle directory.
+proc ::portable_ui::destination_actions {} {
+    variable source
+    variable form
+    variable rows
+    variable body
+    variable suspended
+    set updating [expr {$source ne "" && [file isfile $form(path)/manifest.tcldata]
+        && [file normalize $form(path)] eq $source}]
+    if {[winfo exists $body.tools.reuse]} {
+        $body.tools.reuse configure -state [expr {$updating ? "normal" : "disabled"}]
+    }
+    dict for {m data} $rows {
+        if {![string is integer -strict $m]} continue
+        set actions [lindex $data 1]
+        if {!$updating || "Views only" ni $actions} {
+            if {$form(action,$m) eq "Views only"} {dict set suspended $m 1}
+            set form(action,$m) "Data + views"
+            $body.table.action$m configure -values [list "Data + views"] -state disabled
+        } else {
+            if {[dict exists $suspended $m]} {
+                set form(action,$m) "Views only"
+                dict unset suspended $m
+            }
+            $body.table.action$m configure -values $actions -state readonly
+        }
+    }
+}
+
 # Apply a bulk action to eligible live rows without touching bundle-only choices.
 proc ::portable_ui::bulk {action} {
     variable rows
     variable form
+    variable body
+    destination_actions
     set first {}
     dict for {m data} $rows {
         if {![string is integer -strict $m]} continue
         if {$first eq ""} {set first $m}
         switch $action {
-            reuse {if {"Views only" in [lindex $data 1]} {set form(action,$m) "Views only"}}
+            reuse {if {[$body.table.action$m instate !disabled]} {set form(action,$m) "Views only"}}
             save {set form(action,$m) "Data + views"}
             apply {foreach k {frames first last skip} {set form($k,$m) $form($k,$first)}}
         }
@@ -373,6 +416,7 @@ proc ::portable_ui::save_args {} {
     variable rows
     variable source
     variable body
+    destination_actions
     set views all
     set form(description) [$body.meta.d get 1.0 end-1c]
     set args [list -views $views -title $form(title) -description $form(description) -validate $form(validate) -timing $form(timing)]
