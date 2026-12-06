@@ -56,6 +56,23 @@ if {[catch {
             set ::portable_common::cancel 1
         }
     }
+    # Delete and append a frame mid-export, leaving the final frame count unchanged.
+    proc reindex_during_save {label done total} {
+        if {[string match {Writing frame data*} $label]} {
+            set ::portable_common::observer {}
+            animate delete beg 0 end 0 $::m
+            animate dup $::m
+        }
+    }
+    set temporary [mol new tests/fixtures/three-atom.psf waitfor all]
+    mol addfile tests/fixtures/three-atom.dcd waitfor all molid $temporary
+    set originalMolecule $m
+    set m $temporary
+    set ::portable_common::observer reindex_during_save
+    check {[catch {portable_save $root/reindexed -all} why] && [string match {*frames changed during export*} $why]}
+    check {![file exists $root/reindexed]}
+    mol delete $temporary
+    set m $originalMolecule
     set ::portable_common::observer cancel_with_cleanup_failure
     try {
         check {[catch {portable_save $root/cleanup} why]}

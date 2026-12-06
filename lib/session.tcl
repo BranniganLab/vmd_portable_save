@@ -46,6 +46,12 @@ proc ::portable_snapshot::invalidate_deleted_frames {command args} {
     if {![info exists deletionCounts] || ![llength $deletionCounts]} return
     set counts [lindex $deletionCounts end]
     set deletionCounts [lrange $deletionCounts 0 end-1]
+    variable frameDeletions
+    foreach m $live {
+        if {[dict exists $counts $m] && [molinfo $m get numframes] < [dict get $counts $m]} {
+            dict incr frameDeletions $m
+        }
+    }
     dict for {root a} $sessions {
         dict for {id row} [dict get $a rows] {
             set m [dict get $row live]
@@ -54,6 +60,21 @@ proc ::portable_snapshot::invalidate_deleted_frames {command args} {
             }
         }
     }
+}
+
+# Record each planned export molecule's frame count and observed deletion generation.
+proc ::portable_snapshot::export_frame_state {molecules} {
+    variable frameDeletions
+    if {![info exists frameDeletions]} {set frameDeletions {}}
+    set state {}
+    dict for {id entry} $molecules {
+        set m [dict get $entry sourceMolid]
+        if {$m ni [molinfo list]} {error "Molecule $m was removed during export."}
+        set generation 0
+        if {[dict exists $frameDeletions $m]} {set generation [dict get $frameDeletions $m]}
+        dict set state $m [list [molinfo $m get numframes] $generation]
+    }
+    return $state
 }
 
 # Replace the earlier entry-only observer when re-sourcing in an active session.

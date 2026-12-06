@@ -875,12 +875,16 @@ proc ::portable_snapshot::save_configuration {directory options seen {approval {
         }
         ::portable_snapshot::check_destination $destination $overwrite
         lassign [plan_save $destination $options $seen] snapshot topology
+        set frameState [export_frame_state [dict get $snapshot molecules]]
         set channel [file tempfile stage [file join $parent .$tail.stage.XXXXXX]]
         close $channel
         file delete -- $stage
         file mkdir $stage
         set diagnostics [::portable_snapshot::write_and_verify_staged_configuration $stage $snapshot $topology $validate $timingTarget]
         ::portable_common::progress "Publishing bundle"
+        if {[export_frame_state [dict get $snapshot molecules]] ne $frameState} {
+            error "Live trajectory frames changed during export. Save again once the trajectories are stable."
+        }
         validate_configuration_records $stage
         if {[dict exists $snapshot origin]} {
             set a [dict get $snapshot origin]
