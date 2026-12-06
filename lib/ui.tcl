@@ -154,7 +154,7 @@ proc ::portable_ui::open {mode} {
     if {$running} return
     close_dialog
     array unset form
-    array set form [list mode $mode path $::portable_snapshot::latest timing 0 best 0]
+    array set form [list mode $mode path $::portable_snapshot::latest best 0]
     set w [toplevel .portableBundle]
     wm title $w "[string totitle $mode] Bundle"
     wm protocol $w WM_DELETE_WINDOW ::portable_ui::close_dialog
@@ -740,7 +740,7 @@ proc ::portable_ui::submit {} {
             dict set prefs $path [array get form]
         } else {
             set policy [expr {$form(best) ? "best-effort" : "strict"}]
-            set result [run .portableBundle [list portable_load $path -viewmaster on -compatibility $policy -timing $form(timing)]]
+            set result [run .portableBundle [list portable_load $path -viewmaster on -compatibility $policy]]
         }
         tk_messageBox -parent .portableBundle -message $result
     } on error {message opts} {
@@ -757,13 +757,11 @@ proc ::portable_ui::load_form {parent} {
     set controls [ttk::frame $body.controls -padding {10 6}]
     pack $controls -side left -anchor n
     flag $controls.best best "Best-effort compatibility"
-    flag $controls.timing timing "Report timings"
     ttk::label $controls.status -textvariable ::portable_ui::summary -wraplength 240 -justify left
 
     pack [ttk::separator $body.divider -orient vertical] -side left -fill y -pady 6
     set right [ttk::frame $body.right -padding {10 6}]
     pack $right -side left -fill both -expand 1
-    pack [ttk::label $right.heading -text "Bundle preview"] -pady {0 4}
     pack [ttk::frame $right.viewport] -fill both -expand 1
     scroll $right.viewport
     set canvas $right.viewport.c

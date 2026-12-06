@@ -347,7 +347,7 @@ if {[catch {
     set body $::portable_ui::body
     set canvas $body.right.viewport.c
     set preview $canvas.body
-    check {[$body.right.heading cget -text] eq "Bundle preview"}
+    check {![winfo exists $body.right.heading]}
     check {[$preview.views.stateLabel cget -text] eq "State at save time:"}
     check {[dict get [grid info $preview.views.stateLabel] -row] == [dict get [grid info $preview.views.state] -row]}
     check {[dict get [grid info $preview.views.state] -column] == 1}
@@ -370,13 +370,14 @@ if {[catch {
     check {[$preview.moleculeHeading cget -text] eq "Molecules"}
     check {[regexp {^three-atom\.psf \(\d+ frames?\)$} [$preview.m1 cget -text]]}
     check { ![winfo exists $preview.v] && ![winfo exists $body.advanced]}
-    check {[winfo ismapped $body.controls.timing]}
+    check {![winfo exists $body.controls.timing]}
+    check {[winfo ismapped $body.controls.best]}
     check {[winfo rootx $body.controls] < [winfo rootx $preview]}
     check {[winfo height $canvas] == [winfo height $preview]}
     pack [ttk::frame $preview.extraRows -height 600] -fill x
     update idletasks
     check {[lindex [$canvas yview] 1] < 1.0}
-    check {[winfo viewable $body.controls.timing] && [winfo viewable .portableBundle.foot.go]}
+    check {[winfo viewable $body.controls.best] && [winfo viewable .portableBundle.foot.go]}
     destroy $preview.extraRows
 
     set blockingMolecule [mol new]
@@ -389,7 +390,6 @@ if {[catch {
     mol delete $blockingMolecule
     ::portable_ui::refresh
     check {[winfo manager $body.controls.status] eq ""}
-    check {!$::portable_ui::form(timing)}
     check {![llength [molinfo list]]}
     check {[.portableBundle.foot.go instate !disabled]}
     set ::portable_common::observer cancel_load
