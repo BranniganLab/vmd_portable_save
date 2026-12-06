@@ -101,6 +101,17 @@ Examples
 # Use -timing on to append stage timings in milliseconds; -result dict returns them
 # under timings, alongside directory, views, and diagnostics.
 proc ::portable_snapshot::run_save {args} {
+    tailcall run_save_with_approval $args {}
+}
+
+# Forward confirmed GUI saves through the same command guard as console saves.
+proc ::portable_snapshot::run_approved_save {approval args} {
+    tailcall run_save_with_approval $args $approval
+}
+
+# Run a save with an optional GUI-approved destination signature.
+proc ::portable_snapshot::run_save_with_approval {argsList approval} {
+    set args $argsList
     lassign [::portable_snapshot::parse_save_options $args] directory options seen
     if {[dict get $options -estimate]} {
         set sizes [estimate $directory $options $seen]
@@ -132,7 +143,7 @@ proc ::portable_snapshot::run_save {args} {
     if {$directory eq ""} {
         ::portable_common::fail ARGUMENT "Provide the path of the bundle directory to create, including its name, or use portable_save -list."
     }
-    set result [::portable_snapshot::save_configuration $directory $options $seen]
+    set result [::portable_snapshot::save_configuration $directory $options $seen $approval]
     set destination [dict get $result directory]
     set views [dict get $result views]
     set diagnostics [dict get $result diagnostics]

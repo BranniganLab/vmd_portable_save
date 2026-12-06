@@ -161,8 +161,23 @@ if {[catch {
     # Record modal outcomes and approve replacement only in this private test directory.
     proc tk_messageBox {args} {
         set ::messageBox [dict get $args -message]
+        if {[info exists ::swapManifest] && [string match {Replace the existing bundle*} $::messageBox]} {
+            set channel [open $::swapManifest a]
+            puts $channel " replacement 1"
+            close $channel
+            unset ::swapManifest
+        }
         return yes
     }
+    set manifestPath $root/scene/manifest.tcldata
+    set before [::portable_format::read_data $manifestPath]
+    set ::swapManifest $manifestPath
+    .portableBundle.foot.go invoke
+    check {[string match {*changed after confirmation*} $::messageBox]}
+    check {[dict get [::portable_format::read_data $manifestPath] replacement] == 1}
+    set channel [open $manifestPath w]
+    puts $channel $before
+    close $channel
     set ::portable_ui::form(title) "Editable scene"
     .portableBundle.foot.go invoke
     if {[winfo exists .portableBundle]} {error $::messageBox}

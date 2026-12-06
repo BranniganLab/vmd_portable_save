@@ -845,7 +845,8 @@ proc ::portable_snapshot::write_stage {stage snapshot topologyPaths scratch {tim
 
 # Capture, stage, optionally validate, and publish using parsed save options and seen flags.
 # Return structured results; preserve existing timing, cleanup, and publication behavior.
-proc ::portable_snapshot::save_configuration {directory options seen} {
+# An optional approval contains the destination signature captured before confirmation.
+proc ::portable_snapshot::save_configuration {directory options seen {approval {}}} {
     set overwrite [dict get $options -overwrite]
     set validate [dict get $options -validate]
     set timing [dict get $options -timing]
@@ -862,15 +863,18 @@ proc ::portable_snapshot::save_configuration {directory options seen} {
         return -code error -errorcode {PORTABLE_SNAPSHOT DESTINATION} "Expected a bundle directory name in an existing parent directory."
     }
     set destination [file join $parent $tail]
-    ::portable_snapshot::check_destination $destination $overwrite
-    set previous [expr {[file isdirectory $destination] ? [signature $destination] : {}}]
-    lassign [plan_save $destination $options $seen] snapshot topology
     set lock [file join $parent .$tail.portable-save.lock]
     if {[catch {open $lock {WRONLY CREAT EXCL}} channel]} {
         return -code error -errorcode {PORTABLE_SNAPSHOT DESTINATION} "Cannot acquire destination lock $lock: $channel"
     }
     try {
         close $channel
+        set previous [expr {[file isdirectory $destination] && [file type $destination] eq "directory" ? [signature $destination] : {}}]
+        if {$approval ne "" && $previous ne [dict get $approval signature]} {
+            ::portable_common::fail DESTINATION "The destination changed after confirmation. Review it and try again."
+        }
+        ::portable_snapshot::check_destination $destination $overwrite
+        lassign [plan_save $destination $options $seen] snapshot topology
         set channel [file tempfile stage [file join $parent .$tail.stage.XXXXXX]]
         close $channel
         file delete -- $stage
@@ -882,7 +886,7 @@ proc ::portable_snapshot::save_configuration {directory options seen} {
             set a [dict get $snapshot origin]
             if {[signature [dict get $a root]] ne [dict get $a signature]} {error "Source bundle changed during save."}
         }
-        if {[file isdirectory $destination] && [signature $destination] ne $previous} {error "Destination changed during save."}
+        if {[expr {[file isdirectory $destination] ? [signature $destination] : {}}] ne $previous} {error "Destination changed during save."}
         set exists [::portable_snapshot::check_destination $destination $overwrite]
         set diagnostics [concat $diagnostics \
             [::portable_snapshot::publish $stage $destination $exists]]

@@ -12,7 +12,7 @@ proc ::portable_common::run_command {command help operation arguments} {
     set busy 1
     set cancel 0
     try {
-        $operation {*}$arguments
+        {*}$operation {*}$arguments
     } trap {PORTABLE_SNAPSHOT ARGUMENT} {message options} {
         return -options $options "$message\nRun $command -help for usage."
     } finally {set busy 0}
