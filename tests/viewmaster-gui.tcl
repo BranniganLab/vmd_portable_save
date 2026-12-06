@@ -82,13 +82,31 @@ if {[catch {
     check {[$table.top$m cget -text] eq "three-atom.psf"}
     rename tk_getOpenFile {}
     rename originalFilePicker tk_getOpenFile
+    # Count expensive operations without replacing their implementations.
+    proc count_preview_calls {command operation} {
+        incr ::calls([namespace tail [lindex $command 0]])
+    }
+    foreach op {capture_views validate_configuration_records} {
+        set ::calls($op) 0
+        trace add execution ::portable_snapshot::$op enter count_preview_calls
+    }
+    $table.action$m set "Views only"
+    event generate $table.action$m <<ComboboxSelected>>
+    check {[$table.frames$m instate disabled]}
+    $table.action$m set "Data + views"
+    event generate $table.action$m <<ComboboxSelected>>
+    check {[$table.frames$m instate readonly] && [$table.top$m instate !disabled]}
+    check {$::calls(capture_views) == 0}
     ::portable_ui::bulk reuse
+    check {[$table.frames$m instate disabled]}
     ::portable_ui::refresh
+    check {$::calls(capture_views) == 1 && $::calls(validate_configuration_records) == 0}
     check {[$table.h1 cget -text] eq "Update"}
     check {[$table.action$m cget -values] eq {{Data + views} {Views only}}}
     check {$::portable_ui::form(action,$m) eq "Views only"}
     check {[string match {Reused (* frames)} [$table.size$m cget -text]]}
     set ::portable_ui::form(path) $root/independent
+    check {[$table.frames$m instate readonly] && [$table.top$m instate !disabled]}
     ::portable_ui::refresh
     check {![winfo exists .portableBundle.destination]}
     check {[$table.action$m cget -values] eq {{Data + views}}}
@@ -130,6 +148,10 @@ if {[catch {
     set ::portable_ui::form(title) "Editable scene"
     .portableBundle.foot.go invoke
     if {[winfo exists .portableBundle]} {error $::messageBox}
+    check {$::calls(validate_configuration_records) > 0}
+    foreach op {capture_views validate_configuration_records} {
+        trace remove execution ::portable_snapshot::$op enter count_preview_calls
+    }
     set bundle [::portable_format::validate_configuration_records $root/scene]
     check {[dict get $bundle manifest initialView] eq "current"}
     check {[llength [dict get $bundle catalog]] == 2}
@@ -181,6 +203,11 @@ if {[catch {
     update
     ::ViewMaster::do_save
     set newest $::ViewMaster::current_view
+    $menu invoke "Save Bundle…"
+    ::portable_ui::refresh
+    check {[.portableBundle.foot.go instate !disabled]}
+    check {[string match {Retained (* frames)} [$::portable_ui::body.table.sizem1 cget -text]]}
+    ::portable_ui::close_dialog
     portable_save $root/copy -from $root/scene -views all -reuse $protein -retain m1
     set copy [::portable_format::validate_configuration_records $root/copy]
     check {[dict get $copy views viewmaster:$both molecules m1 displayed]}

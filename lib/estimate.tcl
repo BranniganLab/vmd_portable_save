@@ -36,9 +36,10 @@ proc ::portable_snapshot::human {n} {
 
 # Estimate logical output, new writes and peak extra space without reading coordinate frames.
 # Structure text and sparse channels vary. Budget dense channels for the space warning.
-proc ::portable_snapshot::estimate {path options seen} {
+# An optional GUI capture avoids repeated capture and full source validation during edits.
+proc ::portable_snapshot::estimate {path options seen {capture {}}} {
     variable loadSource
-    lassign [plan_save $path $options $seen] s topology
+    lassign [plan_save $path $options $seen $capture] s topology
     set existing 0
     if {$path ne "" && [file exists $path/manifest.tcldata]} {set existing [bytes_in $path]}
     set free [free_bytes [expr {$path eq "" ? [pwd] : [file dirname $path]}]]

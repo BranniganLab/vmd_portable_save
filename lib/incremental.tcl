@@ -62,8 +62,31 @@ proc ::portable_snapshot::reuse_frames {sceneVar id row old} {
     dict unset s molecules $id
 }
 
-# Merge associated records into a live capture. Only newly exported molecules remain in molecules.
-proc ::portable_snapshot::plan_incremental {s destination options seen} {
+# Read only the records needed to estimate retained molecules and affected views.
+# The association already checked the manifest and inventory signature. Publication
+# always validates the full bundle independently of these preview records.
+proc ::portable_snapshot::preview_records {association} {
+    set manifest [dict get $association signature manifest.tcldata]
+    set result [dict create manifest $manifest]
+    dict for {id row} [dict get $association rows] {
+        if {[dict get $row live] ne ""} continue
+        set root [dict get $association root]
+        set index 0
+        foreach entry [dict get $manifest views] {
+            set path [::portable_format::resolve_configuration_file $root [dict get $entry file] views/v$index.tcldata]
+            dict set result views [dict get $entry id] [::portable_format::read_data $path]
+            incr index
+        }
+        set path [::portable_format::resolve_configuration_file $root [dict get $manifest shared] shared.tcldata]
+        dict set result shared [::portable_format::read_data $path]
+        break
+    }
+    return $result
+}
+
+# Merge associated records into a live capture. Only interactive previews may
+# skip molecular validation. Only newly exported molecules remain in molecules.
+proc ::portable_snapshot::plan_incremental {s destination options seen {preview 0}} {
     set reuse [dict get $options -reuse]
     set retain [dict get $options -retain]
     set remove [dict get $options -remove]
@@ -77,7 +100,7 @@ proc ::portable_snapshot::plan_incremental {s destination options seen} {
     foreach k {title description} {dict set s $k [dict get $options -$k]}
     if {$a eq ""} {return $s}
     set root [dict get $a root]
-    set old [validate_configuration_records $root]
+    if {$preview} {set old [preview_records $a]} else {set old [validate_configuration_records $root]}
     set manifest [dict get $old manifest]
     foreach k {title description} {
         if {"-$k" ni $seen && [dict exists $manifest metadata $k]} {dict set s $k [dict get $manifest metadata $k]}
@@ -149,9 +172,11 @@ proc ::portable_snapshot::stage_preserved {stage scene} {
 }
 
 # Build the same export plan for estimation and publication without modifying the destination.
-proc ::portable_snapshot::plan_save {destination options seen} {
-    set s [capture_views [dict get $options -views]]
-    set s [plan_incremental $s $destination $options $seen]
+# A supplied GUI capture selects lightweight preview planning only.
+proc ::portable_snapshot::plan_save {destination options seen {s {}}} {
+    set preview [expr {$s ne ""}]
+    if {!$preview} {set s [capture_views [dict get $options -views]]}
+    set s [plan_incremental $s $destination $options $seen $preview]
     set s [select_export_frames $s $options $seen]
     set paths [plan_topology s $options]
     return [list $s $paths]

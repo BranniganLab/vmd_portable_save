@@ -107,7 +107,7 @@ proc ::portable_ui::close_dialog {} {
 proc ::portable_ui::schedule {args} {
     variable timer
     after cancel $timer
-    set timer [after 250 ::portable_ui::refresh]
+    set timer [after 120 ::portable_ui::refresh]
 }
 
 # Select a bundle path, allowing a new directory to be typed for saving.
@@ -258,6 +258,7 @@ proc ::portable_ui::save_form {reset} {
         grid [choice $t.action$m action,$m $actions 14] -row $r -column 1 -sticky w -padx 5
         grid [ttk::label $t.size$m -text —] -row $r -column 4 -sticky w -padx 5
         if {!$live} continue
+        bind $t.action$m <<ComboboxSelected>> ::portable_ui::update_controls
         foreach {key value} {frames Required first 0 last last skip 1 file {}} {default_field $key,$m $value}
         set candidates [::portable_snapshot::topologies $m {psf parm7 tpr}]
         default_field topology,$m [expr {[llength $candidates] == 1 ? "Auto" : "None"}]
@@ -314,7 +315,7 @@ proc ::portable_ui::save_form {reset} {
     pack configure $adv.timing -side left -padx 16
     trace add variable form(path) write ::portable_ui::destination_changed
     destination_actions
-    schedule
+    update_controls
 }
 
 # Translate the readable frame label to the saved selection mode.
@@ -358,7 +359,7 @@ proc ::portable_ui::pick {m} {
 # Tcl supplies the traced variable name, index and operation, which are unused.
 proc ::portable_ui::destination_changed {name index operation} {
     destination_actions
-    schedule
+    update_controls
 }
 
 # Restrict live molecule updates to the associated destination. Temporarily
@@ -407,16 +408,46 @@ proc ::portable_ui::bulk {action} {
             apply {foreach k {frames first last skip} {set form($k,$m) $form($k,$first)}}
         }
     }
-    schedule
+    update_controls
+}
+
+# Reflect action changes immediately, before deferred scene capture and estimation.
+proc ::portable_ui::update_controls {{defer 1}} {
+    variable form
+    variable body
+    variable rows
+    set t $body.table
+    dict for {m data} $rows {
+        if {![string is integer -strict $m]} continue
+        set saving [expr {$form(action,$m) eq "Data + views"}]
+        set mode $form(frames,$m)
+        if {$saving} {
+            $t.frames$m configure -state readonly
+            $t.frames$m current [lsearch -exact {Required All Single Range} $mode]
+            set label $form(topology,$m)
+            if {$label eq "File"} {set label [file tail $form(file,$m)]}
+            if {$label eq "Auto"} {set label [$t.top$m.menu entrycget 1 -label]}
+            $t.top$m configure -text $label -state normal
+        } else {
+            $t.frames$m configure -state normal
+            $t.frames$m set Existing
+            $t.frames$m configure -state disabled
+            $t.top$m configure -text Existing -state disabled
+        }
+        frame_inputs $t.range$m [expr {$saving ? $mode : ""}]
+    }
+    if {$defer} {schedule}
 }
 
 # Translate GUI choices to public options. ViewMaster owns ordering and selection.
-proc ::portable_ui::save_args {} {
+# Accept the current preview capture so inclusion and estimates use identical views.
+proc ::portable_ui::save_args {{capture {}}} {
     variable form
     variable rows
     variable source
     variable body
     destination_actions
+    update_controls 0
     set views all
     set form(description) [$body.meta.d get 1.0 end-1c]
     set args [list -views $views -title $form(title) -description $form(description) -validate $form(validate) -timing $form(timing)]
@@ -427,7 +458,8 @@ proc ::portable_ui::save_args {} {
     set retain {}
     set remove {}
     set included {}
-    dict for {id e} [dict get [::portable_snapshot::capture_views $views] molecules] {
+    if {$capture eq ""} {set capture [::portable_snapshot::capture_views $views]}
+    dict for {id e} [dict get $capture molecules] {
         lappend included [dict get $e sourceMolid]
     }
     set t $body.table
@@ -438,17 +470,6 @@ proc ::portable_ui::save_args {} {
         if {$action eq "Remove"} {lappend remove $m; continue}
         set saving [expr {$action eq "Data + views"}]
         set mode $form(frames,$m)
-        if {$saving} {
-            $t.frames$m configure -state readonly
-            $t.frames$m current [lsearch -exact {Required All Single Range} $mode]
-            $t.top$m configure -state normal
-        } else {
-            $t.frames$m configure -state normal
-            $t.frames$m set Existing
-            $t.frames$m configure -state disabled
-            $t.top$m configure -text Existing -state disabled
-        }
-        frame_inputs $t.range$m [expr {$saving ? $mode : ""}]
         grid remove $t.detail$m
         if {$m ni $included} {
             $t.detail$m configure -text "Outside the exported views"
@@ -535,9 +556,10 @@ proc ::portable_ui::refresh {} {
         if {$form(mode) eq "load"} {
             preview
         } else {
-            set args [save_args]
+            set capture [::portable_snapshot::capture_views all]
+            set args [save_args $capture]
             lassign [::portable_snapshot::parse_save_options $args] ignored opts seen
-            set sizes [::portable_snapshot::estimate $form(path) $opts $seen]
+            set sizes [::portable_snapshot::estimate $form(path) $opts $seen $capture]
             dict for {id row} [dict get $sizes molecules] {
                 set m [dict get $row live]
                 if {$m eq ""} {set m $id}
