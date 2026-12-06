@@ -35,7 +35,7 @@ Existing regression coverage includes load-views, export-trajectory, load-channe
 | Cached frame mapping checks | `tests/load-single.tcl`, `tests/session-contracts.tcl` |
 | Destination protection | `tests/save-safety.tcl` |
 
-Follow [Run the local checks](../docs/verification.md#run-the-local-checks) for
+Follow [Run the local checks](../../verification.md#run-the-local-checks) for
 the diagnostic runner and its `--vmd` option. If you have a local `LOCAL.md`,
 use it for machine-specific VMD paths.
 
