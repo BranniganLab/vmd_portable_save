@@ -228,7 +228,12 @@ proc ::portable_snapshot::plan_incremental {s destination options seen {preview 
             }
         }
         if {[dict get $manifest version] == 2 && [dict get $entry atomCount]} {
-            dict set entry channelsEncoding dense
+            if {[dict get $entry frameCount] == 0} {
+                dict set entry channelsEncoding zero
+                dict unset entry channels
+            } else {
+                dict set entry channelsEncoding dense
+            }
         }
         dict set s inherited $id $row
         dict set s preserved $id $entry
@@ -243,7 +248,8 @@ proc ::portable_snapshot::plan_incremental {s destination options seen {preview 
     return $s
 }
 
-# Stage immutable validated files. Independent copies must never share writable inodes.
+# Stage immutable validated files, skipping legacy empty channels removed from
+# the manifest. Independent copies must never share writable inodes.
 proc ::portable_snapshot::stage_preserved {stage scene} {
     if {![dict exists $scene preserved]} {return {}}
     set root [dict get $scene origin root]
@@ -253,6 +259,7 @@ proc ::portable_snapshot::stage_preserved {stage scene} {
         set folder $root/molecules/$id
         file mkdir $stage/molecules/$id
         foreach name [directory_entries $folder] {
+            if {$name eq "channels.bin" && ![dict exists $entry channels]} continue
             set target $stage/molecules/$id/$name
             if {[dict get $scene link] && ![catch {file link -hard $target $folder/$name}]} continue
             file copy -- $folder/$name $target

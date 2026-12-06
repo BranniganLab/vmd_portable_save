@@ -123,6 +123,40 @@ proc check_channel_formats {root} {
     }
 }
 
+# Reuse version 2 structure-only and dense records through the public save path.
+proc check_legacy_reuse {root} {
+    foreach frames {0 1} encoding {zero dense} {
+        set current $root/reuse-current-$frames
+        set legacy $root/reuse-v2-$frames
+        set output $root/reuse-updated-$frames
+        set molid [mol new atoms 3]
+        if {$frames} {
+            animate dup $molid
+            molinfo $molid set {a b c alpha beta gamma} {20 21 22 90 90 90}
+        }
+        mol addrep $molid
+        try {
+            assert {[molinfo $molid get numframes] == $frames}
+            portable_save $current -all
+        } finally {mol delete $molid}
+        make_dense_fixture $current $legacy dense 3 $frames
+        set loaded [portable_load $legacy -result dict]
+        set molid [dict get $loaded molecules m0]
+        try {
+            portable_save $output -from $legacy -reuse [list $molid]
+            set manifest [::portable_format::read_manifest $output]
+            set entry [dict get $manifest molecules m0]
+            assert {[dict get $manifest version] == 4}
+            assert {[dict get $entry frameCount] == $frames}
+            assert {[dict get $entry channelsEncoding] eq $encoding}
+            assert {[dict exists $entry channels] == $frames}
+            assert {[file exists $output/molecules/m0/channels.bin] == $frames}
+            assert {[file size $legacy/molecules/m0/channels.bin] == 48 * $frames}
+        } finally {mol delete $molid}
+        check_channel_load $output dense 3 $frames
+    }
+}
+
 # Preserve tiny nonzero values and reject infinities through the native zero check.
 # Ensure failed saves release selections and restore the original displayed frame.
 proc check_invalid_channels {root} {
@@ -386,6 +420,7 @@ if {[catch {
     try {
         check_full_frame_encoder
         check_channel_formats $root
+        check_legacy_reuse $root
         check_invalid_channels $root
         check_sparse_extraction $root
         check_native_frame_export $root
