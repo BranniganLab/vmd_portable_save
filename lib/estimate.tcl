@@ -22,14 +22,16 @@ proc ::portable_snapshot::free_bytes {path} {
     return $bytes
 }
 
-# Render decimal sizes consistently in the dialog and console.
+# Round display sizes to two significant figures, promoting units at the rounding boundary.
 proc ::portable_snapshot::human {n} {
     if {$n eq ""} {return Unknown}
     foreach unit {B KB MB GB TB PB} {
-        if {$n < 1000} break
+        if {$n < 995} break
         set n [expr {$n/1000.0}]
     }
-    return [format "%.3g %s" $n $unit]
+    if {$n >= 100} {set n [expr {10 * round($n / 10.0)}]}
+    if {$n == 0 || $n >= 9.95 || $unit eq "B"} {return [format "%.0f %s" $n $unit]}
+    return [format "%.1f %s" $n $unit]
 }
 
 # Estimate logical output, new writes and peak extra space without reading coordinate frames.

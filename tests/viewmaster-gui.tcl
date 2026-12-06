@@ -11,6 +11,9 @@ file delete $root
 file mkdir $root
 if {[catch {
     source portable_save.tcl
+    foreach {bytes expected} {0 {0 B} 194000 {190 KB} 1790000000 {1.8 GB} 48200000000 {48 GB} 999999 {1.0 MB}} {
+        check {[::portable_snapshot::human $bytes] eq $expected}
+    }
     if {[info exists ::env(VMD_TEST_VIEWMASTER)]} {source $::env(VMD_TEST_VIEWMASTER)}
     package require ViewMaster
     set ::ViewMaster::sessionfile $root/native.vmd
@@ -89,7 +92,7 @@ if {[catch {
     check {[lsearch -exact [pack slaves $body] $body.sizes] < [lsearch -exact [pack slaves $body] $body.meta]}
     update idletasks
     set right 0
-    foreach key {write existing final free} label {{Est. to write} {Current bundle} {Est. after save} {Disk free}} {
+    foreach key {write existing final free} label {{To write} {Current size} {After save} Free} {
         set cell $body.sizes.$key
         check {[string match "$label  *" [$cell cget -text]]}
         check {[winfo y $cell] == [winfo y $body.sizes.write]}

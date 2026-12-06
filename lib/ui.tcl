@@ -458,7 +458,7 @@ proc ::portable_ui::show_save_estimate {estimate} {
     variable body
     variable form
     variable summary
-    foreach key {write existing final free} label {{Est. to write} {Current bundle} {Est. after save} {Disk free}} {
+    foreach key {write existing final free} label {{To write} {Current size} {After save} Free} {
         $body.sizes.$key configure -text "$label  [::portable_snapshot::human [dict get $estimate $key]]"
     }
     set messages [lmap diagnostic [dict get $estimate diagnostics] {dict get $diagnostic message}]
