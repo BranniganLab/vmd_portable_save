@@ -342,9 +342,30 @@ if {[catch {
     $menu invoke "Load Bundle…"
     update
     set body $::portable_ui::body
-    check {[winfo manager $body.advanced] eq "pack"}
-    check {[$body.preview.note cget -text] eq "Editable scene\nSecond line"}
-    check {[winfo ismapped $body.advanced.timing]}
+    set canvas $body.right.viewport.c
+    set preview $canvas.body
+    check {[$body.right.heading cget -text] eq "Bundle preview"}
+    check {[$preview.note cget -text] eq "Editable scene\nSecond line"}
+    check {![winfo exists $preview.m] && ![winfo exists $preview.v] && ![winfo exists $body.advanced]}
+    check {[winfo ismapped $body.controls.timing]}
+    check {[winfo rootx $body.controls] < [winfo rootx $preview]}
+    check {[winfo height $canvas] == [winfo height $preview]}
+    pack [ttk::frame $preview.extraRows -height 600] -fill x
+    update idletasks
+    check {[lindex [$canvas yview] 1] < 1.0}
+    check {[winfo viewable $body.controls.timing] && [winfo viewable .portableBundle.foot.go]}
+    destroy $preview.extraRows
+
+    set blockingMolecule [mol new]
+    ::portable_ui::refresh
+    update idletasks
+    check {[.portableBundle.foot.go instate disabled]}
+    check {[winfo ismapped $body.controls.status]}
+    check {$::portable_ui::summary eq "Loading this bundle into ViewMaster requires an empty VMD session. Clear the current molecules and views or restart VMD."}
+    check {[winfo ismapped $preview.note]}
+    mol delete $blockingMolecule
+    ::portable_ui::refresh
+    check {[winfo manager $body.controls.status] eq ""}
     check {!$::portable_ui::form(timing)}
     check {![llength [molinfo list]]}
     check {[.portableBundle.foot.go instate !disabled]}

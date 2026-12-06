@@ -125,9 +125,9 @@ proc ::portable_ui::browse {} {
     if {$path ne ""} {set form(path) $path; schedule}
 }
 
-# Fit the save form to its content, capping the viewport so the buttons stay visible.
+# Fit a scrollable viewport to its content, with a screen-dependent height cap.
 # Tk supplies the content dimensions when controls are shown or hidden.
-proc ::portable_ui::fit_save_form {canvas width height} {
+proc ::portable_ui::fit_scroll_content {canvas width height} {
     set limit [expr {max(1, min(480, [winfo screenheight $canvas] - 350))}]
     $canvas configure -scrollregion [list 0 0 $width $height] -height [expr {min($height, $limit)}]
 }
@@ -168,24 +168,17 @@ proc ::portable_ui::open {mode} {
     pack $foot -side bottom -fill x
     pack [ttk::button $foot.go -text [expr {$mode eq "save" ? "Save Bundle" : "Load"}] -command ::portable_ui::submit] -side right
     pack [ttk::button $foot.cancel -text Cancel -command ::portable_ui::close_dialog] -side right -padx 8
-    ttk::label $w.summary -textvariable ::portable_ui::summary -wraplength 840 -padding 8
-    pack $w.summary -side bottom -fill x
     pack [ttk::frame $w.middle] -expand 1 -fill both
-    set body [scroll $w.middle]
     if {$mode eq "save"} {
-        bind $body <Configure> [list ::portable_ui::fit_save_form $w.middle.c %w %h]
+        ttk::label $w.summary -textvariable ::portable_ui::summary -wraplength 840 -padding 8
+        pack $w.summary -before $w.middle -side bottom -fill x
+        set body [scroll $w.middle]
+        bind $body <Configure> [list ::portable_ui::fit_scroll_content $w.middle.c %w %h]
         $w.middle.c configure -width [expr {min(990, [winfo screenwidth $w] - 60)}]
         pack [ttk::button $foot.reset -text "Reset" -command {::portable_ui::save_form 1}] -side left
         save_form 0
-    } else {load_form}
+    } else {load_form $w.middle}
     refresh
-}
-
-# Pack a labeled section for always-visible controls and return its widget path.
-proc ::portable_ui::group {path title} {
-    ttk::labelframe $path -text $title -padding 6
-    pack $path -fill x -pady 3
-    return $path
 }
 
 # Add a bound boolean control and refresh estimates when it changes.
@@ -641,45 +634,52 @@ proc ::portable_ui::refresh {} {
     $go configure -state disabled
     catch {destroy .portableBundle.foot.fix}
     set summary {}
-    if {$form(mode) eq "save"} {
-        $body.saveEstimate configure -text {}
-        pack forget $body.advanced.validationSpace
-    }
-    if {[catch {
-        if {$form(mode) eq "load"} {
-            preview
+    if {$form(mode) eq "load"} {
+        if {[catch {preview} message]} {
+            set summary $message
         } else {
-            refresh_molecule_rows
-            set capture [::portable_snapshot::capture_views all]
-            set args [refresh_save_controls_and_get_args $capture]
-            lassign [::portable_snapshot::parse_save_options $args] ignored opts seen
-            set sizes [::portable_snapshot::estimate $form(path) $opts $seen $capture]
-            dict for {id row} [dict get $sizes molecules] {
-                set m [dict get $row live]
-                if {$m eq ""} {set m $id}
-                if {[dict exists $row preserved] && [winfo exists $body.table.detail$m] &&
-                    [winfo manager $body.table.detail$m] ne "" &&
-                    [$body.table.detail$m cget -text] eq "Molecular data will not be included"} {
-                    $body.table.detail$m configure -text "Previously saved molecular data will be kept"
-                }
-                set bytes [dict get $row write]
-                set label [::portable_snapshot::human $bytes]
-                if {$bytes == 0} {
-                    switch $form(action,$m) {
-                        {Views only} {set label Unchanged}
-                        Retain {set label Retained}
-                        default {if {[dict exists $row preserved]} {set label Retained}}
-                    }
-                }
-                $body.table.size$m configure -text "$label ([dict get $row frames] frames)"
-            }
-            show_save_estimate $sizes $args
-            if {[dict get $sizes partialSmoothing]} {
-                set summary [string trim "$summary\nTrajectory smoothing is enabled. Save the full trajectory to preserve the smoothed appearance."]
-            }
-            set warning [replacement_warning $form(path)]
-            if {$warning ne ""} {set summary [string trim "$warning\n$summary"]}
+            $go configure -state normal
         }
+        if {$summary eq ""} {
+            pack forget $body.controls.status
+        } else {
+            pack $body.controls.status -anchor w -fill x -pady {10 0}
+        }
+        return
+    }
+    $body.saveEstimate configure -text {}
+    pack forget $body.advanced.validationSpace
+    if {[catch {
+        refresh_molecule_rows
+        set capture [::portable_snapshot::capture_views all]
+        set args [refresh_save_controls_and_get_args $capture]
+        lassign [::portable_snapshot::parse_save_options $args] ignored opts seen
+        set sizes [::portable_snapshot::estimate $form(path) $opts $seen $capture]
+        dict for {id row} [dict get $sizes molecules] {
+            set m [dict get $row live]
+            if {$m eq ""} {set m $id}
+            if {[dict exists $row preserved] && [winfo exists $body.table.detail$m] &&
+                [winfo manager $body.table.detail$m] ne "" &&
+                [$body.table.detail$m cget -text] eq "Molecular data will not be included"} {
+                $body.table.detail$m configure -text "Previously saved molecular data will be kept"
+            }
+            set bytes [dict get $row write]
+            set label [::portable_snapshot::human $bytes]
+            if {$bytes == 0} {
+                switch $form(action,$m) {
+                    {Views only} {set label Unchanged}
+                    Retain {set label Retained}
+                    default {if {[dict exists $row preserved]} {set label Retained}}
+                }
+            }
+            $body.table.size$m configure -text "$label ([dict get $row frames] frames)"
+        }
+        show_save_estimate $sizes $args
+        if {[dict get $sizes partialSmoothing]} {
+            set summary [string trim "$summary\nTrajectory smoothing is enabled. Save the full trajectory to preserve the smoothed appearance."]
+        }
+        set warning [replacement_warning $form(path)]
+        if {$warning ne ""} {set summary [string trim "$warning\n$summary"]}
     } message opts]} {
         if {$form(mode) eq "save" && $source ne "" &&
             [dict exists $::portable_snapshot::stale $source] &&
@@ -750,22 +750,33 @@ proc ::portable_ui::submit {} {
     close_dialog
 }
 
-# Build a read-only preview and optional loader settings.
-proc ::portable_ui::load_form {} {
+# Build fixed load controls and a separately scrollable read-only preview.
+proc ::portable_ui::load_form {parent} {
     variable body
-    pack [ttk::frame $body.preview] -fill both -expand 1
-    set adv [group $body.advanced "Advanced options"]
-    flag $adv.best best "Best-effort compatibility"
-    flag $adv.timing timing "Report timings"
+    set body $parent
+    set controls [ttk::frame $body.controls -padding {10 6}]
+    pack $controls -side left -anchor n
+    flag $controls.best best "Best-effort compatibility"
+    flag $controls.timing timing "Report timings"
+    ttk::label $controls.status -textvariable ::portable_ui::summary -wraplength 240 -justify left
+
+    pack [ttk::separator $body.divider -orient vertical] -side left -fill y -pady 6
+    set right [ttk::frame $body.right -padding {10 6}]
+    pack $right -side left -fill both -expand 1
+    pack [ttk::label $right.heading -text "Bundle preview"] -anchor w -pady {0 4}
+    pack [ttk::frame $right.viewport] -fill both -expand 1
+    scroll $right.viewport
+    set canvas $right.viewport.c
+    $canvas configure -width 340 -height 1
+    bind $canvas.body <Configure> [list ::portable_ui::fit_scroll_content $canvas %w %h]
 }
 
 # Inspect only the manifest and bounded thumbnail paths. Full validation runs at load.
 proc ::portable_ui::preview {} {
     variable body
     variable form
-    variable summary
     variable photos
-    set p $body.preview
+    set p $body.right.viewport.c.body
     foreach child [winfo children $p] {destroy $child}
     foreach img $photos {catch {image delete $img}}
     set photos {}
@@ -774,14 +785,13 @@ proc ::portable_ui::preview {} {
     set data [::portable_format::bundle_preview $root]
     set note [dict get $data note]
     if {$note ne ""} {
-        pack [ttk::label $p.note -text $note -wraplength 780 -justify left] -anchor w -pady 3
+        pack [ttk::label $p.note -text $note -wraplength 310 -justify left] -anchor w -pady 3
     }
-    pack [ttk::label $p.m -text Molecules] -anchor w -pady 8
     set n 0
     dict for {id e} [dict get $data molecules] {
-        pack [ttk::label $p.m[incr n] -text "$id    [dict get $e name]    [dict get $e frameCount] frames"] -anchor w
+        pack [ttk::label $p.m[incr n] -wraplength 310 -justify left \
+            -text "$id    [dict get $e name]    [dict get $e frameCount] frames"] -anchor w
     }
-    pack [ttk::label $p.v -text Views] -anchor w -pady 8
     set i 0
     foreach entry [dict get $data views] {
         set img {}
@@ -789,12 +799,11 @@ proc ::portable_ui::preview {} {
             set img [::portable_viewmaster::decode_thumbnail [dict get $entry thumbnailPath]]
             if {$img ne ""} {lappend photos $img}
         }
-        pack [ttk::label $p.v$i -image $img -compound left -wraplength 720 \
+        pack [ttk::label $p.v$i -image $img -compound left -wraplength 270 \
             -text "[dict get $entry id]    [dict get $entry note]"] -anchor w -pady 3
         incr i
     }
-    set summary "All saved views will be restored. Loading requires an empty session."
     if {[llength [molinfo list]] || [llength $::ViewMaster::viewlist]} {
-        error "Open an empty VMD session to load this bundle into ViewMaster."
+        error "Loading this bundle into ViewMaster requires an empty VMD session. Clear the current molecules and views or restart VMD."
     }
 }
