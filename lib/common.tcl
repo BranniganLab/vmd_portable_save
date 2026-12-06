@@ -38,8 +38,9 @@ proc ::portable_common::timed {timingVar key body} {
     }
 }
 
-# Parse directory and options against defaults; return directory/options/seen, rejecting invalid combinations.
-proc ::portable_common::parse_options {arguments defaults} {
+# Parse directory and options against defaults, returning directory/options/seen.
+# Allow dash-prefixed text values for the listed options unless the value names a known option.
+proc ::portable_common::parse_options {arguments defaults {textOptions {}}} {
     set directory {}
     if {[llength $arguments] && ![string match -* [lindex $arguments 0]]} {
         set directory [lindex $arguments 0]
@@ -56,10 +57,12 @@ proc ::portable_common::parse_options {arguments defaults} {
         if {$option in {-list -all -estimate -molecules}} {
             dict set defaults $option 1
         } else {
-            if {![llength $arguments] || [string match -* [lindex $arguments 0]]} {
+            set value [lindex $arguments 0]
+            if {![llength $arguments] ||
+                ([string match -* $value] && ($option ni $textOptions || [dict exists $defaults $value]))} {
                 fail ARGUMENT "Option $option requires a value."
             }
-            dict set defaults $option [lindex $arguments 0]
+            dict set defaults $option $value
             set arguments [lrange $arguments 1 end]
         }
     }
@@ -204,11 +207,17 @@ proc ::portable_common::capture_shared {{bestEffort 0}} {
         }
         dict set display $setting $value
     }
-    foreach setting {{stage location} {stage size} {stage panels} {label textsize} {label textthickness}} {
-        dict set display $setting [{*}$setting]
+    foreach {setting query} {
+        {stage location} {stage location} {stage size} {stage size} {stage panels} {stage panels}
+        {label textsize} {label textsize} {label textthickness} {label textthickness}
+        axes {axes location} size {display get size}
+    } {
+        if {[catch {{*}$query} value options]} {
+            if {$bestEffort} continue
+            return -options $options $value
+        }
+        dict set display $setting $value
     }
-    dict set display axes [axes location]
-    dict set display size [display get size]
     set lights {}
     for {set i 0} {$i < [light num]} {incr i} {
         lassign [light $i status] enabled highlighted

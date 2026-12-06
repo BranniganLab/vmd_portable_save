@@ -92,6 +92,21 @@ quit}
     assert {[::portable_snapshot::directory_entries $temp] eq {bundle}}
 }
 
+# Simulate an unavailable axes query while capturing existing appearance.
+proc reject_axes_query {command operation} {
+    if {[lrange $command 1 end] eq {location}} {error "Fixture axes query unavailable."}
+}
+
+# Verify rollback capture skips unavailable settings and strict capture still fails.
+proc check_rollback_capture {} {
+    trace add execution ::axes enter reject_axes_query
+    try {
+        set shared [::portable_common::capture_shared 1]
+        assert {![dict exists $shared display axes] && [dict exists $shared display size]}
+        assert {[catch {::portable_common::capture_shared} why] && $why eq "Fixture axes query unavailable."}
+    } finally {trace remove execution ::axes enter reject_axes_query}
+}
+
 # Check public save destination protection, staging failure, and load compatibility.
 proc check_safety {temp} {
     set molid [mol new atoms 2]
@@ -131,6 +146,11 @@ proc check_safety {temp} {
     set failed [catch {portable_save $unrelated -overwrite 1} message options]
     assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT DESTINATION}}
     assert {[::portable_load::read_data [file join $unrelated .important]] eq "keep"}
+    if {![catch {file link -symbolic $unrelated/link $unrelated/.important}]} {
+        set failed [catch {portable_save $unrelated} message options]
+        assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT DESTINATION}}
+        assert {[string match {*bundle directory to create*} $message]}
+    }
 
     set extra [file join $bundle molecules m0 .unrelated]
     write_test_file $extra keep
@@ -360,6 +380,12 @@ if {[catch {
     try {
         check_colvars_dashboard $temp
         check_scene_compatibility $temp
+        check_rollback_capture
+        set legacyMaterial {opacity 1.0 diffuse 0.5}
+        set liveMaterial {diffuse 0.50 emission {0 0 0} emissionpower 0 opacity 1}
+        assert {[::portable_snapshot::material_matches $legacyMaterial $liveMaterial]}
+        assert {![::portable_snapshot::material_matches [dict replace $legacyMaterial opacity 0.5] $liveMaterial]}
+        assert {[::portable_snapshot::material_matches {emission {0.0 0.0 0.0}} $liveMaterial]}
         check_safety $temp
     } finally {
         file delete -force -- $temp

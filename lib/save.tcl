@@ -180,8 +180,7 @@ proc ::portable_snapshot::topologies {m allowed} {
 # Plan topology for the scene variable named by sceneVar using parsed save
 # options. Explicit assignments take priority. Append ambiguity diagnostics to
 # the caller's scene and return a dict of bundle molecule IDs to paths.
-# Raise an error for conflicting assignments. Repeated or out-of-scope
-# assignments raise PORTABLE_SNAPSHOT ARGUMENT.
+# Raise PORTABLE_SNAPSHOT ARGUMENT for conflicting, repeated or out-of-scope assignments.
 proc ::portable_snapshot::plan_topology {sceneVar options} {
     upvar 1 $sceneVar scene
     set psfs [dict get $options -psf]
@@ -190,7 +189,9 @@ proc ::portable_snapshot::plan_topology {sceneVar options} {
         set m [dict get $e sourceMolid]
         if {[dict exists $choices $m]} {
             if {[dict get $choices $m] eq "none"} {
-                if {[dict exists $psfs $m]} {error "Conflicting topology options for molecule $m"}
+                if {[dict exists $psfs $m]} {
+                    ::portable_common::fail ARGUMENT "Conflicting topology options for molecule $m."
+                }
                 dict unset choices $m
             }
         } elseif {[dict get $options -autotopology] && ![dict exists $psfs $m] && [dict get $e atomCount]} {
@@ -819,13 +820,23 @@ proc ::portable_snapshot::save_configuration {directory options seen {approval {
     }
     try {
         close $channel
-        set previous [expr {[file isdirectory $destination] && [file type $destination] eq "directory" ? [signature $destination] : {}}]
+        set exists [check_destination $destination $overwrite]
+        set previous [expr {$exists ? [signature $destination] : {}}]
         if {$approval ne "" && $previous ne [dict get $approval signature]} {
             ::portable_common::fail DESTINATION "The destination changed after confirmation. Review it and try again."
         }
-        ::portable_snapshot::check_destination $destination $overwrite
+        # A topology chooser can run callbacks after view and reuse frames are planned.
+        set beforePlanning {}
+        foreach molid [molinfo list] {
+            dict set beforePlanning $molid [::portable_common::frame_state $molid]
+        }
         lassign [plan_save $destination $options $seen] snapshot topology
         set frameState [export_frame_state $snapshot]
+        dict for {molid state} $frameState {
+            if {![dict exists $beforePlanning $molid] || [dict get $beforePlanning $molid] ne $state} {
+                error "Live trajectory frames changed during save planning. Save again once the trajectories are stable."
+            }
+        }
         set channel [file tempfile stage [file join $parent .$tail.stage.XXXXXX]]
         close $channel
         file delete -- $stage

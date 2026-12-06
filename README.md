@@ -327,19 +327,19 @@ Save the whole loaded trajectory.
 portable_save results/figure_4 -all
 ```
 
-Save only frame 10 (frame numbers start at 0).
+Add frame 10 to the frames required by the selected views. Frame numbers start at 0.
 
 ```tcl
 portable_save results/figure_4 -frame 10
 ```
 
-Save every frame from 10 through 100.
+Add every frame from 10 through 100 to the required frames.
 
 ```tcl
 portable_save results/figure_4 -beg 10 -end 100
 ```
 
-Save every fifth frame from 10 through 100.
+Add every fifth frame from 10 through 100 to the required frames.
 
 ```tcl
 portable_save results/figure_4 -beg 10 -end 100 -skip 5

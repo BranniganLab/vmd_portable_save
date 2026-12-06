@@ -86,6 +86,36 @@ proc check_boolean_options {folder} {
     }
 }
 
+# Reindex a reused trajectory while an explicit topology chooser is open.
+proc check_planning_frame_race {folder} {
+    set retained [mol new tests/fixtures/three-atom.psf type psf waitfor all]
+    mol addfile tests/fixtures/three-atom.dcd type dcd waitfor all molid $retained
+    set bundle $folder/planning-source
+    portable_save $bundle -all
+    set before [::portable_snapshot::signature $bundle]
+    set fresh [mol new atoms 3]
+    animate dup $fresh
+    mol addrep $fresh
+    set ::planningFixtureMolecule $retained
+    # Simulate VMD processing same-count trajectory edits during the picker.
+    proc tk_getOpenFile {args} {
+        animate delete beg 0 end 0 $::planningFixtureMolecule
+        animate dup $::planningFixtureMolecule
+        return [file normalize tests/fixtures/three-atom.psf]
+    }
+    try {
+        assert {[catch {portable_save $bundle -overwrite on -reuse $retained \
+            -psf [dict create $fresh auto]} why]}
+        assert {[string match {*frames changed during save planning*} $why]}
+        assert {[::portable_snapshot::signature $bundle] eq $before}
+    } finally {
+        rename tk_getOpenFile {}
+        unset ::planningFixtureMolecule
+        mol delete $fresh
+        mol delete $retained
+    }
+}
+
 # Round-trip a displayed frame and strided frames; verify range and default exports.
 proc check_current_frame {folder} {
     set source [mol new tests/fixtures/three-atom.psf type psf waitfor all]
@@ -115,6 +145,12 @@ proc check_current_frame {folder} {
     assert {[dict get [portable_save $full -molecules -result dict] m0 live] == $source}
     set estimate [portable_save $folder/absent -estimate -all -result dict]
     assert {![file exists $folder/absent] && [dict get $estimate write] > 0}
+    set rowBytes [dict get $estimate molecules m0 write]
+    set minimum [expr {3 * 3 * (12 + 16)}]
+    assert {$rowBytes >= $minimum && [dict get $estimate peak] == [dict get $estimate write]}
+    set failed [catch {portable_save $folder/conflicting-topology -psf [dict create $source auto] \
+        -topology [dict create $source none]} why options]
+    assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT ARGUMENT}}
     set validated [portable_save $folder/absent -estimate -all -validate on -result dict]
     assert {[dict get $validated validationBytes] == 12 * 3 * 3}
     assert {[dict get $validated peak] - [dict get $estimate peak] == [dict get $validated validationBytes]}
@@ -135,13 +171,19 @@ proc check_current_frame {folder} {
         unset ::testFreeBytes
     }
     set traj $full/molecules/m0/trajectory.dcd
+    set hardLinks [expr {![catch {file link -hard $folder/link-probe $traj}]}]
+    if {$hardLinks} {file delete -- $folder/link-probe}
+    set channel [open $traj rb]
+    try {set originalBytes [read $channel]} finally {close $channel}
     file stat $traj before
     portable_save $full -overwrite on -reuse $source -validate on
     file stat $traj after
-    assert {$before(ino) == $after(ino)}
+    if {$hardLinks} {assert {$before(ino) == $after(ino)}}
+    set channel [open $traj rb]
+    try {assert {[read $channel] eq $originalBytes}} finally {close $channel}
     portable_save $folder/copy -reuse $source
     file stat $folder/copy/molecules/m0/trajectory.dcd copied
-    assert {$copied(ino) != $after(ino)}
+    if {$copied(ino) && $after(ino)} {assert {$copied(ino) != $after(ino)}}
     set added [mol new atoms 1]
     animate dup $added
     mol addrep $added
@@ -202,6 +244,8 @@ proc check_current_frame {folder} {
         assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT ARGUMENT}}
         assert {[string match {*Run portable_save -help for usage.} $message]}
     }
+    assert {[catch {portable_save $folder/invalid-selector -frames [dict create $source {-beg 2 -end 1}]} why]}
+    assert {[string match "*Invalid frame range for molecule $source.*" $why]}
     set irregular $folder/irregular
     animate dup $source
     molinfo $source set frame 1
@@ -312,7 +356,10 @@ if {[catch {
     close $channel
     file delete -- $folder
     file mkdir $folder
-    try { check_current_frame $folder } finally { file delete -force -- $folder }
+    try {
+        check_current_frame $folder
+        check_planning_frame_race $folder
+    } finally {file delete -force -- $folder}
 } message options]} {
     puts stderr [dict get $options -errorinfo]
     exit 1

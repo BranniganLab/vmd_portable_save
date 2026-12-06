@@ -133,6 +133,25 @@ proc ::portable_snapshot::retain_macros {selection stored live neededVar {ancest
     }
 }
 
+# Return whether the live material satisfies each stored property. Treat
+# equivalent numeric spellings alike, including the emission RGB components.
+proc ::portable_snapshot::material_matches {stored live} {
+    dict for {property value} $stored {
+        if {![dict exists $live $property]} {return 0}
+        set actual [dict get $live $property]
+        if {$actual eq $value} continue
+        if {$property eq "emission"} {
+            if {[llength $value] != [llength $actual]} {return 0}
+            foreach wanted $value component $actual {
+                if {$wanted != $component} {return 0}
+            }
+        } elseif {$value != $actual} {
+            return 0
+        }
+    }
+    return 1
+}
+
 # Carry forward materials used by retained representations and graphics and
 # macros used by their selections. Shared names must resolve consistently.
 proc ::portable_snapshot::retain_dependencies {sceneVar old id} {
@@ -159,11 +178,13 @@ proc ::portable_snapshot::retain_dependencies {sceneVar old id} {
             error "Retained molecule $id needs unavailable material '$name'."
         }
         set definition [dict get $stored materials $name]
-        if {[dict exists $scene shared materials $name] &&
-            [dict get $scene shared materials $name] ne $definition} {
-            error "Retained material '$name' differs from the live definition. Rename the live material or restore the stored definition before saving."
+        if {[dict exists $scene shared materials $name]} {
+            if {![material_matches $definition [dict get $scene shared materials $name]]} {
+                error "Retained material '$name' differs from the live definition. Rename the live material or restore the stored definition before saving."
+            }
+        } else {
+            dict set scene shared materials $name $definition
         }
-        dict set scene shared materials $name $definition
     }
     dict set scene shared selectionMacros [dict merge $needed $live]
 }

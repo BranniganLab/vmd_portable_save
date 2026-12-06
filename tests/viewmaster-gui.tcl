@@ -451,6 +451,14 @@ if {[catch {
     check {[dict get [grid info $preview.views.stateLabel] -row] == [dict get [grid info $preview.views.state] -row]}
     check {[dict get [grid info $preview.views.state] -column] == 1}
     check {[image width [$preview.views.state cget -image]] > 0}
+    set activePreview $::portable_ui::photos
+    set activeTimer $::portable_ui::sceneTimer
+    rename ::portable_ui::show_completion ::portable_ui::fixture_completion
+    try {source portable_save.tcl} finally {
+        rename ::portable_ui::show_completion {}
+        rename ::portable_ui::fixture_completion ::portable_ui::show_completion
+    }
+    check {$::portable_ui::photos eq $activePreview && $::portable_ui::sceneTimer eq $activeTimer}
     check {[$preview.views.heading cget -text] eq "Views"}
     check {[dict get [grid info $preview.views.heading] -row] < [dict get [grid info $preview.views.stateLabel] -row]}
     check {[$preview.views.description2 cget -text] eq "First"}

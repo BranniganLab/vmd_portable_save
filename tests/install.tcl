@@ -11,7 +11,7 @@ proc check {expr} {
     if {![uplevel 1 [list expr $expr]]} {error "Failed $expr"}
 }
 try {
-    set rc $home/.vmdrc
+    set rc $home/[expr {$::tcl_platform(platform) eq "windows" ? "vmd.rc" : ".vmdrc"}]
     set f [open $rc w]
     puts $f {set original 42}
     close $f
@@ -34,14 +34,18 @@ try {
 
     set target $home/dotfiles.vmdrc
     file rename -- $rc $target
-    file link -symbolic $rc $target
-    foreach action {-status -standard -developer -uninstall} {
-        check {[catch {portable_install $action} reason] && [string match {*is a symbolic link*} $reason]}
-        check {[file type $rc] eq "link" && [file readlink $rc] eq $target}
-        check {[::portable_install::bytes $target] eq "set original 42\n"}
-        check {![file exists $lock]}
+    if {[catch {file link -symbolic $rc $target} reason options]} {
+        # Creating symlinks can require additional privileges on Windows.
+        if {$::tcl_platform(platform) ne "windows"} {return -options $options $reason}
+    } else {
+        foreach action {-status -standard -developer -uninstall} {
+            check {[catch {portable_install $action} reason] && [string match {*is a symbolic link*} $reason]}
+            check {[file type $rc] eq "link" && [file readlink $rc] eq $target}
+            check {[::portable_install::bytes $target] eq "set original 42\n"}
+            check {![file exists $lock]}
+        }
+        file delete -- $rc
     }
-    file delete -- $rc
     file rename -- $target $rc
     rename ::portable_install::publish ::portable_install::actual_publish
     # Edit the startup file after inspection and runtime staging.

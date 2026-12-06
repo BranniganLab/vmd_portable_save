@@ -23,7 +23,7 @@ proc ::portable_snapshot::requested_frames {entry options seen} {
     }
     if {![string is integer -strict $first] || $first < 0 ||
         ($last ne "last" && (![string is integer -strict $last] || $last < $first))} {
-        ::portable_common::fail ARGUMENT "Use -beg first -end last with nonnegative inclusive indices (or -end last)."
+        ::portable_common::fail ARGUMENT "Invalid frame range for molecule [dict get $entry sourceMolid]. Use -beg first -end last with nonnegative inclusive indices (or -end last)."
     }
     if {!$count} {return {}}
     if {"-frame" ni $seen} {

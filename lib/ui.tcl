@@ -84,12 +84,11 @@ proc ::portable_ui::watch {} {
 ::portable_ui::watch
 
 namespace eval ::portable_ui {
-    variable prefs
-    if {![info exists prefs]} {set prefs {}}
-    variable timer {}
-    variable sceneTimer {}
-    variable photos {}
-    variable running 0
+    foreach {name initial} {prefs {} timer {} sceneTimer {} photos {} running 0} {
+        variable $name
+        if {![info exists $name]} {set $name $initial}
+    }
+    unset name initial
 }
 
 # Clear remembered controls after loading another scene.

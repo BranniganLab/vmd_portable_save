@@ -35,7 +35,7 @@ proc ::portable_snapshot::human {n} {
 }
 
 # Estimate logical output, new writes and peak extra space without reading coordinate frames.
-# Structure text and sparse channels vary. Budget dense channels for the space warning.
+# Structure text and sparse channels vary. Budget dense channels as part of the written bundle.
 # An optional GUI capture avoids repeated capture and full source validation during edits.
 proc ::portable_snapshot::estimate {path options seen {capture {}}} {
     variable loadSource
@@ -59,9 +59,8 @@ proc ::portable_snapshot::estimate {path options seen {capture {}}} {
         set format [dict get [select_trajectory_export_format $m] format]
         if {[llength [frame_runs $frames]] > 1} {set format dcd}
         set stride [expr {$format eq "dcd" ? 12 : 48}]
-        set n [expr {512+160*$atoms+$count*(129+$stride*$atoms)}]
+        set n [expr {512+160*$atoms+$count*(129+($stride+16)*$atoms)}]
         if {[dict exists $topology $id]} {incr n [file size [dict get $topology $id]]}
-        incr extra [expr {16*$atoms*$count}]
         if {[dict get $options -validate]} {incr validationBytes [expr {12*$atoms*$count}]}
         if {[llength [frame_runs $frames]] > 1} {incr extra [expr {12*$atoms*$count}]}
         incr write $n
