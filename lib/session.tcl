@@ -71,7 +71,7 @@ proc ::portable_snapshot::associate {root rows views {expected {}}} {
     }
     set current [signature $root]
     if {$expected ne "" && $current ne $expected} {
-        error "The bundle changed during loading. Reload it before reusing molecular data."
+        ::portable_common::fail DATA "The bundle changed during loading. Load it again."
     }
     dict set sessions $root [dict create root $root signature $current rows $rows views $views]
     variable stale

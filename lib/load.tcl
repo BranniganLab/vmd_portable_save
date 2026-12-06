@@ -686,8 +686,9 @@ proc ::portable_load::apply_graphics {graphics mapping policy diagnosticsVar} {
 # Load application workflow: preflight, reconstruct, restore appearance, register active state.
 namespace eval ::portable_load {}
 
-# Reject changed source files or reindexed live frames while reconstruction can still roll back.
-proc ::portable_load::verify_reconstruction {root signature frames} {
+# Reject changes to the source or imported trajectories while rollback is possible.
+# Editable ViewMaster restoration also requires the imported molecules to be the entire scene.
+proc ::portable_load::verify_reconstruction {root signature frames {native 0}} {
     if {[catch {::portable_format::signature $root} current] || $current ne $signature} {
         if {[llength [info commands ::portable_snapshot::forget_bundle]]} {
             ::portable_snapshot::forget_bundle $root
@@ -699,13 +700,35 @@ proc ::portable_load::verify_reconstruction {root signature frames} {
             fail DATA "Molecule $m frames changed during loading. Load the bundle again."
         }
     }
+    if {$native && [lsort -integer [molinfo list]] ne [lsort -integer [dict keys $frames]]} {
+        fail DATA "The molecule list changed during ViewMaster restoration. Load the bundle again."
+    }
+}
+
+# Accept reconstruction and register reuse before either rollback scope closes.
+# Report unrelated registration errors as warnings after checking the bundle again.
+proc ::portable_load::accept_reconstruction {root signature frames native trackReuse manifest mapping diagnosticsVar links} {
+    upvar 1 $diagnosticsVar diagnostics
+    verify_reconstruction $root $signature $frames $native
+    if {!$trackReuse} return
+    try {
+        ::portable_snapshot::loaded $root $manifest $mapping $links $signature
+    } trap {PORTABLE_SNAPSHOT DATA} {reason options} {
+        ::portable_snapshot::forget_bundle $root
+        return -options $options $reason
+    } on error {reason} {
+        verify_reconstruction $root $signature $frames $native
+        ::portable_snapshot::forget_bundle $root
+        lappend diagnostics [dict create code ASSOCIATION action warn \
+            message "Bundle loaded, but reuse could not be registered for this session: $reason"]
+    }
 }
 
 # Load a scene and roll back imported molecules and appearance on failure.
 # Report session restoration warnings alongside the original error or in result diagnostics.
 # Optional timingVar accumulates stage microseconds in the caller's dictionary.
 # When native is true, require and call ::portable_viewmaster::prepare before
-# import, then pass a reconstruction verification callback to ::portable_viewmaster::restore.
+# import, then accept the reconstructed scene inside ::portable_viewmaster::restore.
 # Raise an error if ViewMaster integration was requested but prepare is unavailable.
 proc ::portable_load::load {root policy {viewID {}} {timingVar {}} {native 0}} {
     set timingTarget {}
@@ -737,7 +760,6 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}} {native 0}} {
     set diagnostics [dict get $manifest diagnostics]
     set bundle [timed $timingTarget preflight { check_and_filter_visual_settings $bundle $policy diagnostics }]
     set undo {}
-    set links {}
     if {$native} {
         if {![llength [info commands ::portable_viewmaster::prepare]]} {error "Source portable_save.tcl for ViewMaster integration or use -viewmaster off."}
         ::portable_viewmaster::prepare
@@ -810,11 +832,12 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}} {native 0}} {
             if {[dict exists $bundle shared labels]} {
                 apply_labels [dict get $bundle shared labels] $mapping $policy diagnostics
             }
-            set verify [list ::portable_load::verify_reconstruction $root $initialSignature $frames]
+            set accept [list ::portable_load::accept_reconstruction $root $initialSignature \
+                $frames $native $trackReuse $manifest $mapping diagnostics]
             if {$native} {
-                set links [::portable_viewmaster::restore $root $bundle $mapping $viewID $policy diagnostics $verify]
+                ::portable_viewmaster::restore $root $bundle $mapping $viewID $policy diagnostics {} $accept
             } else {
-                {*}$verify
+                {*}$accept {}
             }
         }
     } on error {message options} {
@@ -870,15 +893,6 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}} {native 0}} {
         }
     }
     if {$failure ne ""} {return -options $failure $message}
-    if {$trackReuse} {
-        if {[catch {
-            ::portable_snapshot::loaded $root $manifest $mapping $links $initialSignature
-        } reason]} {
-            ::portable_snapshot::forget_bundle $root
-            lappend diagnostics [dict create code ASSOCIATION action warn \
-                message "Bundle loaded, but reuse could not be registered for this session: $reason"]
-        }
-    }
     ::portable_session::register [dict get $bundle catalog] [dict get $bundle views] $mapping $policy $root $frames
     # A successful load starts fresh save-window preferences in integrated sessions.
     if {[llength [info commands ::portable_ui::forget]]} {::portable_ui::forget}

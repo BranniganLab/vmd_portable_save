@@ -602,8 +602,9 @@ proc ::portable_viewmaster::selection_changed {args} {
 # Rebuild native editable records from the restored scene. Return native-to-bundle IDs.
 # Older embedded loaders omit the final verification command. Roll back partial widgets,
 # slot mappings and photos on failure and always restore native autosave.
-# Report only new diagnostics when reapplying the initial view.
-proc ::portable_viewmaster::restore {root bundle mapping initial policy diagnosticsVar {verify {}}} {
+# Report only new diagnostics when reapplying the initial view. If supplied,
+# accept receives the view links and can reject the load before rollback ends.
+proc ::portable_viewmaster::restore {root bundle mapping initial policy diagnosticsVar {verify {}} {accept {}}} {
     upvar 1 $diagnosticsVar diagnostics
     variable viewSlots
     upvar #0 ::ViewMaster::states states ::ViewMaster::viewlist ids ::ViewMaster::imageid next
@@ -651,6 +652,7 @@ proc ::portable_viewmaster::restore {root bundle mapping initial policy diagnost
         }
         set ::ViewMaster::current_view $selected
         if {$verify ne ""} {{*}$verify}
+        if {$accept ne ""} {{*}$accept $links}
         return $links
     } on error {message opts} {
         foreach n $ids {

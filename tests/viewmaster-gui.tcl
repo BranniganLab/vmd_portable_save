@@ -425,6 +425,40 @@ if {[catch {
         material delete BundleOnlyMaterial
         atomselect delmacro bundleonlymacro
     }
+    # Replace bundle bytes after reconstruction verification but before reuse registration.
+    file copy -- $root/scene $root/late-replacement
+    rename ::portable_snapshot::loaded ::portable_snapshot::fixture_loaded
+    # Change the load entrypoint immediately before the real association check.
+    proc ::portable_snapshot::loaded {root manifest mapping links signature} {
+        set channel [open $root/load.tcl a]
+        try {puts $channel "# Replaced during registration"} finally {close $channel}
+        tailcall ::portable_snapshot::fixture_loaded $root $manifest $mapping $links $signature
+    }
+    try {
+        check {[catch {portable_load $root/late-replacement -viewmaster on} why] &&
+            [string match {*bundle changed during loading*} $why]}
+        check {![llength [molinfo list]] && ![llength $::ViewMaster::viewlist]}
+    } finally {
+        rename ::portable_snapshot::loaded {}
+        rename ::portable_snapshot::fixture_loaded ::portable_snapshot::loaded
+    }
+
+    # A molecule introduced by a callback must survive a rejected native load.
+    proc add_during_restore {label done total} {
+        if {$label eq "Restoring ViewMaster views"} {
+            set ::portable_common::observer {}
+            set ::externalMolecule [mol new]
+        }
+    }
+    set ::portable_common::observer add_during_restore
+    try {
+        check {[catch {portable_load $root/scene -viewmaster on} why] &&
+            [string match {*molecule list changed during ViewMaster restoration*} $why]}
+        check {[molinfo list] eq [list $::externalMolecule] && ![llength $::ViewMaster::viewlist]}
+    } finally {
+        set ::portable_common::observer {}
+        if {[info exists ::externalMolecule]} {mol delete $::externalMolecule; unset ::externalMolecule}
+    }
     # Cancel during native restoration, after molecule creation.
     proc cancel_load {label done total} {
         if {$label eq "Restoring ViewMaster views"} {
