@@ -278,6 +278,8 @@ if {[catch {
     ::ViewMaster::do_save
     set both $::ViewMaster::current_view
     set ::ViewMaster::states($both,note) Both
+    label add Bonds $protein/0 $ligand/1
+    label add Atoms $protein/0
     portable_save $root/scene -views all -overwrite on -reuse $protein
     $menu invoke "Save Bundle…"
     set body $::portable_ui::body
@@ -297,6 +299,7 @@ if {[catch {
     ::portable_ui::close_dialog
     portable_save $root/copy -from $root/scene -views all -reuse $protein -retain m1
     set copy [::portable_format::validate_configuration_records $root/copy]
+    check {[llength [dict get $copy shared labels]] == 2}
     check {[dict get $copy views viewmaster:$both molecules m1 displayed]}
     check {![dict exists $copy views viewmaster:$newest molecules m1]}
     check {![dict exists $copy views current molecules m1]}
@@ -316,6 +319,7 @@ if {[catch {
     ::portable_ui::close_dialog
     portable_save $root/copy -overwrite on -views all -reuse $protein -remove m1
     set copy [::portable_format::validate_configuration_records $root/copy]
+    check {[llength [dict get $copy shared labels]] == 1}
     check {![dict exists $copy molecules m1]}
     check {![dict exists $copy views viewmaster:$both molecules m1]}
     check {[file exists $root/scene/molecules/m1/trajectory.dcd]}

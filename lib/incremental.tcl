@@ -80,6 +80,42 @@ proc ::portable_snapshot::preview_records {association} {
     return $result
 }
 
+# Restore labels involving unloaded retained molecules when every referenced atom
+# survives. Live labels take precedence over stored labels on the same atoms.
+proc ::portable_snapshot::retain_labels {sceneVar old} {
+    upvar 1 $sceneVar scene
+    if {![dict exists $old shared labels] || ![dict exists $scene preserved]} return
+    set shared [dict get $scene shared]
+    set molecules [dict merge [dict get $scene molecules] [dict get $scene preserved]]
+    set seen {}
+    if {[dict exists $shared labels]} {
+        foreach label [dict get $shared labels] {
+            dict set seen [dict get $label category] [dict get $label atoms] 1
+        }
+    }
+    foreach label [dict get $old shared labels] {
+        set category [dict get $label category]
+        set atoms [dict get $label atoms]
+        if {[dict exists $seen $category $atoms]} continue
+        set retained 0
+        foreach ref $atoms {
+            lassign $ref id atom
+            if {![dict exists $molecules $id] || $atom >= [dict get $molecules $id atomCount]} {
+                set retained 0
+                break
+            }
+            if {[dict exists $scene inherited $id] && [dict get $scene inherited $id live] eq ""} {
+                set retained 1
+            }
+        }
+        if {$retained} {
+            dict lappend shared labels $label
+            dict set seen $category $atoms 1
+        }
+    }
+    dict set scene shared $shared
+}
+
 # Merge associated records into a live capture. Only interactive previews may
 # skip molecular validation. Only newly exported molecules remain in molecules.
 proc ::portable_snapshot::plan_incremental {s destination options seen {preview 0}} {
@@ -144,6 +180,7 @@ proc ::portable_snapshot::plan_incremental {s destination options seen {preview 
         dict set s inherited $id $row
         dict set s preserved $id $entry
     }
+    retain_labels s $old
     if {[lsort $handled] ne [lsort $requested]} {error "Invalid or repeated molecule action. Check portable_save -molecules."}
     dict for {v view} [dict get $s views] {
         set visible 0
