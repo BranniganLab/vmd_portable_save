@@ -138,6 +138,10 @@ bundle. Removal lists affected views before confirmation. If a view needs a
 frame unavailable for reuse, the dialog offers to switch that molecule to **Data + views**.
 For a new destination, the dialog requires **Data + views** for loaded molecules.
 Returning to the associated bundle restores any **Views only** choices.
+If a loaded molecule falls outside the exported views, the table shows whether
+its previously saved data will be kept or whether its data will be left out.
+To remove stored data for that molecule, unload it and choose **Remove** on its
+bundle row.
 
 Retained views keep the materials and selection macros they use, including
 nested macros. Retained graphics also keep their materials. If a required name

@@ -511,7 +511,7 @@ proc ::portable_ui::save_args {{capture {}}} {
         set mode $form(frames,$m)
         grid remove $t.detail$m
         if {$m ni $included} {
-            $t.detail$m configure -text "Outside the exported views"
+            $t.detail$m configure -text "Molecular data will not be included"
             grid $t.detail$m
             continue
         }
@@ -657,6 +657,11 @@ proc ::portable_ui::refresh {} {
             dict for {id row} [dict get $sizes molecules] {
                 set m [dict get $row live]
                 if {$m eq ""} {set m $id}
+                if {[dict exists $row preserved] && [winfo exists $body.table.detail$m] &&
+                    [winfo manager $body.table.detail$m] ne "" &&
+                    [$body.table.detail$m cget -text] eq "Molecular data will not be included"} {
+                    $body.table.detail$m configure -text "Previously saved molecular data will be kept"
+                }
                 set bytes [dict get $row write]
                 set label [::portable_snapshot::human $bytes]
                 if {$bytes == 0} {
