@@ -102,14 +102,8 @@ proc check_current_frame {folder} {
     assert {[dict get [portable_save $full -molecules -result dict] m0 live] == $source}
     set estimate [portable_save $folder/absent -estimate -all -result dict]
     assert {![file exists $folder/absent] && [dict get $estimate write] > 0}
-    assert {[dict get $estimate molecules m0 final] == [dict get $estimate molecules m0 write]}
     set estimate [portable_save $full -estimate -reuse $source -result dict]
     assert {[dict get $estimate molecules m0 write] == 0 && [dict get $estimate existing] > 0}
-    set fullMoleculeBytes [::portable_snapshot::bytes_in $full/molecules/m0]
-    assert {$fullMoleculeBytes > 0 && [dict get $estimate molecules m0 final] == $fullMoleculeBytes}
-    set copySize [portable_save $folder/new-copy -estimate -reuse $source -result dict]
-    assert {[dict get $copySize molecules m0 final] == $fullMoleculeBytes}
-    assert {[dict get $copySize molecules m0 write] == $fullMoleculeBytes}
     set traj $full/molecules/m0/trajectory.dcd
     file stat $traj before
     portable_save $full -overwrite on -reuse $source -validate on

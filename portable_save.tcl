@@ -107,7 +107,7 @@ proc ::portable_snapshot::run_save {args} {
         if {[dict get $options -result] eq "dict"} {return $sizes}
         set lines {}
         dict for {id row} [dict get $sizes molecules] {
-            lappend lines "$id    [dict get $row frames] frames    [human [dict get $row final]] after save    [human [dict get $row write]] to write"
+            lappend lines "$id    [dict get $row frames] frames    [human [dict get $row write]] to write"
         }
         return [join $lines \n]\n[size_summary $sizes]
     }
