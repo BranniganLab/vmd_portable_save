@@ -1,7 +1,10 @@
 # Shared command utilities; sourcing defines helpers without VMD operations.
 namespace eval ::portable_common {}
 
-# Return standalone help or run the operation, adding a help hint to argument errors.
+# Return help for empty arguments or -help. Otherwise invoke operation with
+# arguments and return its result, adding a command-specific hint to argument errors.
+# Reject concurrent bundle operations, clear the cancellation flag before starting,
+# and release the busy flag when the operation exits.
 proc ::portable_common::run_command {command help operation arguments} {
     if {$arguments in {{} -help}} {
         return $help

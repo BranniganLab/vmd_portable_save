@@ -2,7 +2,9 @@
 namespace eval ::portable_install {variable here [file dirname [file normalize [info script]]]}
 source $::portable_install::here/installer.tcl
 
-# Show the proposed startup change before applying it.
+# Ask for modal confirmation of -standard, -developer or -uninstall. Any other
+# action raises an error. On approval, run portable_install and show its result
+# in .portableInstall.status or show an error dialog on failure.
 proc ::portable_install::confirm {action} {
     variable rc
     variable base

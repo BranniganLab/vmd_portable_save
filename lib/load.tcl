@@ -704,6 +704,9 @@ proc ::portable_load::verify_reconstruction {root signature frames} {
 # Load a scene and roll back imported molecules and appearance on failure.
 # Report session restoration warnings alongside the original error or in result diagnostics.
 # Optional timingVar accumulates stage microseconds in the caller's dictionary.
+# When native is true, require and call ::portable_viewmaster::prepare before
+# import, then pass a reconstruction verification callback to ::portable_viewmaster::restore.
+# Raise an error if ViewMaster integration was requested but prepare is unavailable.
 proc ::portable_load::load {root policy {viewID {}} {timingVar {}} {native 0}} {
     set timingTarget {}
     if {$timingVar ne ""} {

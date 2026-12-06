@@ -177,7 +177,11 @@ proc ::portable_snapshot::topologies {m allowed} {
     return [lsort -unique $found]
 }
 
-# Resolve explicit assignments first and report ambiguous automatic matches to the caller.
+# Plan topology for the scene variable named by sceneVar using parsed save
+# options. Explicit assignments take priority. Append ambiguity diagnostics to
+# the caller's scene and return a dict of bundle molecule IDs to paths.
+# Raise an error for conflicting assignments. Repeated or out-of-scope
+# assignments raise PORTABLE_SNAPSHOT ARGUMENT.
 proc ::portable_snapshot::plan_topology {sceneVar options} {
     upvar 1 $sceneVar scene
     set psfs [dict get $options -psf]
@@ -315,7 +319,8 @@ proc ::portable_snapshot::export_trajectory {folder molid {first 0} {last -1} {s
 # Write molecular records into a private staging directory with no molecules entry.
 # Return manifest-ready metadata and optionally write reference coordinates to scratch.
 # Enable framedUserChannels to stage the new user-channel layout for internal use.
-# Honor each entry's optional exportRange and report the exported frame count.
+# Use frame_indices for each entry, preferring sourceFrames when present.
+# Report the exported frame count.
 # Remove the new molecule subtree on export failure. The caller owns scratch cleanup.
 # If timingVar is supplied, accumulate stage durations in the caller's dictionary.
 proc ::portable_snapshot::export_molecules {stage molecules {scratch {}} {framedUserChannels 0} {timingVar {}}} {
@@ -397,15 +402,13 @@ proc ::portable_snapshot::export_frame_skip {entry} {
 }
 
 # Stream live coordinates in frame and atom order to a private float32 reference.
-# Honor entry exportRange when present. Leave the active frame unchanged and
-# release the selection even on I/O failure.
+# Use frame_indices, which prefers sourceFrames when present. Leave the active
+# frame unchanged and release the selection even on I/O failure.
 proc ::portable_snapshot::write_coordinate_reference {path entry} {
     set molid [dict get $entry sourceMolid]
     set selection [atomselect $molid all]
     try {
         with_record_file $path channel {
-            lassign [export_frame_range $entry] first last
-            set skip [export_frame_skip $entry]
             foreach frame [frame_indices $entry] {
                 $selection frame $frame
                 foreach row [$selection get {x y z}] {
@@ -522,7 +525,7 @@ proc ::portable_snapshot::encode_native_user_channel_frame {selection nonzero qu
 
 # Export one molecule and return its trajectory and user-channel encoding metadata.
 # If framedUserChannels is enabled, omit channels.bin for an all-zero molecule.
-# Honor entry exportRange when present; otherwise export every frame.
+# Use frame_indices for the trajectory, channels and cells, preferring sourceFrames when present.
 # Detect zero frames inside VMD; extract only selected atoms when at most 25%
 # have values and even their worst-case sparse record is smaller than dense.
 # Lazily allocate native validation/counter queries for full-frame processing.
@@ -568,8 +571,6 @@ proc ::portable_snapshot::export_molecule {folder entry framedUserChannels {timi
             }
             puts $bonds $rows
         }
-        lassign [export_frame_range $entry] first last
-        set skip [export_frame_skip $entry]
         set trajectory [timed $timingTarget trajectory {
             write_selected_trajectory $folder $entry
         }]
@@ -577,7 +578,6 @@ proc ::portable_snapshot::export_molecule {folder entry framedUserChannels {timi
         set hasUserValues 0
         with_record_file $channelsPath channels {
             with_record_file [file join $folder cells.bin] cells {
-                lassign [export_frame_range $entry] first last
                 set done 0
                 foreach frame [frame_indices $entry] {
                     ::portable_common::progress "Writing frame data for molecule $molid" [incr done] [dict get $trajectory frameCount]

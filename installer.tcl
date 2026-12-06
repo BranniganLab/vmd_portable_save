@@ -17,7 +17,9 @@ proc ::portable_install::bytes {path} {
     try {return [read $f]} finally {close $f}
 }
 
-# Parse managed metadata from startup bytes, rejecting ambiguous or damaged delimiters.
+# Parse the startup bytes and return {unmanagedText registration}. The
+# registration is a dict, or empty if there is no managed block. Raise an
+# error on ambiguous markers or invalid registration metadata.
 proc ::portable_install::inspect {text} {
     variable rc
     variable start
@@ -41,7 +43,8 @@ proc ::portable_install::inspect {text} {
     return [list [string replace $text $a $last] $info]
 }
 
-# Return startup-file presence and bytes. Reject symlinks and other nonregular files.
+# Return {exists bytes} for the user startup file, with {0 {}} for an absent
+# file. Reject symlinks and other nonregular files, and propagate read failures.
 proc ::portable_install::startup_state {} {
     variable rc
     if {[catch {file type $rc} type options]} {
@@ -57,7 +60,10 @@ proc ::portable_install::startup_state {} {
     return [list 1 [bytes $rc]]
 }
 
-# Back up existing preferences, preserving permissions, then replace atomically.
+# Atomically replace the startup file with text. expected is the {exists bytes}
+# pair returned by startup_state. Back up an existing file and preserve its
+# permissions on Unix. If the file differs from expected, raise
+# "Startup file changed during installation. Try again."
 proc ::portable_install::publish {text expected} {
     variable rc
     if {[startup_state] ne $expected} {error "Startup file changed during installation. Try again."}
@@ -73,8 +79,9 @@ proc ::portable_install::publish {text expected} {
     } finally {file delete -- $tmp}
 }
 
-# Serialize startup changes and report how to recover from an existing lock.
-# Status inspection leaves the lock alone.
+# Return the status or registration result for a validated installer action.
+# Hold the lock during changes and release it on exit. Report recovery steps
+# if the lock already exists. Status inspection does not acquire the lock.
 proc ::portable_install::manage {action} {
     variable rc
     if {$action eq "-status"} {return [manage_registration $action]}
@@ -92,8 +99,10 @@ proc ::portable_install::manage {action} {
     } finally {file delete -- $lock}
 }
 
-# Inspect or change startup registration. Changes apply on the next VMD launch.
-# Keep previous runtime files available to sessions that may still use them.
+# Handle -status, -standard, -developer or -uninstall and return a readable
+# result. Call under the installer lock for changes. Standard mode stages a
+# runtime copy and developer mode uses the checkout. Publish changes for the
+# next VMD launch, preserve previous copies and discard failed staging copies.
 proc ::portable_install::manage_registration {action} {
     variable repo
     variable rc

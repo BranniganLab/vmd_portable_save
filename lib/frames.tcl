@@ -76,8 +76,9 @@ proc ::portable_snapshot::mapped_frame {indices frame view molecule} {
     return [dict get $indices $frame]
 }
 
-# Translate the current frame and explicit drawing frames using one index map.
-# Report missing frames to the GUI so it can offer to export the molecule again.
+# Rewrite views in the caller's scene variable named by sceneVar. For bundle
+# molecule id, translate current and explicit drawing frames to export indices.
+# Raise PORTABLE_SNAPSHOT MISSING_FRAME through mapped_frame when data must be exported again.
 proc ::portable_snapshot::map_view_frames {sceneVar id frames} {
     upvar 1 $sceneVar scene
     set entry [dict get $scene molecules $id]

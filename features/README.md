@@ -35,8 +35,16 @@ Existing regression coverage includes load-views, export-trajectory, load-channe
 | Cached frame mapping checks | `tests/load-single.tcl`, `tests/session-contracts.tcl` |
 | Destination protection | `tests/save-safety.tcl` |
 
-From the repository root in the **system terminal**, run the integration suite
-with the executable in LOCAL.md. Run the graphical check with that executable
-and `-startup "$PWD/tests/viewmaster-gui.tcl"`. Set `VMD_PORTABLE_TEST_LOG` to
-a writable result file. For a second run against patched ViewMaster 2.6,
-set `VMD_TEST_VIEWMASTER` to the patched plugin's Tcl file.
+Follow [Run the local checks](../docs/verification.md#run-the-local-checks) for
+the diagnostic runner and its `--vmd` option. If you have a local `LOCAL.md`,
+use it for machine-specific VMD paths.
+
+Run the graphical check from the repository root in the **system terminal**
+with the same VMD executable.
+
+```sh
+VMD_PORTABLE_TEST_LOG=/tmp/viewmaster-gui.log /path/to/vmd -startup "$PWD/tests/viewmaster-gui.tcl"
+```
+
+For a second run against patched ViewMaster 2.6, set `VMD_TEST_VIEWMASTER` to
+the patched plugin's Tcl file.
