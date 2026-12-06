@@ -108,7 +108,7 @@ if {[catch {
     check {[winfo ismapped $body.meta.note]}
     check {[winfo ismapped $body.advanced.validate] && !$::portable_ui::form(validate)}
     check {![winfo exists $body.views]}
-    check {[dict get [::portable_ui::save_args] -views] eq "all"}
+    check {[dict get [::portable_ui::refresh_save_controls_and_get_args] -views] eq "all"}
     $body.meta.note insert end "\nUnsaved edit"
     set extra [mol new tests/fixtures/three-atom.psf waitfor all]
     ::portable_ui::refresh

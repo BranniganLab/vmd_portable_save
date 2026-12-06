@@ -478,9 +478,9 @@ proc ::portable_ui::update_controls {{defer 1}} {
     if {$defer} {schedule}
 }
 
-# Translate GUI choices to public options. ViewMaster owns ordering and selection.
-# Accept the current preview capture so inclusion and estimates use identical views.
-proc ::portable_ui::save_args {{capture {}}} {
+# Refresh destination actions, row labels, and topology notes from the current form.
+# Return save options. Reuse the supplied capture for row inclusion when available.
+proc ::portable_ui::refresh_save_controls_and_get_args {{capture {}}} {
     variable form
     variable rows
     variable source
@@ -651,7 +651,7 @@ proc ::portable_ui::refresh {} {
         } else {
             refresh_molecule_rows
             set capture [::portable_snapshot::capture_views all]
-            set args [save_args $capture]
+            set args [refresh_save_controls_and_get_args $capture]
             lassign [::portable_snapshot::parse_save_options $args] ignored opts seen
             set sizes [::portable_snapshot::estimate $form(path) $opts $seen $capture]
             dict for {id row} [dict get $sizes molecules] {
@@ -720,7 +720,7 @@ proc ::portable_ui::submit {} {
     set running 1
     try {
         if {$form(mode) eq "save"} {
-            set args [save_args]
+            set args [refresh_save_controls_and_get_args]
             set notices {}
             set approval {}
             if {[file exists $path/manifest.tcldata]} {
