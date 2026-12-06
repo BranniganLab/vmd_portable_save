@@ -33,8 +33,14 @@ proc check_save_timings {folder} {
         assert {![dict exists $manifest timings]}
         ::portable_load::validate_configuration_records $path
     }
-    set message [portable_save [file join $folder timed-message] -timing 1]
-    assert {[string match {*Save timings (seconds):*Trajectory writing:*User channels:*Periodic cells:*Validation reference capture:*Validation process:*Total save:*} $message]}
+    set path [file join $folder timed-message]
+    set message [portable_save $path -timing on]
+    assert {[string match {*Save timings (seconds):*Trajectory writing:*User channels:*Periodic cells:*Save overhead:*Total save:*} $message]}
+    assert {![string match {*Validation*} $message]}
+    set message [portable_save $path -overwrite on -reuse [molinfo list] -timing on]
+    assert {[regexp {Save timings \(seconds\):
+  Save overhead: ([0-9]+\.[0-9])
+  Total save: \1$} $message]}
     set message [portable_save [file join $folder default-message]]
     assert {![string match {*Save timings*} $message]}
     set result [portable_save [file join $folder timing-off] -timing 0 -result dict]

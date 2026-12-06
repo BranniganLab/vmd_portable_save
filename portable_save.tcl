@@ -165,12 +165,19 @@ proc ::portable_snapshot::run_save_with_approval {argsList approval} {
     }
     if {$timing} {
         append message "\nSave timings (seconds):"
-        foreach key {trajectory userChannels cells validationReference validation total} label {
+        set overhead [dict get $timings total]
+        foreach key {trajectory userChannels cells validationReference validation} label {
             {Trajectory writing} {User channels} {Periodic cells}
-            {Validation reference capture} {Validation process} {Total save}
+            {Validation reference capture} {Validation process}
         } {
-            append message [format "\n  %s: %.1f" $label [expr {[dict get $timings $key] / 1000.0}]]
+            set elapsed [dict get $timings $key]
+            set overhead [expr {$overhead - $elapsed}]
+            if {$elapsed > 0} {
+                append message [format "\n  %s: %.1f" $label [expr {$elapsed / 1000.0}]]
+            }
         }
+        append message [format "\n  Save overhead: %.1f\n  Total save: %.1f" \
+            [expr {max(0.0, $overhead) / 1000.0}] [expr {[dict get $timings total] / 1000.0}]]
     }
     return $message
 }
