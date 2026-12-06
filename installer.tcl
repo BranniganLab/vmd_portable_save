@@ -32,10 +32,12 @@ proc ::portable_install::inspect {text} {
     set line [lindex [split $block \n] 1]
     if {![regexp {^# registration ([0-9a-f]+)\s*$} $line -> hex]} {error "Invalid registration in $rc"}
     set info [encoding convertfrom utf-8 [binary decode hex $hex]]
-    if {[dict get $info separator] && $a > 0 && [string index $text $a-1] eq "\n"} {incr a -1}
     set last [expr {$b+[string length $end]-1}]
     if {[string index $text $last+1] eq "\r"} {incr last}
     if {[string index $text $last+1] eq "\n"} {incr last}
+    # Keep the inserted newline when it separates original and appended commands.
+    if {$last == [string length $text]-1 && [dict get $info separator] &&
+        $a > 0 && [string index $text $a-1] eq "\n"} {incr a -1}
     return [list [string replace $text $a $last] $info]
 }
 

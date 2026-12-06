@@ -15,3 +15,8 @@ Feature: installation
     Given a customized startup file
     When I uninstall
     Then only managed content is removed
+
+  Scenario: Commands follow a registration added after an unterminated line
+    Given the original startup file lacked a final newline
+    When I append commands after installation and uninstall
+    Then the original and appended commands remain on separate lines

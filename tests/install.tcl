@@ -71,5 +71,17 @@ try {
     portable_install -standard
     portable_install -uninstall
     check {[file exists $rc] && [::portable_install::bytes $rc] eq ""}
+    set f [open $rc w]
+    puts -nonewline $f {set original 42}
+    close $f
+    portable_install -developer
+    portable_install -uninstall
+    check {[::portable_install::bytes $rc] eq "set original 42"}
+    portable_install -developer
+    set f [open $rc a]
+    puts $f {set later 99}
+    close $f
+    portable_install -uninstall
+    check {[::portable_install::bytes $rc] eq "set original 42\nset later 99\n"}
     puts PASS
 } finally {file delete -force $home}

@@ -31,6 +31,8 @@ if {[catch {
     ::ViewMaster::do_save
     set id $::ViewMaster::current_view
     set ::ViewMaster::states($id,note) First
+    atomselect macro bundleonlymacro all
+    atomselect macro existingtestmacro all
     material add BundleOnlyMaterial
     portable_save $root/scene -views all -title "Previous title" -description "Previous description"
     # Cancel at the last safe point to exercise rollback of a completed stage.
@@ -253,6 +255,8 @@ if {[catch {
     ::ViewMaster::do_delete $id
     mol delete all
     file delete $root/native.vmd
+    atomselect delmacro bundleonlymacro
+    atomselect macro existingtestmacro protein
     material delete BundleOnlyMaterial
     check {"BundleOnlyMaterial" ni [material list]}
     # Force a standalone load to fail after shared appearance and colors are applied.
@@ -264,13 +268,18 @@ if {[catch {
         color change rgb red 0.1 0.2 0.3
         material change opacity Opaque 0.5
         display depthcue off
+        mol delete $::previousTopForTest
         error "Late standalone load failure"
     }
+    set ::previousTopForTest [mol new]
     set originalRgb [colorinfo rgb red]
     set originalMaterial [material settings Opaque]
     display depthcue on
     try {
         check {[catch {portable_load $root/scene} why] && [string match {*Late standalone load failure*} $why]}
+        check {"bundleonlymacro" ni [atomselect macro]}
+        check {[atomselect macro existingtestmacro] eq "protein"}
+        check {[string match {*no longer exists*} $why]}
         check {[colorinfo rgb red] eq $originalRgb}
         check {[material settings Opaque] eq $originalMaterial}
         check {[display get depthcue] eq "on"}
@@ -278,6 +287,23 @@ if {[catch {
     } finally {
         rename ::portable_load::apply_view {}
         rename ::portable_load::actual_apply_view ::portable_load::apply_view
+    }
+    # Delete the previous top during an otherwise successful load.
+    proc delete_previous_top {label done total} {
+        if {$label eq "Restoring appearance"} {mol delete $::previousTopForTest}
+    }
+    set ::previousTopForTest [mol new]
+    set ::portable_common::observer delete_previous_top
+    try {
+        set result [portable_load $root/scene -result dict]
+        check {[string match {*no longer exists*} [dict get $result diagnostics]]}
+        check {[dict get [::portable_session::current] mapping] eq [dict get $result molecules]}
+        check {"bundleonlymacro" in [atomselect macro]}
+    } finally {
+        set ::portable_common::observer {}
+        mol delete all
+        material delete BundleOnlyMaterial
+        atomselect delmacro bundleonlymacro
     }
     # Cancel during native restoration, after molecule creation.
     proc cancel_load {label done total} {

@@ -436,8 +436,9 @@ proc ::portable_load::apply_visual_with_policy {policy diagnosticsVar subject sc
 
 # Load shared appearance; unsupported material properties fail in strict mode or
 # produce individual omission diagnostics in best-effort mode.
-# Optionally append newly created material names to the caller's rollback list.
-proc ::portable_load::apply_shared {shared policy diagnosticsVar {createdVar {}}} {
+# Optionally record newly created materials and macros in caller rollback lists.
+proc ::portable_load::apply_shared {shared policy diagnosticsVar {createdVar {}} {macrosVar {}}} {
+    if {$macrosVar ne ""} {upvar 1 $macrosVar createdMacros}
     if {$createdVar ne ""} {upvar 1 $createdVar created}
     upvar 1 $diagnosticsVar diagnostics
     dict for {name properties} [dict get $shared materials] {
@@ -478,8 +479,12 @@ proc ::portable_load::apply_shared {shared policy diagnosticsVar {createdVar {}}
             apply_visual_with_policy $policy diagnostics "display $setting" {display $setting $value}
         }
     }
+    if {$macrosVar ne ""} {set originalMacros [atomselect macro]}
     dict for {name selection} [dict get $shared selectionMacros] {
-        apply_visual_with_policy $policy diagnostics "selection macro $name" {atomselect macro $name $selection}
+        apply_visual_with_policy $policy diagnostics "selection macro $name" {
+            atomselect macro $name $selection
+            if {$macrosVar ne "" && $name ni $originalMacros} {lappend createdMacros $name}
+        }
     }
 }
 
@@ -671,7 +676,8 @@ proc ::portable_load::apply_graphics {graphics mapping policy diagnosticsVar} {
 # Load application workflow: preflight, reconstruct, restore appearance, register active state.
 namespace eval ::portable_load {}
 
-# Load a scene; remove newly created molecules on reconstruction failure.
+# Load a scene and roll back imported molecules and appearance on failure.
+# Report session restoration warnings alongside the original error or in result diagnostics.
 # Optional timingVar accumulates stage microseconds in the caller's dictionary.
 proc ::portable_load::load {root policy {viewID {}} {timingVar {}} {native 0}} {
     set timingTarget {}
@@ -731,6 +737,9 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}} {native 0}} {
     }
     set mapping {}
     set createdMaterials {}
+    set createdMacros {}
+    set failure {}
+    set warnings {}
     try {
         dict for {id data} [dict get $bundle molecules] {
             ::portable_common::progress "Loading molecule $id" [dict size $mapping] [dict size [dict get $bundle molecules]]
@@ -756,7 +765,7 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}} {native 0}} {
         ::portable_common::progress "Restoring appearance"
         set undo [list [::portable_common::capture_shared 1] [::portable_common::capture_colors]]
         timed $timingTarget appearance {
-            apply_shared [dict get $bundle shared] $policy diagnostics createdMaterials
+            apply_shared [dict get $bundle shared] $policy diagnostics createdMaterials createdMacros
             apply_view [dict get $bundle views $viewID] $mapping $policy diagnostics
             if {[dict exists $bundle shared graphics]} {
                 apply_graphics [dict get $bundle shared graphics] $mapping $policy diagnostics
@@ -777,6 +786,11 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}} {native 0}} {
                 append message "\nCleanup failed for material $name. $why"
             }
         }
+        foreach name [lreverse $createdMacros] {
+            if {[catch {atomselect delmacro $name} why]} {
+                append message "\nCleanup failed for selection macro $name. $why"
+            }
+        }
         if {$undo ne ""} {
             set issues {}
             if {[catch {
@@ -789,18 +803,30 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}} {native 0}} {
             } why]} {append message "\nAppearance cleanup failed. $why"}
             foreach issue $issues {append message "\n[dict get $issue message]"}
         }
-        return -options $options $message
+        set failure $options
     } finally {
         if {$deferDashboard} {
             trace add variable ::vmd_initialize_structure {*}$dashboardTrace
         }
         dict for {molid matrices} $previous {
-            molinfo $molid set $transforms $matrices
+            if {$molid ni [molinfo list]} {
+                lappend warnings "Previous molecule $molid no longer exists."
+            } elseif {[catch {molinfo $molid set $transforms $matrices} why]} {
+                lappend warnings "Could not restore transforms for molecule $molid. $why"
+            }
         }
-        if {$previousTop >= 0} {
-            mol top $previousTop
+        if {$previousTop >= 0 && $previousTop in [molinfo list] && [catch {mol top $previousTop} why]} {
+            lappend warnings "Could not restore top molecule $previousTop. $why"
         }
     }
+    foreach warning $warnings {
+        if {$failure ne ""} {
+            append message "\n$warning"
+        } else {
+            lappend diagnostics [dict create code SESSION_RESTORE subject workspace action warn message $warning]
+        }
+    }
+    if {$failure ne ""} {return -options $failure $message}
     if {$trackReuse} {
         if {[catch {
             if {$signatureError} {error $initialSignature}
