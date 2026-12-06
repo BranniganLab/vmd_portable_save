@@ -149,9 +149,6 @@ proc ::portable_ui::open {mode} {
     pack [ttk::button $top.b -text Browse… -command ::portable_ui::browse] -side right
     pack [ttk::entry $top.path -textvariable ::portable_ui::form(path)] -side left -fill x -expand 1 -padx 8
     bind $top.path <KeyRelease> ::portable_ui::schedule
-    if {$mode eq "save"} {
-        pack [ttk::label $w.destination -padding {10 0 10 4}] -fill x
-    }
     set foot [ttk::frame $w.foot -padding 10]
     pack $foot -side bottom -fill x
     pack [ttk::button $foot.go -text [string totitle $mode] -command ::portable_ui::submit] -side right
@@ -487,11 +484,6 @@ proc ::portable_ui::refresh {} {
     catch {destroy .portableBundle.foot.fix}
     set summary {}
     if {$form(mode) eq "save"} {
-        set destination "Choose a bundle directory"
-        if {$form(path) ne ""} {
-            set destination [expr {[file exists $form(path)/manifest.tcldata] ? "Update existing bundle" : "Create a new bundle"}]
-        }
-        .portableBundle.destination configure -text $destination
         foreach key {write existing final free} {$body.sizes.$key configure -text {}}
         pack forget $body.advanced.validationSpace
     }

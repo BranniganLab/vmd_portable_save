@@ -90,11 +90,11 @@ if {[catch {
     check {[string match {Reused (* frames)} [$table.size$m cget -text]]}
     set ::portable_ui::form(path) $root/independent
     ::portable_ui::refresh
-    check {[.portableBundle.destination cget -text] eq "Create a new bundle"}
+    check {![winfo exists .portableBundle.destination]}
     check {[regexp {^[0-9].* frames\)$} [$table.size$m cget -text]]}
     set ::portable_ui::form(path) $root/scene
     ::portable_ui::refresh
-    check {[.portableBundle.destination cget -text] eq "Update existing bundle"}
+    check {![winfo exists .portableBundle.destination]}
     check {[lsearch -exact [pack slaves $body] $body.sizes] < [lsearch -exact [pack slaves $body] $body.meta]}
     update idletasks
     set right 0
