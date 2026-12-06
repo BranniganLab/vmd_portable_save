@@ -54,12 +54,12 @@ sequenceDiagram
     participant A as Active scene
 
     User->>S: portable_save directory
-    S->>D: Check destination
+    S->>D: Lock and check destination
     opt Saved ViewMaster views requested
         S->>M: Read selected view records
     end
     S->>V: Capture scene and resolve selected frames
-    S->>D: Lock destination and create staging directory
+    S->>D: Create staging directory
     S->>D: Write molecular data, views, and loader
     opt -validate on
         S->>V: Read back staged trajectories and check coordinates
@@ -77,6 +77,9 @@ sequenceDiagram
         end
     end
     L->>V: Apply shared settings, selected view, graphics, and labels
+    opt ViewMaster restoration enabled
+        L->>M: Recreate editable views through the ViewMaster adapter
+    end
     L->>A: Register views and their loaded molecule IDs
     L-->>User: Load result and any warnings
 
