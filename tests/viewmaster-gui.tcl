@@ -348,8 +348,22 @@ if {[catch {
     set canvas $body.right.viewport.c
     set preview $canvas.body
     check {[$body.right.heading cget -text] eq "Bundle preview"}
-    check {[$preview.v0 cget -text] eq "View at save time"}
-    check {[image width [$preview.v0 cget -image]] > 0}
+    check {[$preview.stateHeading cget -text] eq "State at save time:"}
+    check {[image width [$preview.state cget -image]] > 0}
+    check {[$preview.additionalHeading cget -text] eq "Additional Views"}
+    check {[$preview.additional.description0 cget -text] eq "First"}
+    check {[dict get [grid info $preview.additional.description0] -column] == 0}
+    check {[dict get [grid info $preview.additional.thumbnail0] -column] == 1}
+    set savedThumbnail $root/scene/views/v0.png
+    file rename $savedThumbnail $savedThumbnail.hidden
+    try {
+        ::portable_ui::refresh
+        check {[$preview.state cget -text] eq "Preview unavailable"}
+    } finally {
+        file rename $savedThumbnail.hidden $savedThumbnail
+        ::portable_ui::refresh
+        update idletasks
+    }
     check {[$preview.note cget -text] eq "Editable scene\nSecond line"}
     check {![winfo exists $preview.m] && ![winfo exists $preview.v] && ![winfo exists $body.advanced]}
     check {[winfo ismapped $body.controls.timing]}

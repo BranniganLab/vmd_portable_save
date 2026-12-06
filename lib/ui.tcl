@@ -792,20 +792,44 @@ proc ::portable_ui::preview {} {
         pack [ttk::label $p.m[incr n] -wraplength 310 -justify left \
             -text "$id    [dict get $e name]    [dict get $e frameCount] frames"] -anchor w
     }
-    set i 0
+    set savedStateImage {}
+    set additionalViews {}
     foreach entry [dict get $data views] {
         set img {}
         if {[dict exists $entry thumbnailPath]} {
             set img [::portable_viewmaster::decode_thumbnail [dict get $entry thumbnailPath]]
             if {$img ne ""} {lappend photos $img}
         }
-        set label [dict get $entry id]
-        if {$label eq "current"} {set label "View at save time"}
-        set note [dict get $entry note]
-        if {$note ne ""} {append label "    $note"}
-        pack [ttk::label $p.v$i -image $img -compound left -wraplength 270 \
-            -text $label] -anchor w -pady 3
-        incr i
+        set id [dict get $entry id]
+        if {$id eq "current"} {
+            set savedStateImage $img
+            continue
+        }
+        set description [dict get $entry note]
+        if {$description eq ""} {set description $id}
+        lappend additionalViews [list $description $img]
+    }
+
+    pack [ttk::label $p.stateHeading -text "State at save time:"] -pady {12 4}
+    if {$savedStateImage eq ""} {
+        pack [ttk::label $p.state -text "Preview unavailable"]
+    } else {
+        pack [ttk::label $p.state -image $savedStateImage]
+    }
+
+    if {[llength $additionalViews]} {
+        pack [ttk::label $p.additionalHeading -text "Additional Views"] -pady {12 4}
+        set rows [ttk::frame $p.additional]
+        pack $rows -fill x
+        grid columnconfigure $rows 0 -weight 1
+        set i 0
+        foreach view $additionalViews {
+            lassign $view description img
+            grid [ttk::label $rows.description$i -text $description -wraplength 250 -justify left] \
+                -row $i -column 0 -sticky w -pady 3
+            grid [ttk::label $rows.thumbnail$i -image $img] -row $i -column 1 -sticky e -padx {8 0} -pady 3
+            incr i
+        }
     }
     if {[llength [molinfo list]] || [llength $::ViewMaster::viewlist]} {
         error "Loading this bundle into ViewMaster requires an empty VMD session. Clear the current molecules and views or restart VMD."
