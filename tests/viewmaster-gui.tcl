@@ -215,6 +215,14 @@ if {[catch {
     $body.advanced.validate invoke
     ::portable_ui::refresh
     check {[winfo manager $body.advanced.validationSpace] eq ""}
+    ::portable_ui::show_completion "Loaded scene from a bundle\nLoad timings (seconds):\n  Total load: 1.0"
+    set report .portableCompletion.report.text
+    check {[string first "bundle\n\nLoad timings" [$report get 1.0 end-1c]] >= 0}
+    check {[$report cget -state] eq "disabled"}
+    destroy .portableCompletion
+    rename ::portable_ui::show_completion ::portable_ui::native_completion
+    # Capture completion messages for the remaining workflow checks.
+    proc ::portable_ui::show_completion {message} {set ::messageBox $message}
     rename tk_messageBox nativeMessage
     # Record modal outcomes and approve replacement only in this private test directory.
     proc tk_messageBox {args} {

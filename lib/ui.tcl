@@ -707,6 +707,30 @@ proc ::portable_ui::refresh {} {
     if {$form(path) ne ""} {$go configure -state normal}
 }
 
+# Show the completion report in a selectable, left-aligned text window.
+# Separate timing details from the result and keep long reports scrollable.
+proc ::portable_ui::show_completion {message} {
+    regsub {\n((Save|Load) timings \(seconds\):)} $message "\n\n\\1" message
+    destroy .portableCompletion
+    set w [toplevel .portableCompletion]
+    wm title $w "Bundle operation complete"
+    set report [ttk::frame $w.report -padding 12]
+    set lines [llength [split $message \n]]
+    text $report.text -font TkDefaultFont -wrap word -width 64 \
+        -height [expr {max(5, min(18, $lines + 2))}] -padx 8 -pady 8 \
+        -yscrollcommand [list $report.scroll set]
+    ttk::scrollbar $report.scroll -command [list $report.text yview]
+    $report.text insert end $message
+    $report.text configure -state disabled
+    pack $report.scroll -side right -fill y
+    pack $report.text -side left -fill both -expand 1
+    pack [ttk::button $w.ok -text OK -command [list destroy $w]] -side bottom -anchor e -padx 12 -pady {0 12}
+    pack $report -fill both -expand 1
+    bind $w <Escape> [list destroy $w]
+    bind $w <Return> [list destroy $w]
+    focus $w.ok
+}
+
 # Confirm replacement and removals, run the selected command and remember successful settings.
 proc ::portable_ui::submit {} {
     variable form
@@ -742,7 +766,7 @@ proc ::portable_ui::submit {} {
             set policy [expr {$form(best) ? "best-effort" : "strict"}]
             set result [run .portableBundle [list portable_load $path -viewmaster on -compatibility $policy -timing on]]
         }
-        tk_messageBox -parent .portableBundle -message $result
+        show_completion $result
     } on error {message opts} {
         tk_messageBox -parent .portableBundle -icon error -message $message
         return
