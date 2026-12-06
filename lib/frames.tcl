@@ -40,6 +40,70 @@ proc ::portable_snapshot::requested_frames {entry options seen} {
     return [frame_indices [dict replace $entry exportRange [list $first $last] exportSkip $skip]]
 }
 
+# Expand VMD drawframes indices and inclusive first[:stride]:last ranges.
+# An omitted endpoint means the last loaded frame. Ignore out-of-range indices.
+proc ::portable_snapshot::drawing_frames {selection count} {
+    set result {}
+    foreach token [regexp -all -inline {\S+} $selection] {
+        set fields [split $token :]
+        set first [lindex $fields 0]
+        set last [lindex $fields end]
+        set step 1
+        if {[llength $fields] == 3} {set step [lindex $fields 1]}
+        if {$last eq "" || $last eq "last"} {set last [expr {$count-1}]}
+        if {[llength $fields] > 3 || ![string is integer -strict $first] ||
+            ![string is integer -strict $last] || ![string is integer -strict $step] || $step < 1} {
+            error "Unsupported representation frame selection '$token'."
+        }
+        if {$first < 0} {set first [expr {$first % $step}]}
+        for {set f [expr {$first+0}]} {$f <= $last && $f < $count} {incr f $step} {
+            lappend result $f
+        }
+    }
+    return $result
+}
+
+# Resolve a required frame or tell the dialog which molecule needs a fresh export.
+proc ::portable_snapshot::mapped_frame {indices frame view molecule} {
+    if {![dict exists $indices $frame]} {
+        return -code error -errorcode [list PORTABLE_SNAPSHOT MISSING_FRAME $molecule] \
+            "View $view needs frame $frame of molecule $molecule. Export its data again."
+    }
+    return [dict get $indices $frame]
+}
+
+# Translate the current frame and explicit drawing frames using one index map.
+# Report missing frames to the GUI so it can offer to export the molecule again.
+proc ::portable_snapshot::map_view_frames {sceneVar id frames} {
+    upvar 1 $sceneVar scene
+    set entry [dict get $scene molecules $id]
+    set m [dict get $entry sourceMolid]
+    set count [dict get $entry frameCount]
+    set indices [dict create -1 -1]
+    set index 0
+    foreach f $frames {dict set indices $f $index; incr index}
+    dict for {view record} [dict get $scene views] {
+        if {![dict exists $record molecules $id]} continue
+        set state [dict get $record molecules $id]
+        set current [dict get $state frame]
+        dict set state frame [mapped_frame $indices $current $view $m]
+        set reps {}
+        foreach rep [dict get $state reps] {
+            set selection [dict get $rep drawFrames]
+            if {$selection ne "now"} {
+                set mapped {}
+                foreach f [drawing_frames $selection $count] {
+                    lappend mapped [mapped_frame $indices $f $view $m]
+                }
+                dict set rep drawFrames $mapped
+            }
+            lappend reps $rep
+        }
+        dict set state reps $reps
+        dict set scene views $view molecules $id $state
+    }
+}
+
 # Union per-molecule selections with view frames and translate views to exact output indices.
 proc ::portable_snapshot::select_export_frames {scene options seen} {
     set overrides [dict get $options -frames]
@@ -55,20 +119,31 @@ proc ::portable_snapshot::select_export_frames {scene options seen} {
         set frames [requested_frames $entry $opts $keys]
         set requested $frames
         set extra {}
+        set included {}
+        foreach f $frames {dict set included $f 1}
         dict for {view state} [dict get $scene views] {
             if {![dict exists $state molecules $id]} continue
-            set f [dict get $state molecules $id frame]
-            if {$f >= 0 && $f ni $frames} {lappend frames $f; lappend extra $f}
+            set molecule [dict get $state molecules $id]
+            set needed [list [dict get $molecule frame]]
+            foreach rep [dict get $molecule reps] {
+                set selection [dict get $rep drawFrames]
+                if {$selection ne "now"} {
+                    lappend needed {*}[drawing_frames $selection [dict get $entry frameCount]]
+                }
+            }
+            foreach f $needed {
+                if {$f < 0 || [dict exists $included $f]} continue
+                dict set included $f 1
+                lappend frames $f
+                lappend extra $f
+            }
         }
         if {$extra ne {} && $requested ne {}} {
             dict lappend scene diagnostics [dict create code EXTRA_FRAMES action include message "Molecule $m also includes required frames [join $extra {, }]."]
         }
         set frames [lsort -integer -unique $frames]
         dict set scene molecules $id sourceFrames $frames
-        dict for {view state} [dict get $scene views] {
-            if {![dict exists $state molecules $id]} continue
-            dict set scene views $view molecules $id frame [lsearch -exact $frames [dict get $state molecules $id frame]]
-        }
+        map_view_frames scene $id $frames
     }
     if {[dict size $overrides]} {error "Unknown frame selection molecules [dict keys $overrides]"}
     return $scene

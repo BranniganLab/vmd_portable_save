@@ -208,6 +208,18 @@ proc check_current_frame {folder} {
         assert {[molinfo $result get a] == 60 + $original}
     }
     $values delete
+    molinfo $result set frame 0
+    mol drawframes $result 0 {0:2:}
+    portable_save $folder/drawn
+    set drawn [::portable_format::validate_configuration_records $folder/drawn]
+    assert {[dict get $drawn manifest molecules m0 sourceFrames] eq {0 2}}
+    set rep [lindex [dict get $drawn views current molecules m0 reps] 0]
+    assert {[dict get $rep drawFrames] eq {0 1}}
+    portable_save $folder/drawn -overwrite on -reuse $result
+    mol drawframes $result 0 {0 1}
+    assert {[catch {portable_save $folder/drawn -overwrite on -reuse $result} why]}
+    assert {[string match {*needs frame 1*} $why]}
+    mol drawframes $result 0 now
     set shifted $folder/shifted
     portable_save $shifted -all
     animate dup $result
