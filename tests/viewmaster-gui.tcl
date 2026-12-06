@@ -353,7 +353,8 @@ if {[catch {
     check {[dict get [grid info $preview.views.stateLabel] -row] == [dict get [grid info $preview.views.state] -row]}
     check {[dict get [grid info $preview.views.state] -column] == 1}
     check {[image width [$preview.views.state cget -image]] > 0}
-    check {[$preview.views.additionalHeading cget -text] eq "Additional Views"}
+    check {[$preview.views.heading cget -text] eq "Views"}
+    check {[dict get [grid info $preview.views.heading] -row] < [dict get [grid info $preview.views.stateLabel] -row]}
     check {[$preview.views.description2 cget -text] eq "First"}
     check {[dict get [grid info $preview.views.description2] -column] == 0}
     check {[dict get [grid info $preview.views.thumbnail2] -column] == 1}

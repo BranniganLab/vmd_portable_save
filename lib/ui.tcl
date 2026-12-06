@@ -814,22 +814,19 @@ proc ::portable_ui::preview {} {
     set rows [ttk::frame $p.views]
     pack $rows -fill x -pady {12 0}
     grid columnconfigure $rows 0 -weight 1
-    grid [ttk::label $rows.stateLabel -text "State at save time:"] -row 0 -column 0 -sticky w -pady 3
+    grid [ttk::label $rows.heading -text "Views"] -row 0 -column 0 -columnspan 2 -pady {0 4}
+    grid [ttk::label $rows.stateLabel -text "State at save time:"] -row 1 -column 0 -sticky w -pady 3
     ttk::label $rows.state -image $savedStateImage
     if {$savedStateImage eq ""} {$rows.state configure -text "Preview unavailable"}
-    grid $rows.state -row 0 -column 1 -sticky e -padx {8 0} -pady 3
+    grid $rows.state -row 1 -column 1 -sticky e -padx {8 0} -pady 3
 
-    if {[llength $additionalViews]} {
-        grid [ttk::label $rows.additionalHeading -text "Additional Views"] \
-            -row 1 -column 0 -columnspan 2 -pady {12 4}
-        set row 2
-        foreach view $additionalViews {
-            lassign $view description img
-            grid [ttk::label $rows.description$row -text $description -wraplength 180 -justify left] \
-                -row $row -column 0 -sticky w -pady 3
-            grid [ttk::label $rows.thumbnail$row -image $img] -row $row -column 1 -sticky e -padx {8 0} -pady 3
-            incr row
-        }
+    set row 2
+    foreach view $additionalViews {
+        lassign $view description img
+        grid [ttk::label $rows.description$row -text $description -wraplength 180 -justify left] \
+            -row $row -column 0 -sticky w -pady 3
+        grid [ttk::label $rows.thumbnail$row -image $img] -row $row -column 1 -sticky e -padx {8 0} -pady 3
+        incr row
     }
     if {[llength [molinfo list]] || [llength $::ViewMaster::viewlist]} {
         error "Loading this bundle into ViewMaster requires an empty VMD session. Clear the current molecules and views or restart VMD."
