@@ -174,11 +174,13 @@ proc ::portable_ui::toggle {w} {
     }
 }
 
-# Create a collapsed group and return its content frame.
-proc ::portable_ui::group {path title} {
+# Create a disclosure group and return its content frame. Expand it when requested.
+proc ::portable_ui::group {path title {expanded 0}} {
     pack [ttk::frame $path -class $title] -fill x -pady 3
     pack [ttk::button $path.b -text "▸ $title" -command [list ::portable_ui::toggle $path]] -anchor w
-    return [ttk::frame $path.content -padding 6]
+    set content [ttk::frame $path.content -padding 6]
+    if {$expanded} {toggle $path}
+    return $content
 }
 
 # Add a bound boolean control and refresh estimates when it changes.
@@ -291,7 +293,7 @@ proc ::portable_ui::save_form {reset} {
     pack [text $meta.d -height 4 -wrap word] -fill x
     $meta.d insert end $form(description)
     foreach w [list $meta.e $meta.d] {bind $w <KeyRelease> ::portable_ui::schedule}
-    set adv [group $body.advanced "Advanced options"]
+    set adv [group $body.advanced "Advanced options" 1]
     flag $adv.validate validate "Validate exported trajectories"
     flag $adv.timing timing "Report timings"
     schedule
@@ -482,7 +484,7 @@ proc ::portable_ui::submit {} {
 proc ::portable_ui::load_form {} {
     variable body
     pack [ttk::frame $body.preview] -fill both -expand 1
-    set adv [group $body.advanced "Advanced options"]
+    set adv [group $body.advanced "Advanced options" 1]
     flag $adv.best best "Best-effort compatibility"
     flag $adv.timing timing "Report timings"
 }

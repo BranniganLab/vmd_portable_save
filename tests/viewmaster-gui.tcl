@@ -40,6 +40,12 @@ if {[catch {
     check {$before eq [::portable_snapshot::signature $root/scene]}
     $menu invoke "Save Bundle…"
     update
+    set advanced $::portable_ui::body.advanced
+    check {[winfo manager $advanced.content] eq "pack"}
+    $advanced.b invoke
+    check {[winfo manager $advanced.content] eq ""}
+    $advanced.b invoke
+    check {[winfo manager $advanced.content] eq "pack"}
     check {[winfo exists .portableBundle]}
     check {$::portable_ui::form(current)}
     ::portable_ui::bulk reuse
@@ -78,6 +84,12 @@ if {[catch {
     set ::portable_common::observer {}
     $menu invoke "Load Bundle…"
     update
+    set advanced $::portable_ui::body.advanced
+    check {[winfo manager $advanced.content] eq "pack"}
+    $advanced.b invoke
+    check {[winfo manager $advanced.content] eq ""}
+    $advanced.b invoke
+    check {[winfo manager $advanced.content] eq "pack"}
     check {![llength [molinfo list]]}
     check {[.portableBundle.foot.go instate !disabled]}
     .portableBundle.foot.go invoke
