@@ -291,10 +291,10 @@ proc ::portable_ui::save_form {reset} {
         incr r
         grid [ttk::label $t.detail$m -wraplength 640] -row $r -column 2 -columnspan 3 -sticky w -padx 5
     }
-    set sizes [ttk::frame $body.sizes]
-    pack $sizes -fill x -pady {0 8}
-    foreach key {write existing final free} {
-        pack [ttk::label $sizes.$key] -side left -expand 1 -anchor w -padx 5
+    # Share the molecule grid so the total stays under To write on resize.
+    incr r
+    foreach key {existing final free write} col {0 1 3 4} span {1 2 1 1} {
+        grid [ttk::label $t.$key] -row $r -column $col -columnspan $span -sticky w -padx 5 -pady {8 2}
     }
     pack [ttk::separator $body.afterSizes] -fill x
     set meta [ttk::frame $body.meta]
@@ -521,8 +521,8 @@ proc ::portable_ui::show_save_estimate {estimate} {
     variable body
     variable form
     variable summary
-    foreach key {write existing final free} label {{To write} {Current size} {After save} Free} {
-        $body.sizes.$key configure -text "$label  [::portable_snapshot::human [dict get $estimate $key]]"
+    foreach key {existing final free write} label {{Current size} {After save} Free {Total to write}} {
+        $body.table.$key configure -text "$label  [::portable_snapshot::human [dict get $estimate $key]]"
     }
     set messages [lmap diagnostic [dict get $estimate diagnostics] {dict get $diagnostic message}]
     if {$form(validate)} {
@@ -547,7 +547,7 @@ proc ::portable_ui::refresh {} {
     catch {destroy .portableBundle.foot.fix}
     set summary {}
     if {$form(mode) eq "save"} {
-        foreach key {write existing final free} {$body.sizes.$key configure -text {}}
+        foreach key {write existing final free} {$body.table.$key configure -text {}}
         pack forget $body.advanced.validationSpace
     }
     if {[catch {

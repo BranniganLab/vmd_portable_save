@@ -119,17 +119,19 @@ if {[catch {
     check {![winfo exists .portableBundle.destination]}
     check {[$table.action$m instate !disabled]}
     check {$::portable_ui::form(action,$m) eq "Views only"}
-    check {[lsearch -exact [pack slaves $body] $body.sizes] < [lsearch -exact [pack slaves $body] $body.meta]}
+    check {[lsearch -exact [pack slaves $body] $table] < [lsearch -exact [pack slaves $body] $body.meta]}
     update idletasks
     set right 0
-    foreach key {write existing final free} label {{To write} {Current size} {After save} Free} {
-        set cell $body.sizes.$key
+    foreach key {existing final free write} label {{Current size} {After save} Free {Total to write}} {
+        set cell $table.$key
         check {[string match "$label  *" [$cell cget -text]]}
-        check {[winfo y $cell] == [winfo y $body.sizes.write]}
+        check {[winfo y $cell] == [winfo y $table.write]}
         check {[winfo x $cell] >= $right && [winfo width $cell] >= [winfo reqwidth $cell]}
         set right [expr {[winfo x $cell] + [winfo width $cell]}]
     }
-    check {$right <= [winfo width $body.sizes]}
+    check {$right <= [winfo width $table]}
+    check {[winfo x $table.write] == [winfo x $table.size$m]}
+    check {[winfo y $table.write] > [winfo y $table.size$m]}
     check {[winfo manager $body.advanced.validationSpace] eq ""}
     $body.advanced.validate invoke
     ::portable_ui::refresh
