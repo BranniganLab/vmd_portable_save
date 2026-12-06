@@ -224,8 +224,8 @@ proc ::portable_ui::save_form {reset} {
         }
     }
     foreach m [molinfo list] {
-        set actions Save
-        if {[dict exists $linked $m]} {lappend actions Reuse}
+        set actions [list "Data + views"]
+        if {[dict exists $linked $m]} {lappend actions "Views only"}
         dict set rows $m [list [lindex [molinfo $m get name] 0] $actions]
     }
     foreach child [winfo children $body] {destroy $child}
@@ -233,7 +233,7 @@ proc ::portable_ui::save_form {reset} {
     if {[llength $liveIDs] > 1} {
         set tools [ttk::frame $body.tools]
         pack $tools -fill x
-        foreach {key label} {reuse {Reuse all eligible} save {Save all} apply {Apply first row’s frames to all}} {
+        foreach {key label} {reuse {Views only where possible} save {Data + views for all} apply {Apply first row’s frames to all}} {
             if {$key eq "reuse" && ![dict size $linked]} continue
             pack [ttk::button $tools.$key -text $label -command [list ::portable_ui::bulk $key]] -side left -padx 3
         }
@@ -241,7 +241,7 @@ proc ::portable_ui::save_form {reset} {
     set t [ttk::frame $body.table]
     pack $t -fill x -pady 6
     set col 0
-    foreach label {Molecule Action Frames Topology {To write}} {
+    foreach label {Molecule Update Frames Topology {To write}} {
         grid [ttk::label $t.h$col -text $label] -row 0 -column $col -sticky w -padx 5
         incr col
     }
@@ -256,7 +256,7 @@ proc ::portable_ui::save_form {reset} {
         set live [string is integer -strict $m]
         set caption [expr {$live ? "$m  $name" : "$name (bundle only)"}]
         grid [ttk::label $t.name$m -text $caption -wraplength 260] -row $r -column 0 -sticky w -padx 5
-        grid [choice $t.action$m action,$m $actions 8] -row $r -column 1 -sticky w -padx 5
+        grid [choice $t.action$m action,$m $actions 14] -row $r -column 1 -sticky w -padx 5
         grid [ttk::label $t.size$m -text —] -row $r -column 4 -sticky w -padx 5
         if {!$live} continue
         foreach {key value} {frames Required first 0 last last skip 1 file {}} {default_field $key,$m $value}
@@ -363,8 +363,8 @@ proc ::portable_ui::bulk {action} {
         if {![string is integer -strict $m]} continue
         if {$first eq ""} {set first $m}
         switch $action {
-            reuse {if {"Reuse" in [lindex $data 1]} {set form(action,$m) Reuse}}
-            save {set form(action,$m) Save}
+            reuse {if {"Views only" in [lindex $data 1]} {set form(action,$m) "Views only"}}
+            save {set form(action,$m) "Data + views"}
             apply {foreach k {frames first last skip} {set form($k,$m) $form($k,$first)}}
         }
     }
@@ -396,7 +396,7 @@ proc ::portable_ui::save_args {} {
         $t.size$m configure -text —
         if {$action eq "Retain"} {lappend retain $m; continue}
         if {$action eq "Remove"} {lappend remove $m; continue}
-        set saving [expr {$action eq "Save"}]
+        set saving [expr {$action eq "Data + views"}]
         set mode $form(frames,$m)
         if {$saving} {
             $t.frames$m configure -state readonly
@@ -444,15 +444,15 @@ proc ::portable_ui::save_args {} {
         $t.top$m configure -text $topologyLabel
         if {$note ne ""} {$t.detail$m configure -text $note; grid $t.detail$m}
     }
-    $body.notice configure -text [expr {[llength $reuse] ? "Reuse preserves previously saved molecular data. Choose Save to include coordinate changes." : ""}]
+    $body.notice configure -text [expr {[llength $reuse] ? "Views only skips coordinate changes for those molecules." : ""}]
     return [concat $args [list -frames $frames -topology $topology -reuse $reuse -retain $retain -remove $remove]]
 }
 
 # Ask before expanding an unavailable reused frame into a complete molecule rewrite.
 proc ::portable_ui::offer_save {m message} {
     variable form
-    if {[tk_messageBox -parent .portableBundle -type yesno -default no -message "$message\nSwitch this molecule to Save?"] eq "yes"} {
-        set form(action,$m) Save
+    if {[tk_messageBox -parent .portableBundle -type yesno -default no -message "$message\nSwitch this molecule to Data + views?"] eq "yes"} {
+        set form(action,$m) "Data + views"
         schedule
     }
 }
@@ -510,7 +510,7 @@ proc ::portable_ui::refresh {} {
                 set label [::portable_snapshot::human $bytes]
                 if {$bytes == 0} {
                     switch $form(action,$m) {
-                        Reuse {set label Reused}
+                        {Views only} {set label Reused}
                         Retain {set label Retained}
                     }
                 }

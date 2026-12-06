@@ -48,14 +48,14 @@ proc ::portable_snapshot::reuse_frames {sceneVar id row old} {
     upvar 1 $sceneVar s
     set m [dict get $row live]
     if {[dict get $s molecules $id atomCount] != [dict get $old atomCount]} {
-        error "Atom count changed for molecule $m. Choose Save."
+        error "Atom count changed for molecule $m. Export its data again."
     }
     dict for {v view} [dict get $s views] {
         if {![dict exists $view molecules $id]} continue
         set f [dict get $view molecules $id frame]
         set i [lsearch -exact [dict get $row frames] $f]
         if {$f >= 0 && $i < 0} {
-            return -code error -errorcode [list PORTABLE_SNAPSHOT MISSING_FRAME $m] "View $v needs frame $f of molecule $m. Choose Save to rewrite this molecule."
+            return -code error -errorcode [list PORTABLE_SNAPSHOT MISSING_FRAME $m] "View $v needs frame $f of molecule $m. Updating this molecule requires exporting its data again."
         }
         dict set s views $v molecules $id frame $i
     }

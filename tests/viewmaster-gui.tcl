@@ -84,7 +84,9 @@ if {[catch {
     rename originalFilePicker tk_getOpenFile
     ::portable_ui::bulk reuse
     ::portable_ui::refresh
-    check {$::portable_ui::form(action,$m) eq "Reuse"}
+    check {[$table.h1 cget -text] eq "Update"}
+    check {[$table.action$m cget -values] eq {{Data + views} {Views only}}}
+    check {$::portable_ui::form(action,$m) eq "Views only"}
     check {[string match {Reused (* frames)} [$table.size$m cget -text]]}
     set ::portable_ui::form(path) $root/independent
     ::portable_ui::refresh

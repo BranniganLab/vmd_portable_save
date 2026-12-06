@@ -131,11 +131,11 @@ in the VMD Tk Console to export a subset of views.
 ViewMaster autosave continues to manage its native session file separately.
 
 The molecule table controls the molecular data included in the bundle.
-**Save** exports the selected frames and topology. **Reuse** keeps the
+Under **Update**, **Data + views** exports the selected frames and topology. **Views only** keeps the
 previously saved data for an associated molecule, including its original
 coordinates. **Retain** and **Remove** apply to molecules present only in the
 bundle. Removal lists affected views before confirmation. If a view needs a
-frame unavailable for reuse, the dialog offers to switch that molecule to Save.
+frame unavailable for reuse, the dialog offers to switch that molecule to **Data + views**.
 Use another destination to make an independent copy. The size summary below the
 molecule table updates as you change the destination and save options. When
 trajectory validation is enabled, its temporary space estimate appears beside
