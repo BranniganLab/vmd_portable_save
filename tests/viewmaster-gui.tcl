@@ -256,6 +256,16 @@ if {[catch {
     check {[dict get $copy views viewmaster:$both molecules m1 displayed]}
     check {![dict exists $copy views viewmaster:$newest molecules m1]}
     check {![dict exists $copy views current molecules m1]}
+    $menu invoke "Save Bundle…"
+    set body $::portable_ui::body
+    check {$::portable_ui::source eq [file normalize $root/copy]}
+    set ::portable_ui::form(path) $root/scene
+    check {$::portable_ui::source eq [file normalize $root/scene]}
+    check {[$body.meta.note get 1.0 end-1c] eq "Editable scene\nSecond line"}
+    check {[winfo exists $body.table.actionm1]}
+    set ::portable_ui::form(path) $root/copy
+    check {$::portable_ui::source eq [file normalize $root/copy]}
+    ::portable_ui::close_dialog
     portable_save $root/copy -overwrite on -views all -reuse $protein -remove m1
     set copy [::portable_format::validate_configuration_records $root/copy]
     check {![dict exists $copy molecules m1]}

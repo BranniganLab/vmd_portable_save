@@ -221,9 +221,13 @@ proc ::portable_ui::save_form {reset} {
     set path $form(path)
     set source $::portable_snapshot::latest
     if {[dict exists $::portable_snapshot::sessions [file normalize $path]]} {set source [file normalize $path]}
-    array unset form
-    if {!$reset && [dict exists $prefs $source]} {array set form [dict get $prefs $source]}
-    array set form [list mode save path $path]
+    foreach key [array names form] {
+        if {$key ne "path"} {unset form($key)}
+    }
+    if {!$reset && [dict exists $prefs $source]} {
+        array set form [dict remove [dict get $prefs $source] path]
+    }
+    set form(mode) save
     foreach {k v} {validate 0 note {}} {default_field $k $v}
     set a {}
     if {$source ne "" && ![catch {::portable_snapshot::association $source} found]} {set a $found}
@@ -322,7 +326,9 @@ proc ::portable_ui::save_form {reset} {
     flag $adv.validate validate "Verify saved trajectories (takes longer)"
     ttk::label $adv.validationSpace -wraplength 320
     pack configure $adv.validate -side left
-    trace add variable form(path) write ::portable_ui::destination_changed
+    if {[list write ::portable_ui::destination_changed] ni [trace info variable form(path)]} {
+        trace add variable form(path) write ::portable_ui::destination_changed
+    }
     destination_actions
     update_controls
 }
@@ -364,9 +370,17 @@ proc ::portable_ui::pick {m} {
     schedule
 }
 
-# Handle typed, pasted and browsed paths immediately, deferring the estimate.
+# Rebuild options for a different associated bundle. Keep the current source
+# when choosing an independent destination. Defer recalculating the estimate.
 # Tcl supplies the traced variable name, index and operation, which are unused.
 proc ::portable_ui::destination_changed {name index operation} {
+    variable form
+    variable source
+    set destination [file normalize $form(path)]
+    if {$destination ne $source && [dict exists $::portable_snapshot::sessions $destination]} {
+        save_form 0
+        return
+    }
     destination_actions
     update_controls
 }
