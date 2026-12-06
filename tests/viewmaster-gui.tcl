@@ -296,12 +296,16 @@ if {[catch {
     $menu invoke "Save Bundle…"
     set body $::portable_ui::body
     check {$::portable_ui::source eq [file normalize $root/copy]}
+    $body.meta.note insert end "Draft for copy"
+    set ::portable_ui::form(frames,$protein) All
     set ::portable_ui::form(path) $root/scene
     check {$::portable_ui::source eq [file normalize $root/scene]}
     check {[$body.meta.note get 1.0 end-1c] eq "Editable scene\nSecond line"}
     check {[winfo exists $body.table.actionm1]}
     set ::portable_ui::form(path) $root/copy
     check {$::portable_ui::source eq [file normalize $root/copy]}
+    check {[string match {*Draft for copy} [$body.meta.note get 1.0 end-1c]]}
+    check {$::portable_ui::form(frames,$protein) eq "All"}
     ::portable_ui::close_dialog
     portable_save $root/copy -overwrite on -views all -reuse $protein -remove m1
     set copy [::portable_format::validate_configuration_records $root/copy]

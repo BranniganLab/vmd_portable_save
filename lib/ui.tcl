@@ -100,6 +100,8 @@ proc ::portable_ui::close_dialog {} {
     after cancel $timer
     foreach img $photos {catch {image delete $img}}
     set photos {}
+    variable drafts
+    set drafts {}
     destroy .portableBundle
 }
 
@@ -218,6 +220,7 @@ proc ::portable_ui::save_form {reset {preserve 0}} {
     variable source
     variable rows
     variable suspended
+    variable drafts
     set draft {}
     if {$preserve} {
         set draft [dict replace [array get form] note [$body.meta.note get 1.0 end-1c]]
@@ -229,13 +232,16 @@ proc ::portable_ui::save_form {reset {preserve 0}} {
         set source $::portable_snapshot::latest
         if {[dict exists $::portable_snapshot::sessions [file normalize $path]]} {set source [file normalize $path]}
     }
+    if {!$reset && !$preserve && [dict exists $drafts $source]} {
+        set draft [dict get $drafts $source]
+    }
     foreach key [array names form] {
         if {$key ne "path"} {unset form($key)}
     }
     if {!$reset && [dict exists $prefs $source]} {
         array set form [dict remove [dict get $prefs $source] path]
     }
-    if {$preserve} {array set form [dict remove $draft path]}
+    if {$draft ne ""} {array set form [dict remove $draft path]}
     set form(mode) save
     foreach {k v} {validate 0 note {}} {default_field $k $v}
     set a {}
@@ -245,7 +251,7 @@ proc ::portable_ui::save_form {reset {preserve 0}} {
     set rows {}
     if {$a ne ""} {
         set manifest [::portable_format::read_data $source/manifest.tcldata]
-        if {!$preserve} {set form(note) [bundle_note $manifest]}
+        if {$draft eq ""} {set form(note) [bundle_note $manifest]}
         dict for {id row} [dict get $a rows] {
             set m [dict get $row live]
             if {$m eq ""} {
@@ -387,6 +393,12 @@ proc ::portable_ui::destination_changed {name index operation} {
     variable source
     set destination [file normalize $form(path)]
     if {$destination ne $source && [dict exists $::portable_snapshot::sessions $destination]} {
+        variable body
+        variable drafts
+        variable suspended
+        set draft [dict replace [array get form] note [$body.meta.note get 1.0 end-1c]]
+        dict for {m ignored} $suspended {dict set draft action,$m "Views only"}
+        dict set drafts $source $draft
         save_form 0
         return
     }
