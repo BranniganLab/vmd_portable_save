@@ -119,11 +119,24 @@ if {[catch {
     check {[dict get [::portable_ui::refresh_save_controls_and_get_args] -views] eq "all"}
     $body.meta.note insert end "\nUnsaved edit"
     set extra [mol new tests/fixtures/three-atom.psf waitfor all]
-    ::portable_ui::refresh
+    wait_for_bundle_dialog
     check {[winfo exists $body.table.size$extra]}
+    mol addfile tests/fixtures/three-atom.dcd waitfor all molid $extra
+    wait_for_bundle_dialog
+    $body.table.frames$extra current 1
+    event generate $body.table.frames$extra <<ComboboxSelected>>
+    wait_for_bundle_dialog
+    set previousSize [$body.table.size$extra cget -text]
+    set count [molinfo $extra get numframes]
+    animate dup $extra
+    wait_for_bundle_dialog
+    incr count
+    check {[$body.table.frames$extra get] eq "All $count frames"}
+    check {[$body.table.size$extra cget -text] ne $previousSize &&
+        [string match "*($count frames)" [$body.table.size$extra cget -text]]}
     check {[.portableBundle.foot.go instate !disabled]}
     mol delete $extra
-    ::portable_ui::refresh
+    wait_for_bundle_dialog
     check {![winfo exists $body.table.size$extra]}
     check {[$body.meta.note get 1.0 end-1c] eq "Previous title\n\nPrevious description\nUnsaved edit"}
     set table $body.table
@@ -257,6 +270,7 @@ if {[catch {
     $body.meta.note insert end "Editable scene\nSecond line"
     .portableBundle.foot.go invoke
     if {[winfo exists .portableBundle]} {error $::messageBox}
+    check {![llength [lsearch -all -inline -glob [lmap timer [after info] {after info $timer}] {*::portable_ui::watch_save_scene*}]]}
     check {[string match {*Save timings (seconds)*} $::messageBox]}
     check {$::calls(validate_configuration_records) > 0}
     foreach op {capture_views validate_configuration_records} {

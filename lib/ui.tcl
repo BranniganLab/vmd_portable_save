@@ -87,7 +87,7 @@ namespace eval ::portable_ui {
     variable prefs
     if {![info exists prefs]} {set prefs {}}
     variable timer {}
-    variable loadTimer {}
+    variable sceneTimer {}
     variable photos {}
     variable running 0
 }
@@ -103,11 +103,11 @@ proc ::portable_ui::close_dialog {} {
     variable timer
     variable photos
     variable running
-    variable loadTimer
+    variable sceneTimer
     variable form
     if {$running} return
     after cancel $timer
-    after cancel $loadTimer
+    after cancel $sceneTimer
     trace remove variable form(path) write ::portable_ui::schedule
     foreach img $photos {catch {image delete $img}}
     set photos {}
@@ -156,6 +156,7 @@ proc ::portable_ui::open {mode} {
     variable form
     variable body
     variable running
+    variable sceneTimer
     if {$running} return
     close_dialog
     array unset form
@@ -186,7 +187,11 @@ proc ::portable_ui::open {mode} {
         trace add variable form(path) write ::portable_ui::schedule
     }
     refresh
-    if {$mode eq "load"} {watch_load_eligibility}
+    if {$mode eq "load"} {
+        watch_load_eligibility
+    } else {
+        set sceneTimer [after 200 [list ::portable_ui::watch_save_scene [save_scene_counts]]]
+    }
 }
 
 # Add a bound boolean control and refresh estimates when it changes.
@@ -610,6 +615,29 @@ proc ::portable_ui::show_save_estimate {estimate options} {
     set summary [join $messages \n]
 }
 
+# Return molecule IDs and frame counts without capturing views or coordinates.
+proc ::portable_ui::save_scene_counts {} {
+    set counts {}
+    foreach m [molinfo list] {
+        dict set counts $m [molinfo $m get numframes]
+    }
+    return $counts
+}
+
+# Debounce preview updates when molecule membership or frame counts change.
+# The dialog cancels this timer on close or mode change.
+proc ::portable_ui::watch_save_scene {previous} {
+    variable sceneTimer
+    variable running
+    if {![winfo exists .portableBundle]} return
+    if {!$running} {
+        set current [save_scene_counts]
+        if {$current ne $previous} {schedule}
+        set previous $current
+    }
+    set sceneTimer [after 200 [list ::portable_ui::watch_save_scene $previous]]
+}
+
 # Reconcile molecule rows and trajectory lengths with the live session.
 proc ::portable_ui::refresh_molecule_rows {} {
     variable rows
@@ -878,10 +906,10 @@ proc ::portable_ui::update_load_eligibility {} {
 # Recheck live load eligibility while the dialog is open, without rebuilding
 # the preview. The dialog cancels this timer on close or mode change.
 proc ::portable_ui::watch_load_eligibility {} {
-    variable loadTimer
+    variable sceneTimer
     variable loadError
     variable running
     if {![winfo exists .portableBundle]} return
     if {!$running && [info exists loadError]} {update_load_eligibility}
-    set loadTimer [after 200 ::portable_ui::watch_load_eligibility]
+    set sceneTimer [after 200 ::portable_ui::watch_load_eligibility]
 }
