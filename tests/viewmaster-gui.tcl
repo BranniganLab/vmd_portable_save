@@ -48,6 +48,32 @@ if {[catch {
     check {[winfo ismapped $body.meta.e] && [winfo ismapped $body.meta.d]}
     check {[winfo ismapped $body.advanced.validate] && !$::portable_ui::form(validate)}
     check {$::portable_ui::form(current)}
+    set table $body.table
+    check {![winfo exists $body.tools]}
+    $table.frames$m current 1
+    event generate $table.frames$m <<ComboboxSelected>>
+    ::portable_ui::refresh
+    check {[$table.frames$m get] eq "All 3 frames"}
+    check {[winfo manager $table.range$m] eq ""}
+    $table.frames$m current 2
+    event generate $table.frames$m <<ComboboxSelected>>
+    ::portable_ui::refresh
+    check {[winfo manager $table.range$m.first] eq "pack"}
+    check {[winfo manager $table.range$m.last] eq ""}
+    $table.frames$m current 3
+    event generate $table.frames$m <<ComboboxSelected>>
+    ::portable_ui::refresh
+    check {[winfo manager $table.range$m.last] eq "pack"}
+    check {[winfo manager $table.range$m.skip] eq "pack"}
+    check {[$table.top$m.menu entrycget end -label] eq "Choose file…"}
+    rename tk_getOpenFile originalFilePicker
+    # Return a known topology when the menu opens the chooser.
+    proc tk_getOpenFile {args} {return [file normalize tests/fixtures/three-atom.psf]}
+    $table.top$m.menu invoke end
+    ::portable_ui::refresh
+    check {[$table.top$m cget -text] eq "three-atom.psf"}
+    rename tk_getOpenFile {}
+    rename originalFilePicker tk_getOpenFile
     ::portable_ui::bulk reuse
     ::portable_ui::refresh
     check {$::portable_ui::form(action,$m) eq "Reuse"}

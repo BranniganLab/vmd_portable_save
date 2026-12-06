@@ -227,18 +227,24 @@ proc ::portable_ui::save_form {reset} {
     foreach child [winfo children $body] {destroy $child}
     flag $body.current current "Include current view"
     pack [ttk::label $body.label -text Molecules] -anchor w -pady 6
-    set tools [ttk::frame $body.tools]
-    pack $tools -fill x
-    foreach {key label} {reuse {Reuse all eligible} save {Save all} apply {Apply first molecule’s frame selection to all}} {
-        pack [ttk::button $tools.$key -text $label -command [list ::portable_ui::bulk $key]] -side left -padx 3
+    set liveIDs [molinfo list]
+    if {[llength $liveIDs] > 1} {
+        set tools [ttk::frame $body.tools]
+        pack $tools -fill x
+        foreach {key label} {reuse {Reuse all eligible} save {Save all} apply {Apply first row’s frames to all}} {
+            if {$key eq "reuse" && ![dict size $linked]} continue
+            pack [ttk::button $tools.$key -text $label -command [list ::portable_ui::bulk $key]] -side left -padx 3
+        }
     }
     set t [ttk::frame $body.table]
     pack $t -fill x -pady 6
     set col 0
-    foreach label {ID Molecule Action Available Frames {Index or first / last / stride} Topology {To write}} {
-        grid [ttk::label $t.h$col -text $label] -row 0 -column $col -sticky w -padx 3
+    foreach label {Molecule Action Frames Topology {To write}} {
+        grid [ttk::label $t.h$col -text $label] -row 0 -column $col -sticky w -padx 5
         incr col
     }
+    grid columnconfigure $t 0 -weight 1
+    grid columnconfigure $t 4 -minsize 125
     set r 0
     dict for {m data} $rows {
         incr r
@@ -246,31 +252,42 @@ proc ::portable_ui::save_form {reset} {
         default_field action,$m [lindex $actions 0]
         if {$form(action,$m) ni $actions} {set form(action,$m) [lindex $actions 0]}
         set live [string is integer -strict $m]
-        set count Existing
-        if {$live} {set count [molinfo $m get numframes]}
-        foreach {col key value} [list 0 id $m 1 name $name 3 count $count 7 size —] {
-            grid [ttk::label $t.$key$m -text $value] -row $r -column $col -sticky w -padx 3
-        }
-        $t.name$m configure -width 16
-        grid [choice $t.action$m action,$m $actions 7] -row $r -column 2
+        set caption [expr {$live ? "$m  $name" : "$name (bundle only)"}]
+        grid [ttk::label $t.name$m -text $caption -wraplength 260] -row $r -column 0 -sticky w -padx 5
+        grid [choice $t.action$m action,$m $actions 8] -row $r -column 1 -sticky w -padx 5
+        grid [ttk::label $t.size$m -text —] -row $r -column 4 -sticky w -padx 5
         if {!$live} continue
         foreach {key value} {frames Required first 0 last last skip 1 file {}} {default_field $key,$m $value}
         set candidates [::portable_snapshot::topologies $m {psf parm7 tpr}]
         default_field topology,$m [expr {[llength $candidates] == 1 ? "Auto" : "None"}]
-        if {$form(topology,$m) eq "File" && ![file readable $form(file,$m)]} {set form(topology,$m) None}
-        grid [choice $t.frames$m frames,$m {Required All Single Range} 9] -row $r -column 4
+        if {($form(topology,$m) eq "File" && ![file readable $form(file,$m)]) ||
+            ($form(topology,$m) eq "Auto" && [llength $candidates] != 1)} {set form(topology,$m) None}
+        set count [molinfo $m get numframes]
+        set labels [list "Required by views" "All $count frames" "Single frame" Range]
+        grid [ttk::combobox $t.frames$m -values $labels -width 18 -state readonly] -row $r -column 2 -sticky w -padx 5
+        bind $t.frames$m <<ComboboxSelected>> [list ::portable_ui::choose_frames $m $t.frames$m]
+        grid [ttk::menubutton $t.top$m -menu $t.top$m.menu -width 18] -row $r -column 3 -sticky w -padx 5
+        set menu [menu $t.top$m.menu -tearoff 0]
+        $menu add radiobutton -label None -value None -variable ::portable_ui::form(topology,$m) -command ::portable_ui::schedule
+        if {[llength $candidates] == 1} {
+            $menu add radiobutton -label [file tail [lindex $candidates 0]] -value Auto \
+                -variable ::portable_ui::form(topology,$m) -command ::portable_ui::schedule
+        }
+        if {[file readable $form(file,$m)]} {
+            $menu add radiobutton -label [file tail $form(file,$m)] -value File \
+                -variable ::portable_ui::form(topology,$m) -command ::portable_ui::schedule
+        }
+        $menu add command -label "Choose file…" -command [list ::portable_ui::pick $m]
+        incr r
         set f [ttk::frame $t.range$m]
-        grid $f -row $r -column 5
-        foreach k {first last skip} {
-            pack [ttk::entry $f.$k -width 5 -textvariable ::portable_ui::form($k,$m)] -side left
+        grid $f -row $r -column 2 -columnspan 3 -sticky w -padx 5
+        foreach {k label} {first First last Last skip Stride} {
+            ttk::label $f.label$k -text $label
+            ttk::entry $f.$k -width 6 -textvariable ::portable_ui::form($k,$m)
             bind $f.$k <KeyRelease> ::portable_ui::schedule
         }
-        set p [ttk::frame $t.top$m]
-        grid $p -row $r -column 6
-        pack [choice $p.choice topology,$m {Auto None File} 7] -side left
-        pack [ttk::button $p.pick -text … -width 2 -command [list ::portable_ui::pick $m]] -side left
         incr r
-        grid [ttk::label $t.detail$m -wraplength 660] -row $r -column 1 -columnspan 7 -sticky w
+        grid [ttk::label $t.detail$m -wraplength 640] -row $r -column 2 -columnspan 3 -sticky w -padx 5
     }
     pack [ttk::label $body.notice -wraplength 800] -anchor w
     set meta [group $body.meta "Scene metadata (optional)"]
@@ -286,11 +303,41 @@ proc ::portable_ui::save_form {reset} {
     schedule
 }
 
+# Translate the readable frame label to the saved selection mode.
+proc ::portable_ui::choose_frames {m widget} {
+    variable form
+    set form(frames,$m) [lindex {Required All Single Range} [$widget current]]
+    schedule
+}
+
+# Show only the frame fields needed by the selected mode.
+proc ::portable_ui::frame_inputs {frame mode} {
+    foreach k {first last skip} {pack forget $frame.label$k $frame.$k}
+    if {$mode ni {Single Range}} {grid remove $frame; return}
+    grid $frame
+    $frame.labelfirst configure -text [expr {$mode eq "Single" ? "Frame index" : "First"}]
+    set fields [expr {$mode eq "Single" ? "first" : "first last skip"}]
+    foreach k $fields {pack $frame.label$k $frame.$k -side left -padx 3}
+}
+
 # Choose an explicit topology file for a single live molecule.
 proc ::portable_ui::pick {m} {
     variable form
+    variable body
     set path [tk_getOpenFile -parent .portableBundle -filetypes {{{Topology files} {.psf .parm7 .prmtop .tpr}}}]
-    if {$path ne ""} {set form(topology,$m) File; set form(file,$m) $path; schedule}
+    if {$path eq ""} return
+    set menu $body.table.top$m.menu
+    set index [$menu index end]
+    if {$index > 0 && [$menu type [expr {$index-1}]] eq "radiobutton" &&
+        [$menu entrycget [expr {$index-1}] -value] eq "File"} {
+        $menu delete [expr {$index-1}]
+        incr index -1
+    }
+    $menu insert $index radiobutton -label [file tail $path] -value File \
+        -variable ::portable_ui::form(topology,$m) -command ::portable_ui::schedule
+    set form(topology,$m) File
+    set form(file,$m) $path
+    schedule
 }
 
 # Apply a bulk action to eligible live rows without touching bundle-only choices.
@@ -342,18 +389,25 @@ proc ::portable_ui::save_args {} {
         if {$action eq "Remove"} {lappend remove $m; continue}
         set saving [expr {$action eq "Save"}]
         set mode $form(frames,$m)
-        foreach w [list $t.frames$m $t.top$m.choice] {
-            $w configure -state [expr {$saving ? "readonly" : "disabled"}]
+        if {$saving} {
+            $t.frames$m configure -state readonly
+            $t.frames$m current [lsearch -exact {Required All Single Range} $mode]
+            $t.top$m configure -state normal
+        } else {
+            $t.frames$m configure -state normal
+            $t.frames$m set Existing
+            $t.frames$m configure -state disabled
+            $t.top$m configure -text Existing -state disabled
         }
-        $t.top$m.pick configure -state [expr {$saving ? "normal" : "disabled"}]
-        foreach k {first last skip} {
-            set enabled [expr {$saving && ($mode eq "Range" || ($mode eq "Single" && $k eq "first"))}]
-            $t.range$m.$k configure -state [expr {$enabled ? "normal" : "disabled"}]
+        frame_inputs $t.range$m [expr {$saving ? $mode : ""}]
+        grid remove $t.detail$m
+        if {$m ni $included} {
+            $t.detail$m configure -text "Outside the exported views"
+            grid $t.detail$m
+            continue
         }
-        if {$m ni $included} {$t.detail$m configure -text "Outside the exported views"; continue}
         if {!$saving} {
             lappend reuse $m
-            $t.detail$m configure -text "Existing frames and topology"
             continue
         }
         switch $mode {
@@ -364,21 +418,22 @@ proc ::portable_ui::save_args {} {
         }
         set paths [::portable_snapshot::topologies $m {psf parm7 tpr}]
         set note {}
+        set topologyLabel None
         switch $form(topology,$m) {
             None {
                 dict set topology $m none
                 if {[llength $paths] > 1} {set note "Multiple candidate topologies. None selected."}
             }
             Auto {
-                if {[llength $paths] == 1} {set note [lindex $paths 0]} else {set note "No unique topology. Choose a file to include one."}
+                if {[llength $paths] == 1} {set topologyLabel [file tail [lindex $paths 0]]} else {set note "No unique topology. Choose a file to include one."}
             }
             File {
-                set note $form(file,$m)
-                if {$note eq ""} {error "Choose a topology file for molecule $m using the … button."}
-                dict set topology $m $note
+                set topologyLabel [file tail $form(file,$m)]
+                dict set topology $m $form(file,$m)
             }
         }
-        $t.detail$m configure -text $note
+        $t.top$m configure -text $topologyLabel
+        if {$note ne ""} {$t.detail$m configure -text $note; grid $t.detail$m}
     }
     $body.notice configure -text [expr {[llength $reuse] ? "Reuse preserves previously saved molecular data. Choose Save to include coordinate changes." : ""}]
     return [concat $args [list -frames $frames -topology $topology -reuse $reuse -retain $retain -remove $remove]]
