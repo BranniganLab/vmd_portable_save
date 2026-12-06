@@ -368,6 +368,9 @@ if {[catch {
         ::portable_ui::refresh
         update idletasks
     }
+    check {[$preview.noteHeading cget -text] eq "Note"}
+    check {[winfo y $preview.noteHeading] < [winfo y $preview.note] &&
+        [winfo y $preview.note] < [winfo y $preview.moleculeHeading]}
     check {[$preview.note cget -text] eq "Editable scene\nSecond line"}
     check {[$preview.moleculeHeading cget -text] eq "Molecules"}
     check {[regexp {^three-atom\.psf \(\d+ frames?\)$} [$preview.m1 cget -text]]}

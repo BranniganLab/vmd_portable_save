@@ -779,8 +779,9 @@ proc ::portable_ui::preview {} {
     if {$root eq ""} {error "Choose a bundle directory."}
     set data [::portable_format::bundle_preview $root]
     set note [dict get $data note]
-    if {$note ne ""} {
-        pack [ttk::label $p.note -text $note -wraplength 310 -justify left] -anchor w -pady 3
+    if {[string trim $note] ne ""} {
+        pack [ttk::label $p.noteHeading -text Note] -pady {4 0}
+        pack [ttk::label $p.note -text $note -wraplength 310 -justify left] -anchor w -pady {3 8}
     }
     set molecules [dict get $data molecules]
     if {[dict size $molecules]} {
