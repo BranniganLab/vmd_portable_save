@@ -30,8 +30,17 @@ proc ::portable_snapshot::signature {root} {
 proc ::portable_snapshot::associate {root rows views} {
     variable sessions
     variable latest
-    set latest [file normalize $root]
-    dict set sessions $latest [dict create root $latest signature [signature $latest] rows $rows views $views]
+    set root [file normalize $root]
+    dict set sessions $root [dict create root $root signature [signature $root] rows $rows views $views]
+    set latest $root
+}
+
+# Discard an association after publication if registration could not complete.
+proc ::portable_snapshot::forget_bundle {root} {
+    variable sessions
+    variable latest
+    dict unset sessions $root
+    if {$latest eq $root} {set latest {}}
 }
 
 # Register loaded frames in their new local order, independent of the original source indices.

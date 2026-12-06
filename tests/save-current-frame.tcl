@@ -139,6 +139,24 @@ proc check_current_frame {folder} {
     assert {[file exists $full/molecules/m1/trajectory.dcd]}
     portable_save $full -overwrite on -reuse $source -remove m1
     assert {![file exists $full/molecules/m1]}
+    rename ::portable_snapshot::saved ::portable_snapshot::actual_saved
+    # Simulate a registration failure after publication and record lock ownership.
+    proc ::portable_snapshot::saved {root scene} {
+        set ::registrationLocked [file exists [file dirname $root]/.[file tail $root].portable-save.lock]
+        error "Simulated registration failure"
+    }
+    try {
+        set result [portable_save $full -overwrite on -reuse $source -result dict]
+        assert {$::registrationLocked}
+        assert {[file isfile $full/manifest.tcldata]}
+        assert {![file exists $folder/.full.portable-save.lock]}
+        assert {[dict get [lindex [dict get $result diagnostics] end] code] eq "ASSOCIATION"}
+        assert {[::portable_snapshot::association $full] eq ""}
+    } finally {
+        rename ::portable_snapshot::saved {}
+        rename ::portable_snapshot::actual_saved ::portable_snapshot::saved
+        unset ::registrationLocked
+    }
     set single [file join $folder single]
     portable_save $single -validate 1
     assert {[molinfo $source get frame] == 1}

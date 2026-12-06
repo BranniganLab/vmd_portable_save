@@ -890,6 +890,11 @@ proc ::portable_snapshot::save_configuration {directory options seen {approval {
         set exists [::portable_snapshot::check_destination $destination $overwrite]
         set diagnostics [concat $diagnostics \
             [::portable_snapshot::publish $stage $destination $exists]]
+        if {[catch {saved $destination $snapshot} reason]} {
+            forget_bundle $destination
+            lappend diagnostics [dict create code ASSOCIATION action warn \
+                message "Bundle saved, but reuse could not be registered for this session: $reason"]
+        }
     } on error {message options} {
         if {[lindex [dict get $options -errorcode] 0] eq "PORTABLE_SNAPSHOT"} {
             return -options $options $message
@@ -901,7 +906,6 @@ proc ::portable_snapshot::save_configuration {directory options seen {approval {
         }
         file delete -- $lock
     }
-    saved $destination $snapshot
     set views [dict keys [dict get $snapshot views]]
     set result [dict create directory $destination views $views diagnostics $diagnostics]
     if {$timing} {
