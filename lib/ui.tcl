@@ -293,8 +293,12 @@ proc ::portable_ui::save_form {reset} {
         grid [ttk::label $t.detail$m -wraplength 640] -row $r -column 2 -columnspan 3 -sticky w -padx 5
     }
     pack [ttk::label $body.notice -wraplength 800] -anchor w
-    set sizes [group $body.sizes "Bundle size"]
-    pack [ttk::label $sizes.overview -justify left] -anchor w
+    pack [ttk::separator $body.rule] -fill x -pady 5
+    set sizes [ttk::frame $body.sizes]
+    pack $sizes -fill x -pady {0 8}
+    foreach key {write existing final free} {
+        pack [ttk::label $sizes.$key] -side left -expand 1 -anchor w -padx 5
+    }
     set meta [group $body.meta "Scene metadata (optional)"]
     pack [ttk::label $meta.title -text Title] -anchor w
     pack [ttk::entry $meta.e -textvariable ::portable_ui::form(title)] -fill x
@@ -454,7 +458,9 @@ proc ::portable_ui::show_save_estimate {estimate} {
     variable body
     variable form
     variable summary
-    $body.sizes.overview configure -text [::portable_snapshot::size_overview $estimate]
+    foreach key {write existing final free} label {{Est. to write} {Current bundle} {Est. after save} {Disk free}} {
+        $body.sizes.$key configure -text "$label  [::portable_snapshot::human [dict get $estimate $key]]"
+    }
     set messages [lmap diagnostic [dict get $estimate diagnostics] {dict get $diagnostic message}]
     if {$form(validate)} {
         set bytes [::portable_snapshot::human [dict get $estimate validationBytes]]
@@ -483,7 +489,7 @@ proc ::portable_ui::refresh {} {
             set destination [expr {[file exists $form(path)/manifest.tcldata] ? "Update existing bundle" : "Create a new bundle"}]
         }
         .portableBundle.destination configure -text $destination
-        $body.sizes.overview configure -text {}
+        foreach key {write existing final free} {$body.sizes.$key configure -text {}}
         pack forget $body.advanced.validationSpace
     }
     if {[catch {

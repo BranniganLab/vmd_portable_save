@@ -87,7 +87,16 @@ if {[catch {
     ::portable_ui::refresh
     check {[.portableBundle.destination cget -text] eq "Update existing bundle"}
     check {[lsearch -exact [pack slaves $body] $body.sizes] < [lsearch -exact [pack slaves $body] $body.meta]}
-    check {[string match {Estimated data to write*Existing bundle size*Estimated bundle size after save*Available disk space*} [$body.sizes.overview cget -text]]}
+    update idletasks
+    set right 0
+    foreach key {write existing final free} label {{Est. to write} {Current bundle} {Est. after save} {Disk free}} {
+        set cell $body.sizes.$key
+        check {[string match "$label  *" [$cell cget -text]]}
+        check {[winfo y $cell] == [winfo y $body.sizes.write]}
+        check {[winfo x $cell] >= $right && [winfo width $cell] >= [winfo reqwidth $cell]}
+        set right [expr {[winfo x $cell] + [winfo width $cell]}]
+    }
+    check {$right <= [winfo width $body.sizes]}
     check {[winfo manager $body.advanced.validationSpace] eq ""}
     $body.advanced.validate invoke
     ::portable_ui::refresh
