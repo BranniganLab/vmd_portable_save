@@ -7,8 +7,8 @@ Feature: restore
     Then all saved entries are editable, ordered and share loaded molecules without duplicating the live view or triggering autosave
 
   Scenario: I request restoration in a nonempty session
-    Given an empty graphical session
-    When I request restoration in a nonempty session
+    Given a graphical session with molecules already loaded
+    When I request ViewMaster restoration
     Then the session is unchanged
 
   Scenario: I use ordinary console loading

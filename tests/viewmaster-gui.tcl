@@ -13,6 +13,78 @@ proc wait_for_bundle_dialog {} {
         unset -nocomplain ::bundleDialogReady
     }
 }
+# Compare the requested viewport height with the content and screen-based cap.
+proc check_bundle_viewport_height {canvas content} {
+    set cap [expr {max(1, min(480, [winfo screenheight $canvas] - 350))}]
+    check {[$canvas cget -height] == min([winfo height $content], $cap)}
+}
+
+# Restore an editable view from a private bundle copy with a stored PNG, a
+# missing PNG, and a damaged PNG whose screenshot fallback also fails.
+proc check_thumbnail_restore {source bundle entry} {
+    file copy -- $source $bundle
+    set path $bundle/[dict get $entry thumbnail]
+    set photo [image create photo -width 13 -height 9]
+    try {
+        $photo put #123456 -to 0 0 13 9
+        $photo write $path -format png
+    } finally {image delete $photo}
+
+    set autosave $::ViewMaster::autosave
+    rename ::ViewMaster::save_screenshot ::ViewMaster::actual_save_screenshot
+    # Count fallback calls and give successful captures a recognizable image.
+    proc ::ViewMaster::save_screenshot {} {
+        incr ::thumbnailFallbackCalls
+        if {$::rejectThumbnailCapture} {error "Injected screenshot failure"}
+        set photo [image create photo -width 11 -height 7]
+        $photo put #abcdef -to 0 0 11 7
+        return $photo
+    }
+    try {
+        foreach mode {stored missing damaged} expectedCalls {0 1 1} {
+            if {$mode eq "missing"} {file delete -- $path}
+            if {$mode eq "damaged"} {
+                set channel [open $path w]
+                try {puts $channel "This file is not a PNG."} finally {close $channel}
+            }
+            set ::thumbnailFallbackCalls 0
+            set ::rejectThumbnailCapture [expr {$mode eq "damaged"}]
+            check {![llength [molinfo list]] && ![llength $::ViewMaster::viewlist]}
+            set result [portable_load $bundle -viewmaster on -result dict]
+            check {$::ViewMaster::autosave eq $autosave}
+            check {$::thumbnailFallbackCalls == $expectedCalls}
+            check {[llength $::ViewMaster::viewlist] == 1}
+            set id [lindex $::ViewMaster::viewlist 0]
+            set image $::ViewMaster::states($id,thumb)
+            set reports [lsearch -all -inline -glob [dict get $result diagnostics] {code THUMBNAIL *}]
+            switch -- $mode {
+                stored {
+                    check {[image width $image] == 13 && [image height $image] == 9}
+                    check {[$image get 0 0] eq {18 52 86} && $reports eq ""}
+                }
+                missing {
+                    check {[image width $image] == 11 && [image height $image] == 7}
+                    check {[$image get 0 0] eq {171 205 239} && $reports eq ""}
+                }
+                damaged {
+                    check {[image width $image] == 50 && [image height $image] == 50}
+                    set gray [lmap component [winfo rgb . gray] {expr {$component / 257}}]
+                    check {[$image get 0 0] eq $gray}
+                    check {[llength $reports] == 1 && [dict get [lindex $reports 0] subject] eq [dict get $entry id]}
+                }
+            }
+            set ::ViewMaster::autosave 0
+            ::ViewMaster::do_delete $id
+            set ::ViewMaster::autosave $autosave
+            mol delete all
+        }
+    } finally {
+        set ::ViewMaster::autosave $autosave
+        unset -nocomplain ::thumbnailFallbackCalls ::rejectThumbnailCapture
+        rename ::ViewMaster::save_screenshot {}
+        rename ::ViewMaster::actual_save_screenshot ::ViewMaster::save_screenshot
+    }
+}
 set ch [file tempfile root]
 close $ch
 file delete $root
@@ -102,7 +174,7 @@ if {[catch {
     check {![winfo exists $body.label]}
     check {[$body.meta.label cget -text] eq "Note (optional)"}
     check {[$body.meta.note get 1.0 end-1c] eq "Previous title\n\nPrevious description"}
-    check {[winfo height [winfo parent $body]] == [winfo height $body]}
+    check_bundle_viewport_height [winfo parent $body] $body
     check {[winfo viewable .portableBundle.foot.go]}
     pack [ttk::frame $body.extraRows -height 600] -fill x
     update idletasks
@@ -112,7 +184,7 @@ if {[catch {
     check {[winfo viewable .portableBundle.foot.go]}
     destroy $body.extraRows
     update idletasks
-    check {[winfo height $canvas] == [winfo height $body]}
+    check_bundle_viewport_height $canvas $body
     check {[winfo ismapped $body.meta.note]}
     check {[winfo ismapped $body.advanced.validate] && !$::portable_ui::form(validate)}
     check {![winfo exists $body.views]}
@@ -284,17 +356,13 @@ if {[catch {
     check {[dict get [lindex [dict get $bundle catalog] 0] thumbnail] eq "views/v0.png"}
     set entry [lindex [dict get $bundle catalog] 1]
     check {[dict exists $entry thumbnail]}
-    set image [::portable_viewmaster::read_thumbnail $root/scene $entry]
-    check {[image width $image] > 0}
-    image delete $image
-    file delete $root/scene/[dict get $entry thumbnail]
-    ::portable_format::validate_configuration_records $root/scene
     check {[catch {portable_load $root/scene -viewmaster on}]}
     ::ViewMaster::do_delete $id
     mol delete all
     # Discard pending autosaves from edits made before this load test.
     after cancel $::ViewMaster::save_after_id
     file delete $root/native.vmd
+    check_thumbnail_restore $root/scene $root/thumbnail-restore $entry
     atomselect delmacro bundleonlymacro
     atomselect macro existingtestmacro protein
     material delete BundleOnlyMaterial
@@ -408,7 +476,7 @@ if {[catch {
     check {![winfo exists $body.controls.timing]}
     check {[winfo ismapped $body.controls.best]}
     check {[winfo rooty $body.controls.best] < [winfo rooty $preview.moleculeHeading]}
-    check {[winfo height $canvas] == [winfo height $preview]}
+    check_bundle_viewport_height $canvas $preview
     pack [ttk::frame $preview.extraRows -height 600] -fill x
     update idletasks
     check {[lindex [$canvas yview] 1] < 1.0}
