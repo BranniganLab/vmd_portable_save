@@ -345,6 +345,7 @@ if {[catch {
     set canvas $body.right.viewport.c
     set preview $canvas.body
     check {[$body.right.heading cget -text] eq "Bundle preview"}
+    check {[$preview.v0 cget -text] eq "View at save time"}
     check {[$preview.note cget -text] eq "Editable scene\nSecond line"}
     check {![winfo exists $preview.m] && ![winfo exists $preview.v] && ![winfo exists $body.advanced]}
     check {[winfo ismapped $body.controls.timing]}

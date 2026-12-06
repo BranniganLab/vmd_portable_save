@@ -799,8 +799,12 @@ proc ::portable_ui::preview {} {
             set img [::portable_viewmaster::decode_thumbnail [dict get $entry thumbnailPath]]
             if {$img ne ""} {lappend photos $img}
         }
+        set label [dict get $entry id]
+        if {$label eq "current"} {set label "View at save time"}
+        set note [dict get $entry note]
+        if {$note ne ""} {append label "    $note"}
         pack [ttk::label $p.v$i -image $img -compound left -wraplength 270 \
-            -text "[dict get $entry id]    [dict get $entry note]"] -anchor w -pady 3
+            -text $label] -anchor w -pady 3
         incr i
     }
     if {[llength [molinfo list]] || [llength $::ViewMaster::viewlist]} {
