@@ -40,13 +40,13 @@ if {[catch {
     check {$before eq [::portable_snapshot::signature $root/scene]}
     $menu invoke "Save Bundle…"
     update
-    set advanced $::portable_ui::body.advanced
-    check {[winfo manager $advanced.content] eq "pack"}
-    $advanced.b invoke
-    check {[winfo manager $advanced.content] eq ""}
-    $advanced.b invoke
-    check {[winfo manager $advanced.content] eq "pack"}
+    set body $::portable_ui::body
+    check {[winfo manager $body.advanced] eq "pack"}
+    check {[winfo ismapped $body.advanced.timing]}
+    check {!$::portable_ui::form(timing)}
     check {[winfo exists .portableBundle]}
+    check {[winfo ismapped $body.meta.e] && [winfo ismapped $body.meta.d]}
+    check {[winfo ismapped $body.advanced.validate] && !$::portable_ui::form(validate)}
     check {$::portable_ui::form(current)}
     ::portable_ui::bulk reuse
     ::portable_ui::refresh
@@ -84,12 +84,10 @@ if {[catch {
     set ::portable_common::observer {}
     $menu invoke "Load Bundle…"
     update
-    set advanced $::portable_ui::body.advanced
-    check {[winfo manager $advanced.content] eq "pack"}
-    $advanced.b invoke
-    check {[winfo manager $advanced.content] eq ""}
-    $advanced.b invoke
-    check {[winfo manager $advanced.content] eq "pack"}
+    set body $::portable_ui::body
+    check {[winfo manager $body.advanced] eq "pack"}
+    check {[winfo ismapped $body.advanced.timing]}
+    check {!$::portable_ui::form(timing)}
     check {![llength [molinfo list]]}
     check {[.portableBundle.foot.go instate !disabled]}
     .portableBundle.foot.go invoke

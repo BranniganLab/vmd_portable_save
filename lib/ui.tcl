@@ -163,24 +163,11 @@ proc ::portable_ui::open {mode} {
     refresh
 }
 
-# Toggle an optional group directly below its disclosure button.
-proc ::portable_ui::toggle {w} {
-    if {[winfo manager $w.content] eq ""} {
-        pack $w.content -fill x
-        $w.b configure -text "▾ [$w cget -class]"
-    } else {
-        pack forget $w.content
-        $w.b configure -text "▸ [$w cget -class]"
-    }
-}
-
-# Create a disclosure group and return its content frame. Expand it when requested.
-proc ::portable_ui::group {path title {expanded 0}} {
-    pack [ttk::frame $path -class $title] -fill x -pady 3
-    pack [ttk::button $path.b -text "▸ $title" -command [list ::portable_ui::toggle $path]] -anchor w
-    set content [ttk::frame $path.content -padding 6]
-    if {$expanded} {toggle $path}
-    return $content
+# Pack a labeled section for always-visible controls and return its widget path.
+proc ::portable_ui::group {path title} {
+    ttk::labelframe $path -text $title -padding 6
+    pack $path -fill x -pady 3
+    return $path
 }
 
 # Add a bound boolean control and refresh estimates when it changes.
@@ -286,14 +273,14 @@ proc ::portable_ui::save_form {reset} {
         grid [ttk::label $t.detail$m -wraplength 660] -row $r -column 1 -columnspan 7 -sticky w
     }
     pack [ttk::label $body.notice -wraplength 800] -anchor w
-    set meta [group $body.meta "Scene metadata"]
+    set meta [group $body.meta "Scene metadata (optional)"]
     pack [ttk::label $meta.title -text Title] -anchor w
     pack [ttk::entry $meta.e -textvariable ::portable_ui::form(title)] -fill x
     pack [ttk::label $meta.desc -text Description] -anchor w
     pack [text $meta.d -height 4 -wrap word] -fill x
     $meta.d insert end $form(description)
     foreach w [list $meta.e $meta.d] {bind $w <KeyRelease> ::portable_ui::schedule}
-    set adv [group $body.advanced "Advanced options" 1]
+    set adv [group $body.advanced "Advanced options"]
     flag $adv.validate validate "Validate exported trajectories"
     flag $adv.timing timing "Report timings"
     schedule
@@ -335,7 +322,7 @@ proc ::portable_ui::save_args {} {
         foreach v [lrange [::portable_viewmaster::catalog] 1 end] {lappend views [dict get $v id]}
         if {![llength $views]} {error "Include the current view or save a view in ViewMaster."}
     }
-    set form(description) [$body.meta.content.d get 1.0 end-1c]
+    set form(description) [$body.meta.d get 1.0 end-1c]
     set args [list -views $views -title $form(title) -description $form(description) -validate $form(validate) -timing $form(timing)]
     if {$source ne ""} {lappend args -from $source}
     set frames {}
@@ -484,7 +471,7 @@ proc ::portable_ui::submit {} {
 proc ::portable_ui::load_form {} {
     variable body
     pack [ttk::frame $body.preview] -fill both -expand 1
-    set adv [group $body.advanced "Advanced options" 1]
+    set adv [group $body.advanced "Advanced options"]
     flag $adv.best best "Best-effort compatibility"
     flag $adv.timing timing "Report timings"
 }
