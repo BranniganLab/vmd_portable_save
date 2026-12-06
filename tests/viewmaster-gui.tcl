@@ -346,9 +346,9 @@ if {[catch {
     $menu invoke "Load Bundle…"
     update
     set body $::portable_ui::body
-    set canvas $body.right.viewport.c
+    set canvas $body.viewport.c
     set preview $canvas.body
-    check {![winfo exists $body.right.heading]}
+    check {![winfo exists $body.divider]}
     check {[$preview.views.stateLabel cget -text] eq "State at save time:"}
     check {[dict get [grid info $preview.views.stateLabel] -row] == [dict get [grid info $preview.views.state] -row]}
     check {[dict get [grid info $preview.views.state] -column] == 1}
@@ -373,7 +373,7 @@ if {[catch {
     check { ![winfo exists $preview.v] && ![winfo exists $body.advanced]}
     check {![winfo exists $body.controls.timing]}
     check {[winfo ismapped $body.controls.best]}
-    check {[winfo rootx $body.controls] < [winfo rootx $preview]}
+    check {[winfo rooty $body.controls.best] < [winfo rooty $preview.moleculeHeading]}
     check {[winfo height $canvas] == [winfo height $preview]}
     pack [ttk::frame $preview.extraRows -height 600] -fill x
     update idletasks

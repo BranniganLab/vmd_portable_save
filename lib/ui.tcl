@@ -755,16 +755,13 @@ proc ::portable_ui::load_form {parent} {
     variable body
     set body $parent
     set controls [ttk::frame $body.controls -padding {10 6}]
-    pack $controls -side left -anchor n
+    pack $controls -side top -fill x
     flag $controls.best best "Best-effort compatibility"
-    ttk::label $controls.status -textvariable ::portable_ui::summary -wraplength 240 -justify left
+    ttk::label $controls.status -textvariable ::portable_ui::summary -wraplength 340 -justify left
 
-    pack [ttk::separator $body.divider -orient vertical] -side left -fill y -pady 6
-    set right [ttk::frame $body.right -padding {10 6}]
-    pack $right -side left -fill both -expand 1
-    pack [ttk::frame $right.viewport] -fill both -expand 1
-    scroll $right.viewport
-    set canvas $right.viewport.c
+    pack [ttk::frame $body.viewport -padding {10 6}] -fill both -expand 1
+    scroll $body.viewport
+    set canvas $body.viewport.c
     $canvas configure -width 340 -height 1
     bind $canvas.body <Configure> [list ::portable_ui::fit_scroll_content $canvas %w %h]
 }
@@ -774,7 +771,7 @@ proc ::portable_ui::preview {} {
     variable body
     variable form
     variable photos
-    set p $body.right.viewport.c.body
+    set p $body.viewport.c.body
     foreach child [winfo children $p] {destroy $child}
     foreach img $photos {catch {image delete $img}}
     set photos {}
