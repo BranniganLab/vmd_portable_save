@@ -48,6 +48,10 @@ if {[catch {
     check {[winfo ismapped $body.advanced.timing]}
     check {!$::portable_ui::form(timing)}
     check {[winfo exists .portableBundle]}
+    check {![winfo exists $body.label]}
+    check {[$body.meta.title cget -text] eq "Scene title (optional)"}
+    check {[$body.meta.desc cget -text] eq "Description (optional)"}
+    check {[winfo y $body.advanced.validate] == [winfo y $body.advanced.timing]}
     check {[winfo ismapped $body.meta.e] && [winfo ismapped $body.meta.d]}
     check {[winfo ismapped $body.advanced.validate] && !$::portable_ui::form(validate)}
     check {![winfo exists $body.views]}
@@ -103,7 +107,9 @@ if {[catch {
     check {[winfo manager $body.advanced.validationSpace] eq ""}
     $body.advanced.validate invoke
     ::portable_ui::refresh
-    check {[winfo manager $body.advanced.validationSpace] eq "pack"}
+    update idletasks
+    check {[winfo ismapped $body.advanced.validationSpace]}
+    check {[winfo width $body.advanced.validationSpace] >= [winfo reqwidth $body.advanced.validationSpace]}
     $body.advanced.validate invoke
     ::portable_ui::refresh
     check {[winfo manager $body.advanced.validationSpace] eq ""}

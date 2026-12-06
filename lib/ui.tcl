@@ -229,7 +229,6 @@ proc ::portable_ui::save_form {reset} {
         dict set rows $m [list [lindex [molinfo $m get name] 0] $actions]
     }
     foreach child [winfo children $body] {destroy $child}
-    pack [ttk::label $body.label -text Molecules] -anchor w -pady 6
     set liveIDs [molinfo list]
     if {[llength $liveIDs] > 1} {
         set tools [ttk::frame $body.tools]
@@ -299,17 +298,22 @@ proc ::portable_ui::save_form {reset} {
     foreach key {write existing final free} {
         pack [ttk::label $sizes.$key] -side left -expand 1 -anchor w -padx 5
     }
-    set meta [group $body.meta "Scene metadata (optional)"]
-    pack [ttk::label $meta.title -text Title] -anchor w
+    pack [ttk::separator $body.afterSizes] -fill x
+    set meta [ttk::frame $body.meta]
+    pack $meta -fill x -padx 5 -pady 10
+    pack [ttk::label $meta.title -text "Scene title (optional)"] -anchor w -pady {0 3}
     pack [ttk::entry $meta.e -textvariable ::portable_ui::form(title)] -fill x
-    pack [ttk::label $meta.desc -text Description] -anchor w
+    pack [ttk::label $meta.desc -text "Description (optional)"] -anchor w -pady {6 3}
     pack [text $meta.d -height 4 -wrap word] -fill x
     $meta.d insert end $form(description)
     foreach w [list $meta.e $meta.d] {bind $w <KeyRelease> ::portable_ui::schedule}
-    set adv [group $body.advanced "Advanced options"]
+    set adv [ttk::frame $body.advanced]
+    pack $adv -fill x -padx 5
     flag $adv.validate validate "Validate exported trajectories"
-    ttk::label $adv.validationSpace -wraplength 800
+    ttk::label $adv.validationSpace -wraplength 320
     flag $adv.timing timing "Report timings"
+    pack configure $adv.validate -side left
+    pack configure $adv.timing -side left -padx 16
     schedule
 }
 
@@ -465,7 +469,7 @@ proc ::portable_ui::show_save_estimate {estimate} {
     if {$form(validate)} {
         set bytes [::portable_snapshot::human [dict get $estimate validationBytes]]
         $body.advanced.validationSpace configure -text "Estimated temporary space for validation: $bytes"
-        pack $body.advanced.validationSpace -after $body.advanced.validate -anchor w -padx 24
+        pack $body.advanced.validationSpace -after $body.advanced.timing -side left
     }
     set summary [join [concat $messages [dict get $estimate spaceWarning]] \n]
 }
