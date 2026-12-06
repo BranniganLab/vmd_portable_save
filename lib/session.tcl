@@ -13,7 +13,13 @@ proc ::portable_snapshot::signature {root} {
         file lstat $path st
         switch $st(type) {
             directory {dict set result $name [signature $path]}
-            file {dict set result $name [list $st(dev) $st(ino) $st(size) $st(mtime)]}
+            file {
+                if {$name eq "manifest.tcldata"} {
+                    dict set result $name [::portable_format::read_data $path]
+                } else {
+                    dict set result $name [list $st(dev) $st(ino) $st(size) $st(mtime)]
+                }
+            }
             default {error "Unexpected file type at $path"}
         }
     }

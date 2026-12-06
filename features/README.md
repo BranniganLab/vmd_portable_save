@@ -19,3 +19,21 @@ Each scenario is a manual acceptance check until an automated counterpart is rec
 15. Document and verify the complete ViewMaster bundle workflow
 
 Existing regression coverage includes load-views, export-trajectory, load-channels, load-topology, save-safety and load-validation. Run each checkpoint's focused checks before committing. Repeat the full suite at release.
+
+## Verification map
+
+| Feature | Automated check |
+| --- | --- |
+| Installation | `tests/install.tcl` |
+| Menu, editable views, thumbnails, preferences and dialogs | `tests/viewmaster-gui.tcl` |
+| Metadata and relocated standalone loading | `tests/load-single.tcl` |
+| Frames, estimates and unchanged molecular files | `tests/save-current-frame.tcl`, `tests/load-channels.tcl` |
+| Automatic topology | `tests/load-topology.tcl` |
+| Cancellation, retain/remove and independent copies | `tests/viewmaster-gui.tcl`, `tests/save-current-frame.tcl` |
+| Destination protection | `tests/save-safety.tcl` |
+
+From the repository root in the **system terminal**, run the integration suite
+with the executable in LOCAL.md. Run the graphical check with that executable
+and `-startup "$PWD/tests/viewmaster-gui.tcl"`. Set `VMD_PORTABLE_TEST_LOG` to
+a writable result file. For a second run against patched ViewMaster 2.6,
+set `VMD_TEST_VIEWMASTER` to the patched plugin's Tcl file.

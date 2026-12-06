@@ -45,7 +45,7 @@ Usage in the VMD Tk Console
   portable_save -list ?-result message|dict?
   portable_save ?-help?
 
-output_path is the scene directory to create, including its name.
+output_path is the bundle directory to create, including its name.
 For example, portable_save /path/to/results/figure_4 writes the files to
 the figure_4 directory.
 
@@ -93,7 +93,7 @@ Examples
   portable_save -list} ::portable_snapshot::run_save $args
 }
 
-# Capture and publish a full configuration or list views from the supplied arguments.
+# Capture and publish a scene or list views from the supplied arguments.
 # Default to the exact frames referenced by included views.
 # Use -all for all frames, -frame index for one frame, or -beg/-end for a range.
 # Use -skip with a positive stride (default 1) to subsample the selected range.
@@ -130,7 +130,7 @@ proc ::portable_snapshot::run_save {args} {
         return [::portable_common::format_catalog [::portable_snapshot::list_views] [dict get $options -result]]
     }
     if {$directory eq ""} {
-        ::portable_common::fail ARGUMENT "Provide the path of the scene directory to create, including its name, or use portable_save -list."
+        ::portable_common::fail ARGUMENT "Provide the path of the bundle directory to create, including its name, or use portable_save -list."
     }
     set result [::portable_snapshot::save_configuration $directory $options $seen]
     set destination [dict get $result directory]

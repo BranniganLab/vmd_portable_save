@@ -52,16 +52,30 @@ Reload a saved VMD scene without editing file paths, locating the original input
 
 Switch between saved views without reloading the molecules.
 
-Load a configuration in best-effort mode when your version of VMD can’t restore every display setting.
+Load a scene in best-effort mode when your version of VMD can’t restore every display setting.
 
 ## Installation
 
-Download the repository from GitHub using **Code → Download ZIP**, then extract
-it. You can also clone the repository. Keep the entire extracted or cloned
-folder intact. `portable_save` uses the top-level `load.tcl` to generate the
-loader included in each saved configuration.
+Download and extract the repository, or clone it. In the **VMD Tk Console**,
+source `install.tcl` to open the installer. **Standard** installs a per-user copy.
+**Developer** uses the current checkout. Restart VMD after uninstalling.
 
-Follow the [Quick start](#quick-start) in the VMD Tk Console.
+In the **system terminal**, run from the repository root.
+
+```sh
+tclsh install.tcl
+tclsh install.tcl -developer
+tclsh install.tcl -status
+tclsh install.tcl -uninstall
+```
+
+For noninteractive installation in the **VMD Tk Console**, source
+`installer.tcl` and use `portable_install` with the same options. Running
+either installation mode again updates the registration. The installer keeps
+backups of the startup file. VMD reads a working-directory startup file before
+the user startup file (`.vmdrc` on macOS and Unix, `vmd.rc` on Windows).
+
+For use without installation, source `portable_save.tcl` in the **VMD Tk Console**.
 
 ## Quick start
 
@@ -110,13 +124,24 @@ colors are used, and which trajectory frame each molecule displays. For
 example, two views of the same frame might show the entire protein as a
 cartoon and a close-up of its binding site as licorice.
 
-Integration between `vmd_portable_save` and ViewMaster is currently only on the
-backend; `vmd_portable_save` is not yet integrated into the ViewMaster GUI.
-If you create multiple views in the ViewMaster GUI, you can save them together
-with `vmd_portable_save` and switch between them after reloading. The views
-share one copy of the molecular data. This matters for long trajectories.
-For example, the coordinates alone for 100,000 atoms over 10,000 frames
-take about 12 GB in a DCD file.
+With ViewMaster 2.6 open, choose **File → Save Bundle…** to save its views in
+display order. **Include current view** opens the live scene first and is
+enabled by default. Otherwise, the first saved ViewMaster view opens.
+ViewMaster autosave continues to manage its native session file separately.
+
+The molecule table controls the molecular data included in the bundle.
+**Save** exports the selected frames and topology. **Reuse** keeps the
+previously saved data for an associated molecule, including its original
+coordinates. **Retain** and **Remove** apply to molecules present only in the
+bundle. Removal lists affected views before confirmation. If a view needs a
+frame unavailable for reuse, the dialog offers to switch that molecule to Save.
+Use another destination to make an independent copy.
+
+Use **File → Load Bundle…** in an empty VMD session. The preview lists the
+scene metadata, molecules, views and available thumbnails. Loading restores
+all saved ViewMaster entries for editing. The live opening view has no separate
+ViewMaster entry. Cancellation takes effect at the next safe point, which can
+be after a native trajectory read or write completes.
 
 We recommend patching ViewMaster to prevent failed thumbnail captures from
 leaving incomplete views and to fix molecule tracking after deletions.
@@ -226,7 +251,7 @@ portable_save -help
 
 Save the current view and each molecule's displayed frame in `figure_4`.
 Here, `results` is an existing parent directory you choose. The command
-creates the `figure_4` configuration directory inside it.
+creates the `figure_4` bundle directory inside it.
 
 ```tcl
 portable_save results/figure_4
@@ -271,7 +296,7 @@ portable_save results/figure_4 -beg 10 -end 100 -skip 5
 ##### Save with a topology file
 
 A regular save includes the atoms, bonds, and coordinates needed to reopen
-your figure. Include the original topology file if you also need it for later
+your figure. A unique supported topology recorded by VMD is included by default. You can also set the topology explicitly for later
 analysis, for example to look up the dihedrals defined in a PSF.
 `portable_load` opens the included topology first, then restores the atoms,
 bonds, and coordinates as they were in VMD when you saved.
@@ -299,12 +324,28 @@ find a match and you're using the GUI, it may ask you to choose the file.
 | `-list` | — | — | Lists available view IDs and notes. Use without an output directory. Add `-result dict` for structured output. Creates no files. |
 | `-result` | `message` or `dict` | `message` | Returns a readable confirmation, or structured data for scripts. |
 | `-views` | `current`, `all`, or an ordered list of saved ViewMaster IDs | `current` | Selects views. `all` includes the current view first. |
-| `-overwrite` | `on` or `off` | `off` | Accepts new or empty directories. `on` also permits replacing a version 2 or 3 scene directory containing exactly the expected files. |
-| `-all`, `-frame`, `-beg`, `-end`, `-skip` | [Frame selection](#frame-selection) | `-frame now` | Selects exported coordinates, user channels, and periodic cells together. |
+| `-overwrite` | `on` or `off` | `off` | Accepts new or empty directories. `on` also permits replacing a version 2, 3 or 4 bundle directory containing exactly the expected files. |
+| `-all`, `-frame`, `-beg`, `-end`, `-skip` | [Frame selection](#frame-selection) | Required view frames | Adds requested frames to those required by included views. Coordinates, user channels and periodic cells stay aligned. |
+| `-frames` | Dictionary from live molecule IDs to frame option lists | Empty | Override global frame options. Use an empty list for required view frames only. |
+| `-autotopology` | `on` or `off` | `on` | Include a unique readable topology when detected. Use `-topology {0 none}` to exclude molecule 0. |
+| `-title`, `-description` | Text | Existing metadata when associated | Set or clear scene metadata. |
+| `-molecules` | Flag | — | List associated bundle IDs and corresponding live molecule IDs. |
+| `-reuse`, `-retain`, `-remove` | Lists of molecule IDs | — | Reuse live IDs or retain/remove bundle-only IDs. Bundle-only molecules default to Retain for an associated save. |
+| `-from` | Bundle directory | Inferred from the session | Choose an associated source when saving an independent copy. |
+| `-estimate` | Flag | — | Estimate disk use without writing. The destination is optional. |
 | `-timing` | `on` or `off` | `off` | Reports [save stage timings](docs/verification.md#save-and-load-timings). |
 | `-validate` | `on` or `off` | `off` | With `on`, reads back the staged trajectories and checks atom counts, frame counts, and coordinates before publication. |
 | `-psf` | Dictionary mapping live VMD molecule IDs to `auto` or absolute PSF paths | Empty dictionary | Includes PSF files as topology bases. |
 | `-topology` | Dictionary mapping live VMD molecule IDs to `auto` or absolute topology paths | Empty dictionary | Includes PSF, AMBER `.prmtop` or `.parm7`, or GROMACS `.tpr` files as topology bases. |
+
+For example, in the **VMD Tk Console**, reuse molecule 0 when updating an
+associated bundle and export new data for the other included live molecules.
+
+```tcl
+portable_save results/figure_4 -molecules
+portable_save results/figure_4 -views all -estimate -reuse {0}
+portable_save results/figure_4 -views all -overwrite on -reuse {0}
+```
 
 ### Loading
 
@@ -316,19 +357,19 @@ Show the available loading options and examples.
 portable_load -help
 ```
 
-Open the saved configuration in its initial view.
+Open the saved bundle in its initial view.
 
 ```tcl
 portable_load results/figure_4
 ```
 
-Inspect the views in a configuration directory before loading its molecules.
+Inspect the views in a bundle directory before loading its molecules.
 
 ```tcl
 portable_load results/figure_4 -list
 ```
 
-Find the IDs of the views in the configuration you already loaded.
+Find the IDs of the views in the scene you already loaded.
 
 ```tcl
 portable_load -list
@@ -365,6 +406,7 @@ if required molecular data is missing or invalid.
 | `-view` | One view ID | Saved scene's initial view | Chooses the view to open. Without a directory, switches the active scene's view using its existing molecules. |
 | `-result` | `message` or `dict` | `message` | Returns a readable confirmation, or structured data for scripts. |
 | `-timing` | `on` or `off` | `off` | Reports [load stage timings](docs/verification.md#save-and-load-timings). Requires an input directory. |
+| `-viewmaster` | `on` or `off` | `off` | Restore editable ViewMaster views in an empty graphical session with the integration loaded. |
 | `-compatibility` | `strict` or `best-effort` | `strict` | Controls compatibility checks when loading a directory. Best effort reports visual omissions in `diagnostics`. |
 
 ## Known display limitations
@@ -386,7 +428,7 @@ if required molecular data is missing or invalid.
 
 - [`portable_save.tcl`](portable_save.tcl) registers the save and load commands in VMD.
 - [`load.tcl`](load.tcl) provides the startup code for the standalone loader.
-- [`lib/`](lib/) contains the save and load workflows, configuration format,
+- [`lib/`](lib/) contains the save and load workflows, bundle format,
   validation, and ViewMaster integration.
 - [`tests/`](tests/) contains integration checks and their fixtures.
 - [`diagnostics/`](diagnostics/) contains the test runner and troubleshooting tools.
@@ -404,7 +446,8 @@ and refactoring notes are in [development history](docs/history/).
 See the [verification report](docs/verification.md) for tested versions,
 known gaps, and system-terminal test commands.
 
-- [Files in a saved configuration](docs/configuration-format-v2.md) explains
+- [Bundle format version 4](docs/bundle-format-v4.md) describes metadata, thumbnails and reused molecular data.
+- [Files in a saved bundle](docs/configuration-format-v2.md) explains
   what gets written to the directory and what each file contains.
 - [How per-atom user values are stored](docs/channel-encoding.md) explains
   how the tool records VMD's `user`, `user2`, `user3`, and `user4` values

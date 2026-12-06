@@ -114,7 +114,7 @@ proc ::portable_snapshot::capture_labels {} {
 # Build an omission diagnostic from a code, affected subject, and description.
 proc ::portable_snapshot::omission {code subject description} {
     return [dict create code $code subject $subject action omit \
-        message "$description omitted from the full configuration."]
+        message "$description omitted from the scene."]
 }
 
 # Read one indexed rep using its known visibility and the available plane count.
@@ -859,7 +859,7 @@ proc ::portable_snapshot::save_configuration {directory options seen} {
     set parent [file normalize [file dirname $directory]]
     set tail [file tail $directory]
     if {$tail in {. .. {}} || ![file isdirectory $parent]} {
-        return -code error -errorcode {PORTABLE_SNAPSHOT DESTINATION} "Expected a configuration directory name in an existing parent directory."
+        return -code error -errorcode {PORTABLE_SNAPSHOT DESTINATION} "Expected a bundle directory name in an existing parent directory."
     }
     set destination [file join $parent $tail]
     ::portable_snapshot::check_destination $destination $overwrite
@@ -1104,9 +1104,9 @@ proc ::portable_snapshot::check_destination {path overwrite} {
         }
     } else {
         if {$type eq "directory"} {
-            set reason "This directory already contains files. portable_save needs the path of the configuration directory to create, including its new name, rather than just its parent directory. Choose a new directory inside this one, for example: [list portable_save [file join $path figure_4]]. To intentionally replace a previously saved full configuration, use -overwrite on; only recognized configuration directories containing exactly the expected files can be replaced."
+            set reason "This directory already contains files. portable_save needs the path of the bundle directory to create, including its new name, rather than just its parent directory. Choose a new directory inside this one, for example: [list portable_save [file join $path figure_4]]. To intentionally replace a previously saved scene, use -overwrite on; only recognized bundle directories containing exactly the expected files can be replaced."
         } else {
-            set reason "This path already exists and is not a directory. Choose a new configuration directory name in an existing parent directory."
+            set reason "This path already exists and is not a directory. Choose a new bundle directory name in an existing parent directory."
         }
     }
     return -code error -errorcode {PORTABLE_SNAPSHOT DESTINATION} "Cannot replace $path. $reason"
@@ -1127,9 +1127,9 @@ proc ::portable_snapshot::publish {stage destination exists} {
     } on error {message options} {
         if {$backup ne ""} {
             if {![catch {file type $destination}]} {
-                append message "\nPrevious full configuration is at $backup. The destination is occupied."
+                append message "\nPrevious bundle is at $backup. The destination is occupied."
             } elseif {[catch {file rename -- $backup $destination} rollback]} {
-                append message "\nPrevious full configuration is at $backup. Rollback failed: $rollback"
+                append message "\nPrevious bundle is at $backup. Rollback failed: $rollback"
             }
         }
         return -options $options $message

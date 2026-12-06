@@ -233,7 +233,7 @@ proc ::portable_format::check_inventory {directory manifest} {
     }
     if {[directory_entries $directory] ne [lsort $top] ||
         [file type [file join $directory load.tcl]] ne "file"} {
-        fail DATA "Unexpected configuration contents or invalid load entrypoint."
+        fail DATA "Unexpected bundle contents or invalid load entrypoint."
     }
     set views {}
     foreach entry [dict get $manifest views] {
@@ -272,14 +272,14 @@ proc ::portable_format::validate_configuration_records {root {readerCheck {}}} {
     set manifest [read_data [resolve_configuration_file $root manifest.tcldata manifest.tcldata]]
     require_keys $manifest {owner version} manifest
     if {[dict get $manifest owner] ne "portable-vmd-snapshot"} {
-        fail DATA "Unsupported full configuration owner in manifest.tcldata."
+        fail DATA "Unsupported bundle owner in manifest.tcldata."
     }
     set version [dict get $manifest version]
     if {$version eq "1"} {
-        fail VERSION "Version 1 full configurations require their included loader. Open the configuration with that loader before saving again."
+        fail VERSION "Version 1 bundles require their included loader. Open the bundle with that loader before saving again."
     }
     if {$version ni {2 3 4}} {
-        fail VERSION "Unsupported full configuration version $version. Expected version 2, 3 or 4."
+        fail VERSION "Unsupported bundle version $version. Expected version 2, 3 or 4."
     }
     if {$version == 4 && [dict exists $manifest metadata]} {
         require_keys [dict get $manifest metadata] {title description} metadata

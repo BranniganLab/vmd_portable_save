@@ -56,7 +56,7 @@ proc check_load_timings {root} {
     }
     assert {[catch {portable_load $path -list -timing on}]}
     assert {[catch {portable_load -view current -timing on} message]}
-    assert {$message eq "Use -timing only when loading a configuration directory.\nRun portable_load -help for usage."}
+    assert {$message eq "Use -timing only when loading a bundle directory.\nRun portable_load -help for usage."}
     set before [molinfo list]
     set previousSession [::portable_session::current]
     trace add execution ::portable_load::load_trajectory enter fail_timed_load

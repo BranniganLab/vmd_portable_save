@@ -11,6 +11,7 @@ file delete $root
 file mkdir $root
 if {[catch {
     source portable_save.tcl
+    if {[info exists ::env(VMD_TEST_VIEWMASTER)]} {source $::env(VMD_TEST_VIEWMASTER)}
     package require ViewMaster
     set ::ViewMaster::sessionfile $root/native.vmd
     ::ViewMaster::init
@@ -87,6 +88,28 @@ if {[catch {
     check {$::ViewMaster::states($id,note) eq "First"}
     ::ViewMaster::do_restore $id
     portable_save $root/scene -views all -overwrite on -reuse [molinfo list]
+    set protein [molinfo top]
+    set ligand [mol new tests/fixtures/three-atom.psf waitfor all]
+    mol addfile tests/fixtures/three-atom.dcd waitfor all molid $ligand
+    update
+    ::ViewMaster::do_save
+    set both $::ViewMaster::current_view
+    set ::ViewMaster::states($both,note) Both
+    portable_save $root/scene -views all -overwrite on -reuse $protein
+    mol delete $ligand
+    update
+    ::ViewMaster::do_save
+    set newest $::ViewMaster::current_view
+    portable_save $root/copy -from $root/scene -views all -reuse $protein -retain m1
+    set copy [::portable_format::validate_configuration_records $root/copy]
+    check {[dict get $copy views viewmaster:$both molecules m1 displayed]}
+    check {![dict exists $copy views viewmaster:$newest molecules m1]}
+    check {![dict exists $copy views current molecules m1]}
+    portable_save $root/copy -overwrite on -views all -reuse $protein -remove m1
+    set copy [::portable_format::validate_configuration_records $root/copy]
+    check {![dict exists $copy molecules m1]}
+    check {![dict exists $copy views viewmaster:$both molecules m1]}
+    check {[file exists $root/scene/molecules/m1/trajectory.dcd]}
 } message opts]} {
     puts $log [dict get $opts -errorinfo]
 } else {puts $log PASS}

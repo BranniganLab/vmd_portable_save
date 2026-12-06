@@ -28,6 +28,7 @@ proc ::portable_viewmaster::invalidate_view_slots {arrayName key operation} {
 # Incomplete entries cannot supply slots. Colors, notes and thumbnails are global to a view.
 proc ::portable_viewmaster::update_viewmaster_slots {command operation} {
     set live [molinfo list]
+    variable viewSlots
     set previous $::ViewMaster::oldlist
     if {$live eq $previous} {
         return
@@ -55,6 +56,7 @@ proc ::portable_viewmaster::update_viewmaster_slots {command operation} {
             [llength $states($id,frames)] != [llength $previous]} {
             continue
         }
+        set verified [expr {[dict exists $viewSlots $id] && [dict get $viewSlots $id] eq $previous}]
         foreach field {mols reps frames graphics} {
             if {![info exists states($id,$field)]} {
                 continue
@@ -72,6 +74,7 @@ proc ::portable_viewmaster::update_viewmaster_slots {command operation} {
             }
             set states($id,$field) $slots
         }
+        if {$verified} {dict set viewSlots $id $live}
     }
     # The native callback now sees the reconciled order and has no slots to edit.
     set ::ViewMaster::oldlist $live
@@ -176,6 +179,7 @@ proc ::portable_viewmaster::capture_saved {id} {
                 return -code error -errorcode {PORTABLE_SNAPSHOT MAPPING} "Saved slots changed while mapping $id. Retry the capture."
             }
         }
+        dict set viewSlots $saved $slots
     } else {
         set slots {}
     }

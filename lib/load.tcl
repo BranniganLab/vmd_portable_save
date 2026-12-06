@@ -10,7 +10,7 @@ if {![llength [info commands ::portable_format::validate_configuration_records]]
     source $::portable_load::scriptDir/format.tcl
 }
 
-# Single active configuration registry; sourcing definitions preserves existing state.
+# Single active scene registry; sourcing definitions preserves existing state.
 namespace eval ::portable_session {}
 
 # Register a successful load's catalog, normalized views, VMD mapping, policy, and directory.
@@ -20,17 +20,17 @@ proc ::portable_session::register {catalog views mapping policy directory} {
     set active [dict create catalog $catalog views $views mapping $mapping policy $policy directory $directory]
 }
 
-# Return the active configuration record, or the existing no-configuration argument error.
+# Return the active scene record, or the existing no-configuration argument error.
 # No molecule-liveness or schema checks are added at this boundary.
 proc ::portable_session::current {} {
     variable active
     if {![info exists active]} {
-        ::portable_common::fail ARGUMENT "No full configuration has been loaded."
+        ::portable_common::fail ARGUMENT "No scene has been loaded."
     }
     return $active
 }
 
-# Return the active configuration's catalog in its original order without querying VMD.
+# Return the active scene's catalog in its original order without querying VMD.
 proc ::portable_session::catalog {} {
     return [dict get [current] catalog]
 }
@@ -652,7 +652,7 @@ proc ::portable_load::apply_graphics {graphics mapping policy diagnosticsVar} {
 # Load application workflow: preflight, reconstruct, restore appearance, register active state.
 namespace eval ::portable_load {}
 
-# Load a full configuration; remove newly created molecules on reconstruction failure.
+# Load a scene; remove newly created molecules on reconstruction failure.
 # Optional timingVar accumulates stage microseconds in the caller's dictionary.
 proc ::portable_load::load {root policy {viewID {}} {timingVar {}} {native 0}} {
     set timingTarget {}
@@ -669,7 +669,7 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}} {native 0}} {
         if {[lindex [dict get $options -errorcode] 0] eq "PORTABLE_SNAPSHOT"} {
             return -options $options $message
         }
-        fail DATA "Cannot read full configuration at $root: $message"
+        fail DATA "Cannot read bundle at $root: $message"
     }
     set manifest [dict get $bundle manifest]
     if {$viewID eq ""} {
@@ -696,7 +696,7 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}} {native 0}} {
     set previousTop [molinfo top]
     if {[llength $existing]} {
         set message "Existing molecules are retained. Global appearance may change."
-        puts stderr "Portable configuration warning: $message"
+        puts stderr "Portable Save warning: $message"
         lappend diagnostics [dict create code OCCUPIED_WORKSPACE subject workspace action warn message $message]
     }
     # The Colvars Dashboard auto-attaches on structure creation, before
@@ -904,7 +904,7 @@ proc ::portable_load::format_result {result format message} {
 
 # Return Tk Console usage or load/list/switch according to args.
 proc ::portable_load {args} {
-    tailcall ::portable_common::run_command portable_load {Load a full configuration or work with its views.
+    tailcall ::portable_common::run_command portable_load {Load a scene or work with its views.
 
 Usage in the VMD Tk Console
   portable_load input_path ?options?
@@ -912,15 +912,15 @@ Usage in the VMD Tk Console
   portable_load -view viewID ?-result message|dict?
   portable_load ?-help?
 
-input_path is the path to the saved scene directory.
+input_path is the path to the saved bundle directory.
 
 Options
   -list                             List view IDs and notes without loading
                                     molecules. Omit input_path
-                                    to list views of the active configuration.
+                                    to list views of the active scene.
   -view viewID                      Choose the view to load (default saved
                                     initial view). Omit input_path to switch
-                                    views in the active configuration.
+                                    views in the active scene.
   -viewmaster on|off                Restore editable views in an empty graphical session (default off).
   -compatibility strict|best-effort  Set the visual compatibility policy
                                     (default strict). Best effort reports
@@ -941,8 +941,8 @@ Examples
   portable_load -view viewmaster:1} ::portable_load::run_load $args
 }
 
-# Load a configuration directory, inspect its catalog, or operate on the active configuration.
-# Listing creates no molecules. Switching reuses the active configuration's molecules.
+# Load a bundle directory, inspect its catalog, or operate on the active scene.
+# Listing creates no molecules. Switching reuses the active scene's molecules.
 # Return a readable confirmation by default, or structured data with -result dict.
 # -timing on adds load stages in milliseconds; timing is unavailable for view-only operations.
 proc ::portable_load::run_load {args} {
@@ -968,10 +968,10 @@ proc ::portable_load::run_load {args} {
     }
     if {$directory eq ""} {
         if {"-timing" in $seen} {
-            ::portable_load::fail ARGUMENT "Use -timing only when loading a configuration directory."
+            ::portable_load::fail ARGUMENT "Use -timing only when loading a bundle directory."
         }
         if {"-view" ni $seen || "-compatibility" in $seen || [dict get $options -view] eq ""} {
-            ::portable_load::fail ARGUMENT "Provide input_path, or use -list or -view with an active full configuration."
+            ::portable_load::fail ARGUMENT "Provide input_path, or use -list or -view with an active scene."
         }
         set result [::portable_session::show [dict get $options -view]]
         set message "Switched to [dict get $result view]"
@@ -993,7 +993,7 @@ proc ::portable_load::run_load {args} {
             }
             dict set result timings $timings
         }
-        set message "Loaded full configuration from [dict get $result directory]"
+        set message "Loaded scene from [dict get $result directory]"
     }
     return [::portable_load::format_result $result [dict get $options -result] $message]
 }

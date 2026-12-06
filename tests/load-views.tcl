@@ -255,7 +255,7 @@ proc check_views {temp} {
     assert {[colorinfo category Display Background] eq "black"}
     assert {[lindex [material settings Opaque] 5] == 0.75}
     set confirmation [portable_load $allBundle -view viewmaster:3 -compatibility best-effort]
-    assert {[string match "Loaded full configuration from *" $confirmation]}
+    assert {[string match "Loaded scene from *" $confirmation]}
     set result [portable_load -view viewmaster:3 -result dict]
     assert {[dict get $result view] eq "viewmaster:3"}
     assert {[dict get $result views] eq {current viewmaster:3 viewmaster:5}}
@@ -271,7 +271,7 @@ proc check_views {temp} {
     set help [portable_load -help]
     assert {[string match {*VMD Tk Console*-compatibility strict|best-effort*} $help]}
     assert {[llength [portable_load -list -result dict]] == 3}
-    assert {[lindex [split $confirmation \n] 0] eq "Loaded full configuration from [file normalize $allBundle]"}
+    assert {[lindex [split $confirmation \n] 0] eq "Loaded scene from [file normalize $allBundle]"}
     foreach command {portable_save portable_load} {
         foreach arguments {{-unknown} {-result} {-result invalid} {-list -result dict -result dict}} {
             set rejected [catch {$command {*}$arguments} reason options]
