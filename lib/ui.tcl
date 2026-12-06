@@ -787,10 +787,16 @@ proc ::portable_ui::preview {} {
     if {$note ne ""} {
         pack [ttk::label $p.note -text $note -wraplength 310 -justify left] -anchor w -pady 3
     }
+    set molecules [dict get $data molecules]
+    if {[dict size $molecules]} {
+        pack [ttk::label $p.moleculeHeading -text "Molecules"] -pady {4 4}
+    }
     set n 0
-    dict for {id e} [dict get $data molecules] {
+    foreach entry [dict values $molecules] {
+        set count [dict get $entry frameCount]
+        set unit [expr {$count == 1 ? "frame" : "frames"}]
         pack [ttk::label $p.m[incr n] -wraplength 310 -justify left \
-            -text "$id    [dict get $e name]    [dict get $e frameCount] frames"] -anchor w
+            -text "[dict get $entry name] ($count $unit)"] -anchor w
     }
     set savedStateImage {}
     set additionalViews {}

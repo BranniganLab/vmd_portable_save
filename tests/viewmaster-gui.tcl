@@ -367,7 +367,9 @@ if {[catch {
         update idletasks
     }
     check {[$preview.note cget -text] eq "Editable scene\nSecond line"}
-    check {![winfo exists $preview.m] && ![winfo exists $preview.v] && ![winfo exists $body.advanced]}
+    check {[$preview.moleculeHeading cget -text] eq "Molecules"}
+    check {[regexp {^three-atom\.psf \(\d+ frames?\)$} [$preview.m1 cget -text]]}
+    check { ![winfo exists $preview.v] && ![winfo exists $body.advanced]}
     check {[winfo ismapped $body.controls.timing]}
     check {[winfo rootx $body.controls] < [winfo rootx $preview]}
     check {[winfo height $canvas] == [winfo height $preview]}
