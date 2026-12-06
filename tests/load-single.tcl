@@ -16,6 +16,24 @@ proc occupied_state {molid} {
     }]]
 }
 
+# Replace representation styles in the saved current view for the load checks.
+proc write_fixture_styles {directory styles} {
+    set path $directory/views/v0.tcldata
+    set view [::portable_load::read_data $path]
+    set reps [dict get $view molecules m0 reps]
+    set index 0
+    foreach style $styles {
+        set rep [lindex $reps $index]
+        dict set rep style $style
+        lset reps $index $rep
+        incr index
+    }
+    dict set view molecules m0 reps $reps
+    set channel [open $path w]
+    puts $channel $view
+    close $channel
+}
+
 # Stage, move and load a snapshot containing PSF-backed and native molecules.
 proc run_load_check {temp} {
     set psf [file join $temp original.psf]
@@ -89,6 +107,12 @@ proc run_load_check {temp} {
     set relocated [file join $temp "Moved snapshot \u00e9"]
     file rename -- $stage $relocated
 
+    set savedStyles {
+        {Licorice 0.500000 12.000000 12.000000 0 0}
+        {NewCartoon 0.300000 10.000000 4.100000 0 0}
+    }
+    write_fixture_styles $relocated $savedStyles
+
     set existing [mol new atoms 1]
     mol addfile [file join tests fixtures one-atom.xyz] type xyz last 0 waitfor all molid $existing
     mol addrep $existing
@@ -122,8 +146,11 @@ proc run_load_check {temp} {
         assert {[molinfo $molid get frame] == 1}
         assert {[molinfo $molid get numframes] == 3}
         set rep [lindex [dict get $snapshot view molecules $id reps] 0]
-        assert {[molinfo $molid get {{rep 0} {selection 0} {color 0}}] eq
-            [list [dict get $rep style] [dict get $rep selection] [dict get $rep color]]}
+        assert {[molinfo $molid get {{selection 0} {color 0}}] eq
+            [list [dict get $rep selection] [dict get $rep color]]}
+        if {$id eq "m1"} {
+            assert {[molinfo $molid get {{rep 0}}] eq [list [dict get $rep style]]}
+        }
         assert {[mol showperiodic $molid 0] eq "xX" && [mol numperiodic $molid 0] == 2}
         assert {[mol clipplane status 0 0 $molid] == 1}
         set sel [atomselect $molid all]
@@ -136,6 +163,11 @@ proc run_load_check {temp} {
         }
         if {$id eq "m0"} {
             assert {[molinfo $molid get numreps] == 2 && ![mol showrep $molid 1]}
+            foreach index {0 1} style $savedStyles {
+                set restored [lindex [molinfo $molid get [list [list rep $index]]] 0]
+                assert {[lrange $restored 0 3] eq [lrange $style 0 3]}
+                assert {[llength $restored] == 4 || $restored eq $style}
+            }
             assert {[$sel getbonds] eq {1 {0 2} 1}}
             assert {[file tail [lindex [molinfo $molid get filename] 0 0]] eq "structure.psf"}
         }
@@ -159,6 +191,19 @@ proc run_load_check {temp} {
     assert {[occupied_state $existing] eq $before}
 
     set beforeMolecules [molinfo list]
+    set unsupportedStyle {Licorice 0.500000 12.000000 12.000000 1 0}
+    set defaultStyle [mol default style]
+    set unsupported [catch {mol default style $unsupportedStyle}]
+    mol default style $defaultStyle
+    if {$unsupported} {
+        write_fixture_styles $relocated [list $unsupportedStyle]
+        set failed [catch {source $relocated/load.tcl} message options]
+        assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT CAPABILITY}}
+        assert {[string match {Cannot load current m0 representation 0:*} $message]}
+        assert {[molinfo list] eq $beforeMolecules}
+        write_fixture_styles $relocated $savedStyles
+    }
+
     set path [file join $relocated molecules m0 cells.bin]
     set channel [open $path wb]
     puts -nonewline $channel [binary format q6 {0 0 0 90 90 90}]

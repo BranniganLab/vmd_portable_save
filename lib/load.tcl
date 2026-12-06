@@ -86,6 +86,23 @@ proc ::portable_load::validate_topology_and_clear_frames {molid data} {
     }
 }
 
+# Set and return a supported representation style for preflight and reconstruction.
+# Retry known three-parameter styles on older VMD when both extra fields are zero.
+# Propagate VMD's rejection when the style has no supported equivalent.
+proc ::portable_load::check_rep_style {style} {
+    if {![catch {mol default style $style} message options]} {
+        return $style
+    }
+    if {[string tolower [lindex $style 0]] in {licorice newcartoon} &&
+        [llength $style] == 6 && [lrange $style 4 5] eq {0 0}} {
+        set shorterStyle [lrange $style 0 3]
+        if {![catch {mol default style $shorterStyle}]} {
+            return $shorterStyle
+        }
+    }
+    return -options $options $message
+}
+
 # Check VMD's queryable visual capabilities before creating any molecules.
 # In best effort, remove unsupported settings and reps and record the omissions.
 proc ::portable_load::check_and_filter_visual_settings {bundle policy diagnosticsVar} {
@@ -155,9 +172,8 @@ proc ::portable_load::check_and_filter_visual_settings {bundle policy diagnostic
                     set subject "$viewID $id representation $index"
                     set before [llength $diagnostics]
                     apply_visual_with_policy $policy diagnostics $subject {
-                        foreach property {style color} {
-                            mol default $property [dict get $rep $property]
-                        }
+                        dict set rep style [check_rep_style [dict get $rep style]]
+                        mol default color [dict get $rep color]
                         set name [dict get $rep material]
                         if {$name ni [material list] && ![dict exists $bundle shared materials $name]} {
                             error "Material '$name' is unavailable."
