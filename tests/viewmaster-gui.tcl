@@ -77,6 +77,11 @@ if {[catch {
     ::portable_ui::bulk reuse
     ::portable_ui::refresh
     check {$::portable_ui::form(action,$m) eq "Reuse"}
+    set savedSize [::portable_snapshot::human [::portable_snapshot::bytes_in $root/scene/molecules/m0]]
+    check {[$table.h4 cget -text] eq "Size after save"}
+    set savedManifest [::portable_format::read_data $root/scene/manifest.tcldata]
+    set savedFrames [dict get $savedManifest molecules m0 frameCount]
+    check {[$table.size$m cget -text] eq "$savedSize ($savedFrames frames)"}
     check {[string match {*Estimated data to write*} $::portable_ui::summary]}
     rename tk_messageBox nativeMessage
     # Record modal outcomes and approve replacement only in this private test directory.

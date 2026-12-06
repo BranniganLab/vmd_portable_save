@@ -239,7 +239,7 @@ proc ::portable_ui::save_form {reset} {
     set t [ttk::frame $body.table]
     pack $t -fill x -pady 6
     set col 0
-    foreach label {Molecule Action Frames Topology {To write}} {
+    foreach label {Molecule Action Frames Topology {Size after save}} {
         grid [ttk::label $t.h$col -text $label] -row 0 -column $col -sticky w -padx 5
         incr col
     }
@@ -470,7 +470,7 @@ proc ::portable_ui::refresh {} {
             dict for {id row} [dict get $sizes molecules] {
                 set m [dict get $row live]
                 if {$m eq ""} {set m $id}
-                $body.table.size$m configure -text "[::portable_snapshot::human [dict get $row write]] ([dict get $row frames] frames)"
+                $body.table.size$m configure -text "[::portable_snapshot::human [dict get $row final]] ([dict get $row frames] frames)"
             }
             set summary [::portable_snapshot::size_summary $sizes]
         }

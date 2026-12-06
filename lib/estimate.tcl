@@ -32,7 +32,7 @@ proc ::portable_snapshot::human {n} {
     return [format "%.3g %s" $n $unit]
 }
 
-# Estimate logical output, new writes and peak extra space without reading coordinate frames.
+# Estimate logical output, per-molecule final and write sizes, and peak space without reading coordinates.
 # Structure text and sparse channels vary. Budget dense channels for the space warning.
 proc ::portable_snapshot::estimate {path options seen} {
     variable loadSource
@@ -58,14 +58,15 @@ proc ::portable_snapshot::estimate {path options seen} {
         incr extra [expr {(16+12*[dict get $options -validate])*$atoms*$count}]
         if {[llength [frame_runs $frames]] > 1} {incr extra [expr {12*$atoms*$count}]}
         incr write $n
-        dict set rows $id [dict create live $m write $n frames $count]
+        dict set rows $id [dict create live $m final $n write $n frames $count]
     }
     if {[dict exists $s preserved]} {
         dict for {id e} [dict get $s preserved] {
-            set n [bytes_in [dict get $s origin root]/molecules/$id]
+            set final [bytes_in [dict get $s origin root]/molecules/$id]
+            set n $final
             if {[dict get $s link]} {incr shared $n; set n 0}
             incr write $n
-            dict set rows $id [dict create live [dict get $s inherited $id live] write $n frames [dict get $e frameCount]]
+            dict set rows $id [dict create live [dict get $s inherited $id live] final $final write $n frames [dict get $e frameCount]]
         }
     }
     set peak [expr {$write+$extra}]
