@@ -31,6 +31,8 @@ Existing regression coverage includes load-views, export-trajectory, load-channe
 | Automatic topology | `tests/load-topology.tcl` |
 | Cancellation, retain/remove and independent copies | `tests/viewmaster-gui.tcl`, `tests/save-current-frame.tcl` |
 | Concurrent bundle replacement and frame reindexing during load or reuse | `tests/load-single.tcl`, `tests/viewmaster-gui.tcl`, `tests/save-current-frame.tcl` |
+| Retained materials and nested macros | `tests/viewmaster-gui.tcl` |
+| Cached frame mapping checks | `tests/load-single.tcl`, `tests/session-contracts.tcl` |
 | Destination protection | `tests/save-safety.tcl` |
 
 From the repository root in the **system terminal**, run the integration suite

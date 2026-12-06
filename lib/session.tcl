@@ -46,13 +46,13 @@ proc ::portable_snapshot::export_frame_state {scene} {
     return $state
 }
 
-# Replace the earlier entry-only observer when re-sourcing in an active session.
+# Replace standalone or earlier integration observers without resetting deletion generations.
 proc ::portable_snapshot::watch_frame_deletions {} {
     if {![llength [info commands ::animate]]} return
     set hook ::portable_snapshot::invalidate_deleted_frames
     foreach trace [trace info execution ::animate] {
         lassign $trace operations callback
-        if {$callback eq $hook} {trace remove execution ::animate $operations $hook}
+        if {$callback eq $hook || $callback eq "::portable_common::deleted_frames"} {trace remove execution ::animate $operations $hook}
     }
     trace add execution ::animate {enter leave} $hook
 }

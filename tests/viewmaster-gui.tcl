@@ -378,6 +378,17 @@ if {[catch {
     set ligand [mol new tests/fixtures/three-atom.psf waitfor all]
     mol addfile tests/fixtures/three-atom.dcd waitfor all molid $ligand
     update
+    # Rename an existing slot because VMD 1.9.4 can return empty representation
+    # material names for slots allocated after earlier material deletions.
+    material rename Glass2 LigandOnly
+    material change opacity LigandOnly 0.45
+    material rename Glass3 GraphicsOnly
+    graphics $ligand material GraphicsOnly
+    graphics $ligand sphere {0 0 0}
+    atomselect macro ligand_inner {index 0}
+    atomselect macro ligand_outer {(ligand_inner) and all}
+    mol modmaterial 0 $ligand LigandOnly
+    mol modselect 0 $ligand ligand_outer
     ::ViewMaster::do_save
     set both $::ViewMaster::current_view
     set ::ViewMaster::states($both,note) Both
@@ -397,6 +408,10 @@ if {[catch {
     check {[string match {This save will replace the stored views and write data for 1 molecule (estimated write size *).*} [$body.saveEstimate cget -text]]}
     ::portable_ui::close_dialog
     mol delete $ligand
+    material rename LigandOnly Glass2
+    material rename GraphicsOnly Glass3
+    atomselect delmacro ligand_outer
+    atomselect delmacro ligand_inner
     update
     ::ViewMaster::do_save
     set newest $::ViewMaster::current_view
@@ -405,8 +420,22 @@ if {[catch {
     check {[.portableBundle.foot.go instate !disabled]}
     check {[string match {Retained (* frames)} [$::portable_ui::body.table.sizem1 cget -text]]}
     ::portable_ui::close_dialog
+    # Reject a conflicting nested definition before overwriting the original.
+    set before [::portable_snapshot::signature $root/scene]
+    atomselect macro ligand_inner {index 1}
+    check {[catch {portable_save $root/scene -overwrite on -views all -reuse $protein} why] && [string match {*ligand_inner*} $why]}
+    check {[::portable_snapshot::signature $root/scene] eq $before}
+    atomselect delmacro ligand_inner
+    material add LigandOnly
+    check {[catch {portable_save $root/scene -overwrite on -views all -reuse $protein} why] && [string match {*LigandOnly*} $why]}
+    material delete LigandOnly
     portable_save $root/copy -from $root/scene -views all -reuse $protein -retain m1
     set copy [::portable_format::validate_configuration_records $root/copy]
+    check {[dict exists $copy shared materials LigandOnly]}
+    check {[dict exists $copy shared materials GraphicsOnly]}
+    check {abs([dict get $copy shared materials LigandOnly opacity] - 0.45) < 0.001}
+    check {[dict exists $copy shared selectionMacros ligand_inner]}
+    file copy $root/copy $root/retained
     check {[llength [dict get $copy shared labels]] == 2}
     check {[dict get $copy views viewmaster:$both molecules m1 displayed]}
     check {![dict exists $copy views viewmaster:$newest molecules m1]}
@@ -455,6 +484,13 @@ if {[catch {
     check {[.portableBundle.foot.go instate !disabled]}
     check {[string match {*Draft during external edit} [$::portable_ui::body.meta.note get 1.0 end-1c]]}
     ::portable_ui::close_dialog
+    # Restore the retained representation and rebuild its missing nested macros.
+    mol delete all
+    material rename Glass2 LigandOnly
+    set restored [portable_load $root/retained -view viewmaster:$both -result dict]
+    set ligand [dict get $restored molecules m1]
+    check {[molinfo $ligand get {{material 0} {selection 0}}] eq {LigandOnly ligand_outer}}
+    check {[[atomselect $ligand ligand_outer] get index] eq "0"}
 } message opts]} {
     puts $log [dict get $opts -errorinfo]
 } else {puts $log PASS}

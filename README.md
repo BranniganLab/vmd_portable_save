@@ -138,6 +138,12 @@ bundle. Removal lists affected views before confirmation. If a view needs a
 frame unavailable for reuse, the dialog offers to switch that molecule to **Data + views**.
 For a new destination, the dialog requires **Data + views** for loaded molecules.
 Returning to the associated bundle restores any **Views only** choices.
+
+Retained views keep the materials and selection macros they use, including
+nested macros. Retained graphics also keep their materials. If a required name
+has a different definition in VMD, saving stops before replacement. Resolve
+the naming conflict or restore the stored definition and retry.
+
 The size summary below the
 molecule table updates as you change the destination and save options. When
 trajectory validation is enabled, its temporary space estimate appears beside
@@ -156,6 +162,10 @@ Keep trajectories stable during saving and loading. If you delete frames during
 a **Views only** save, the save stops. Use **Data + views** to establish a new
 frame mapping. If loading detects a replaced bundle or reindexed frames, it
 rolls back the load. Retry once the source is stable.
+
+Appending frames preserves cached view indices. After deleting frames or
+unloading a mapped molecule, reload the bundle before using
+`portable_load -view` or `portable_view show`. You can still list saved views.
 
 Existing bundles keep their embedded loader until you save them again. Use
 the updated `portable_load` command for these checks when opening older bundles.

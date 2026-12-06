@@ -23,3 +23,9 @@ Feature: restore
   Scenario: Loaded frames are reindexed during ViewMaster restoration
     When a deletion and append leave the same frame count
     Then reconstruction rolls back molecules and editable views before registration
+
+  Scenario: A cached view refers to reindexed frames
+    Given I loaded a scene and appended frames safely
+    When I delete a frame and append another to restore the previous frame count
+    Then switching cached views fails before changing the display
+    And I can still list the views

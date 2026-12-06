@@ -13,11 +13,11 @@ if {![llength [info commands ::portable_format::validate_configuration_records]]
 # Single active scene registry; sourcing definitions preserves existing state.
 namespace eval ::portable_session {}
 
-# Register a successful load's catalog, normalized views, VMD mapping, policy, and directory.
-# Replace only the cached configuration; never delete or alter any molecules.
-proc ::portable_session::register {catalog views mapping policy directory} {
+# Register a successful load and its verified frame counts and deletion generations.
+# Empty registries used for library initialization need no frame state.
+proc ::portable_session::register {catalog views mapping policy directory {frames {}}} {
     variable active
-    set active [dict create catalog $catalog views $views mapping $mapping policy $policy directory $directory]
+    set active [dict create catalog $catalog views $views mapping $mapping policy $policy directory $directory frames $frames]
 }
 
 # Return the active scene record, or the existing no-configuration argument error.
@@ -36,11 +36,21 @@ proc ::portable_session::catalog {} {
 }
 
 # Apply a cached view by ID using the registered mapping and compatibility policy.
-# Return the existing structured switch result; propagate errors without rolling back
-# appearance or replacing the registry. Stale mappings retain their existing behavior.
+# Check every mapping before changing colors or representations. Appended frames
+# preserve indices, but deletion or a missing molecule requires a fresh load.
 proc ::portable_session::show {id} {
     set active [current]
     if {[dict exists $active views $id]} {
+        foreach m [dict values [dict get $active mapping]] {
+            if {![dict exists $active frames $m] || $m ni [molinfo list]} {
+                ::portable_common::fail DATA "Cannot verify molecule $m. Reload the bundle before switching views."
+            }
+            lassign [dict get $active frames $m] count generation
+            lassign [::portable_common::frame_state $m] now currentGeneration
+            if {$now < $count || $generation != $currentGeneration} {
+                ::portable_common::fail DATA "Frame indices for molecule $m may have changed. Reload the bundle before switching views."
+            }
+        }
         set diagnostics {}
         ::portable_load::apply_view [dict get $active views $id] [dict get $active mapping] \
             [dict get $active policy] diagnostics
@@ -751,14 +761,17 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}} {native 0}} {
     }
     set mapping {}
     set frames {}
-    # Standalone loaders need the same deletion tracking as integrated sessions.
-    set temporaryTrace [expr {[list {enter leave} ::portable_snapshot::invalidate_deleted_frames] ni [trace info execution ::animate]}]
+    # Keep a standalone observer for subsequent switches. A failed load removes
+    # only the observer it installed, preserving any previously active scene.
+    set traces [trace info execution ::animate]
+    set addTrace [expr {[list {enter leave} ::portable_snapshot::invalidate_deleted_frames] ni $traces &&
+        [list {enter leave} ::portable_common::deleted_frames] ni $traces}]
     set createdMaterials {}
     set createdMacros {}
     set failure {}
     set warnings {}
     try {
-        if {$temporaryTrace} {trace add execution ::animate {enter leave} ::portable_common::deleted_frames}
+        if {$addTrace} {trace add execution ::animate {enter leave} ::portable_common::deleted_frames}
         dict for {id data} [dict get $bundle molecules] {
             ::portable_common::progress "Loading molecule $id" [dict size $mapping] [dict size [dict get $bundle molecules]]
             timed $timingTarget metadata {
@@ -831,7 +844,7 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}} {native 0}} {
         }
         set failure $options
     } finally {
-        if {$temporaryTrace} {trace remove execution ::animate {enter leave} ::portable_common::deleted_frames}
+        if {$addTrace && $failure ne ""} {trace remove execution ::animate {enter leave} ::portable_common::deleted_frames}
         if {$deferDashboard} {
             trace add variable ::vmd_initialize_structure {*}$dashboardTrace
         }
@@ -863,7 +876,7 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}} {native 0}} {
                 message "Bundle loaded, but reuse could not be registered for this session: $reason"]
         }
     }
-    ::portable_session::register [dict get $bundle catalog] [dict get $bundle views] $mapping $policy $root
+    ::portable_session::register [dict get $bundle catalog] [dict get $bundle views] $mapping $policy $root $frames
     if {$deferDashboard} {
         foreach molid [dict values $mapping] {
             if {[molinfo $molid get numframes] > 0} {

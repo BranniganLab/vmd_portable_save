@@ -26,8 +26,13 @@ proc check_session_contracts {} {
             set ::failSwitch 0
             set catalog [list [dict create id second note two] [dict create id first note one]]
             set views [dict create second state2 first state1]
+            # Supply a stable molecule and frame count for cached switch validation.
+            proc molinfo {id args} {
+                if {$id eq "list"} {return 12}
+                return 3
+            }
             set mapping [dict create m0 12]
-            ::portable_session::register $catalog $views $mapping best-effort /configuration/a
+            ::portable_session::register $catalog $views $mapping best-effort /configuration/a {12 {3 0}}
             set before [::portable_session::current]
             assert_source_contract {[portable_view list] eq $catalog}
             assert_source_contract {[portable_load -list -result dict] eq $catalog}

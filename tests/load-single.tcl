@@ -171,6 +171,8 @@ proc run_load_check {temp} {
         ::portable_snapshot::watch_frame_deletions
         rename ::portable_snapshot::saved_load_hook ::portable_snapshot::loaded
     }
+    # A successful standalone load must keep observing deletions after it returns.
+    trace remove execution ::animate {enter leave} ::portable_snapshot::invalidate_deleted_frames
     set loaded [source $relocated/load.tcl]
     assert {[occupied_state $existing] eq $before}
     assert {[dict get [lindex [dict get $loaded diagnostics] end] code] eq "OCCUPIED_WORKSPACE"}
@@ -226,6 +228,20 @@ proc run_load_check {temp} {
     portable_view show current
     assert {[occupied_state $existing] eq $before}
 
+    # Appending preserves existing indices. A same-count shift invalidates both switch commands.
+    set first [dict get $loaded molecules m0]
+    set last [dict get $loaded molecules m1]
+    animate dup $last
+    portable_load -view current
+    molinfo $first set frame 0
+    animate delete beg 0 end 0 $last
+    animate dup $last
+    foreach command {{portable_load -view current} {portable_view show current}} {
+        assert {[catch $command why] && [string match {*Reload the bundle*} $why]}
+        assert {[molinfo $first get frame] == 0}
+    }
+    assert {[portable_view list] eq {{id current note {}}}}
+    ::portable_snapshot::watch_frame_deletions
     set beforeMolecules [molinfo list]
     set unsupportedStyle {Licorice 0.500000 12.000000 12.000000 1 0}
     set defaultStyle [mol default style]

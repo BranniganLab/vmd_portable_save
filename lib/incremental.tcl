@@ -116,6 +116,58 @@ proc ::portable_snapshot::retain_labels {sceneVar old} {
     dict set scene shared $shared
 }
 
+# Collect saved macro definitions in dependency order. Quoted selection values
+# are literals. Match whole unquoted tokens against the stored macro dictionary.
+# Reject conflicting live definitions and cycles before publishing either version.
+proc ::portable_snapshot::retain_macros {selection stored live neededVar {ancestors {}}} {
+    upvar 1 $neededVar needed
+    foreach name [regexp -all -inline {"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^()\s"']+} $selection] {
+        if {![dict exists $stored $name] || [dict exists $needed $name]} continue
+        if {$name in $ancestors} {error "Circular retained selection macro '$name'."}
+        set definition [dict get $stored $name]
+        if {[dict exists $live $name] && [dict get $live $name] ne $definition} {
+            error "Retained selection macro '$name' differs from the live definition. Rename the live macro or restore the stored definition before saving."
+        }
+        retain_macros $definition $stored $live needed [linsert $ancestors end $name]
+        dict set needed $name $definition
+    }
+}
+
+# Carry forward materials used by retained representations and graphics and
+# macros used by their selections. Shared names must resolve consistently.
+proc ::portable_snapshot::retain_dependencies {sceneVar old id} {
+    upvar 1 $sceneVar scene
+    set stored [dict get $old shared]
+    set live [dict get $scene shared selectionMacros]
+    set needed {}
+    set materials {}
+    dict for {v view} [dict get $scene views] {
+        if {![dict exists $view molecules $id]} continue
+        foreach rep [dict get $view molecules $id reps] {
+            lappend materials [dict get $rep material]
+            retain_macros [dict get $rep selection] [dict get $stored selectionMacros] $live needed
+        }
+    }
+    if {[dict exists $stored graphics $id]} {
+        foreach command [dict get $stored graphics $id] {
+            if {[lindex $command 0] eq "material"} {lappend materials [lindex $command 1]}
+        }
+    }
+    foreach name [lsort -unique $materials] {
+        if {![dict exists $stored materials $name]} {
+            if {[dict exists $scene shared materials $name]} continue
+            error "Retained molecule $id needs unavailable material '$name'."
+        }
+        set definition [dict get $stored materials $name]
+        if {[dict exists $scene shared materials $name] &&
+            [dict get $scene shared materials $name] ne $definition} {
+            error "Retained material '$name' differs from the live definition. Rename the live material or restore the stored definition before saving."
+        }
+        dict set scene shared materials $name $definition
+    }
+    dict set scene shared selectionMacros [dict merge $needed $live]
+}
+
 # Merge associated records into a live capture. Only interactive previews may
 # skip molecular validation. Only newly exported molecules remain in molecules.
 proc ::portable_snapshot::plan_incremental {s destination options seen {preview 0}} {
@@ -170,6 +222,7 @@ proc ::portable_snapshot::plan_incremental {s destination options seen {preview 
                 }
             }
             if {$id in $remove} continue
+            retain_dependencies s $old $id
             if {[dict exists $old shared graphics $id]} {
                 dict set s shared graphics $id [dict get $old shared graphics $id]
             }

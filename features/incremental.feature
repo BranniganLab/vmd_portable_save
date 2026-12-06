@@ -24,3 +24,9 @@ Feature: incremental
   Scenario: A reused trajectory is reindexed while saving
     When frames are deleted and replaced before publication
     Then saving aborts and the old frame mapping remains invalid for reuse
+
+  Scenario: Retained views depend on removed materials and nested selection macros
+    Given an unloaded molecule uses custom materials and selection macros
+    When I retain it after removing those definitions from VMD
+    Then its saved representations and graphics still work on reload
+    And conflicting definitions prevent replacement of the original bundle
