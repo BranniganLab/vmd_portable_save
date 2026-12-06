@@ -763,7 +763,7 @@ proc ::portable_ui::load_form {parent} {
     pack [ttk::separator $body.divider -orient vertical] -side left -fill y -pady 6
     set right [ttk::frame $body.right -padding {10 6}]
     pack $right -side left -fill both -expand 1
-    pack [ttk::label $right.heading -text "Bundle preview"] -anchor w -pady {0 4}
+    pack [ttk::label $right.heading -text "Bundle preview"] -pady {0 4}
     pack [ttk::frame $right.viewport] -fill both -expand 1
     scroll $right.viewport
     set canvas $right.viewport.c
@@ -810,25 +810,24 @@ proc ::portable_ui::preview {} {
         lappend additionalViews [list $description $img]
     }
 
-    pack [ttk::label $p.stateHeading -text "State at save time:"] -pady {12 4}
-    if {$savedStateImage eq ""} {
-        pack [ttk::label $p.state -text "Preview unavailable"]
-    } else {
-        pack [ttk::label $p.state -image $savedStateImage]
-    }
+    set rows [ttk::frame $p.views]
+    pack $rows -fill x -pady {12 0}
+    grid columnconfigure $rows 0 -weight 1
+    grid [ttk::label $rows.stateLabel -text "State at save time:"] -row 0 -column 0 -sticky w -pady 3
+    ttk::label $rows.state -image $savedStateImage
+    if {$savedStateImage eq ""} {$rows.state configure -text "Preview unavailable"}
+    grid $rows.state -row 0 -column 1 -sticky e -padx {8 0} -pady 3
 
     if {[llength $additionalViews]} {
-        pack [ttk::label $p.additionalHeading -text "Additional Views"] -pady {12 4}
-        set rows [ttk::frame $p.additional]
-        pack $rows -fill x
-        grid columnconfigure $rows 0 -weight 1
-        set i 0
+        grid [ttk::label $rows.additionalHeading -text "Additional Views"] \
+            -row 1 -column 0 -columnspan 2 -pady {12 4}
+        set row 2
         foreach view $additionalViews {
             lassign $view description img
-            grid [ttk::label $rows.description$i -text $description -wraplength 250 -justify left] \
-                -row $i -column 0 -sticky w -pady 3
-            grid [ttk::label $rows.thumbnail$i -image $img] -row $i -column 1 -sticky e -padx {8 0} -pady 3
-            incr i
+            grid [ttk::label $rows.description$row -text $description -wraplength 180 -justify left] \
+                -row $row -column 0 -sticky w -pady 3
+            grid [ttk::label $rows.thumbnail$row -image $img] -row $row -column 1 -sticky e -padx {8 0} -pady 3
+            incr row
         }
     }
     if {[llength [molinfo list]] || [llength $::ViewMaster::viewlist]} {

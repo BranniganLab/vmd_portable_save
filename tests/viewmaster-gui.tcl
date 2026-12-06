@@ -348,17 +348,19 @@ if {[catch {
     set canvas $body.right.viewport.c
     set preview $canvas.body
     check {[$body.right.heading cget -text] eq "Bundle preview"}
-    check {[$preview.stateHeading cget -text] eq "State at save time:"}
-    check {[image width [$preview.state cget -image]] > 0}
-    check {[$preview.additionalHeading cget -text] eq "Additional Views"}
-    check {[$preview.additional.description0 cget -text] eq "First"}
-    check {[dict get [grid info $preview.additional.description0] -column] == 0}
-    check {[dict get [grid info $preview.additional.thumbnail0] -column] == 1}
+    check {[$preview.views.stateLabel cget -text] eq "State at save time:"}
+    check {[dict get [grid info $preview.views.stateLabel] -row] == [dict get [grid info $preview.views.state] -row]}
+    check {[dict get [grid info $preview.views.state] -column] == 1}
+    check {[image width [$preview.views.state cget -image]] > 0}
+    check {[$preview.views.additionalHeading cget -text] eq "Additional Views"}
+    check {[$preview.views.description2 cget -text] eq "First"}
+    check {[dict get [grid info $preview.views.description2] -column] == 0}
+    check {[dict get [grid info $preview.views.thumbnail2] -column] == 1}
     set savedThumbnail $root/scene/views/v0.png
     file rename $savedThumbnail $savedThumbnail.hidden
     try {
         ::portable_ui::refresh
-        check {[$preview.state cget -text] eq "Preview unavailable"}
+        check {[$preview.views.state cget -text] eq "Preview unavailable"}
     } finally {
         file rename $savedThumbnail.hidden $savedThumbnail
         ::portable_ui::refresh
