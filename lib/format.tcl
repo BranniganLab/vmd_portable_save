@@ -287,9 +287,8 @@ proc ::portable_format::check_inventory {directory manifest} {
     }
 }
 
-# Preflight the ordered view catalog, molecule files, and all frame references.
-# Optional readerCheck is passed to molecular validation for environment capability checks.
-proc ::portable_format::validate_configuration_records {root {readerCheck {}}} {
+# Read the manifest and check its owner and supported version.
+proc ::portable_format::read_manifest {root} {
     set manifest [read_data [resolve_configuration_file $root manifest.tcldata manifest.tcldata]]
     require_keys $manifest {owner version} manifest
     if {[dict get $manifest owner] ne "portable-vmd-snapshot"} {
@@ -302,6 +301,43 @@ proc ::portable_format::validate_configuration_records {root {readerCheck {}}} {
     if {$version ni {2 3 4}} {
         fail VERSION "Unsupported bundle version $version. Expected version 2, 3 or 4."
     }
+    return $manifest
+}
+
+# Combine existing title and description metadata into one editable note.
+proc ::portable_format::bundle_note {manifest} {
+    set paragraphs {}
+    foreach key {title description} {
+        if {[dict exists $manifest metadata $key] && [dict get $manifest metadata $key] ne ""} {
+            lappend paragraphs [dict get $manifest metadata $key]
+        }
+    }
+    return [join $paragraphs \n\n]
+}
+
+# Return display metadata and validated optional thumbnail paths without reading molecular data.
+proc ::portable_format::bundle_preview {root} {
+    set manifest [read_manifest $root]
+    set views {}
+    set index 0
+    foreach entry [dict get $manifest views] {
+        set view [dict filter $entry key id note]
+        if {[dict exists $entry thumbnail] && ![catch {
+            resolve_configuration_file $root [dict get $entry thumbnail] views/v$index.png
+        } path]} {
+            dict set view thumbnailPath $path
+        }
+        lappend views $view
+        incr index
+    }
+    return [dict create note [bundle_note $manifest] molecules [dict get $manifest molecules] views $views]
+}
+
+# Preflight the ordered view catalog, molecule files, and all frame references.
+# Optional readerCheck is passed to molecular validation for environment capability checks.
+proc ::portable_format::validate_configuration_records {root {readerCheck {}}} {
+    set manifest [read_manifest $root]
+    set version [dict get $manifest version]
     if {$version == 4 && [dict exists $manifest metadata]} {
         require_keys [dict get $manifest metadata] {title description} metadata
     }

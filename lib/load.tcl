@@ -877,6 +877,8 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}} {native 0}} {
         }
     }
     ::portable_session::register [dict get $bundle catalog] [dict get $bundle views] $mapping $policy $root $frames
+    # A successful load starts fresh save-window preferences in integrated sessions.
+    if {[llength [info commands ::portable_ui::forget]]} {::portable_ui::forget}
     if {$deferDashboard} {
         foreach molid [dict values $mapping] {
             if {[molinfo $molid get numframes] > 0} {

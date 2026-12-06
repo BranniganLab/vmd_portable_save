@@ -520,7 +520,12 @@ proc ::portable_save_views {} {
 # Decode a validated optional thumbnail. The caller owns the Tk image.
 proc ::portable_viewmaster::read_thumbnail {root entry} {
     if {![dict exists $entry thumbnail]} {return {}}
-    if {[catch {image create photo -format png -file $root/[dict get $entry thumbnail]} img]} {return {}}
+    return [decode_thumbnail $root/[dict get $entry thumbnail]]
+}
+
+# Load a PNG from a validated path. Return an empty result if Tk cannot decode it.
+proc ::portable_viewmaster::decode_thumbnail {path} {
+    if {[catch {image create photo -format png -file $path} img]} {return {}}
     return $img
 }
 

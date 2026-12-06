@@ -87,7 +87,7 @@ proc ::portable_snapshot::estimate {path options seen {capture {}}} {
     }
     return [dict create write $write existing $existing final [expr {$write+$shared}] free $free peak $peak \
         peakWithCopies $peakWithCopies validationBytes $validationBytes molecules $rows diagnostics [dict get $s diagnostics] \
-        spaceWarning $spaceWarning warnings $warnings]
+        spaceWarning $spaceWarning warnings $warnings partialSmoothing [dict get $s partialSmoothing]]
 }
 
 # Format the four size estimates shown together by both interfaces.

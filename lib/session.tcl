@@ -98,7 +98,6 @@ proc ::portable_snapshot::loaded {root manifest mapping {views {}} {expected {}}
         dict set rows $id [dict create live $m frames [frame_indices [dict remove $e sourceFrames]]]
     }
     associate $root $rows $views $expected
-    if {[llength [info commands ::portable_ui::forget]]} {::portable_ui::forget}
 }
 
 # Register newly written frames and preserve associations inherited during incremental saving.

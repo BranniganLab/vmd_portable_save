@@ -261,6 +261,33 @@ proc ::portable_snapshot::stage_preserved {stage scene} {
     return [dict get $scene preserved]
 }
 
+# Report whether a visible smoothed representation will have only part of its live trajectory.
+proc ::portable_snapshot::partial_smoothing {scene} {
+    set partial {}
+    dict for {id entry} [dict get $scene molecules] {
+        if {[llength [dict get $entry sourceFrames]] < [dict get $entry frameCount]} {
+            dict set partial $id 1
+        }
+    }
+    if {[dict exists $scene preserved]} {
+        dict for {id entry} [dict get $scene preserved] {
+            set molid [dict get $scene inherited $id live]
+            if {$molid ne "" && [dict get $entry frameCount] < [molinfo $molid get numframes]} {
+                dict set partial $id 1
+            }
+        }
+    }
+    dict for {view record} [dict get $scene views] {
+        dict for {id state} [dict get $record molecules] {
+            if {![dict exists $partial $id] || ![dict get $state displayed]} continue
+            foreach rep [dict get $state reps] {
+                if {[dict get $rep enabled] && [dict get $rep smoothing] > 0} {return 1}
+            }
+        }
+    }
+    return 0
+}
+
 # Build the same export plan for estimation and publication without modifying the destination.
 # A supplied GUI capture selects lightweight preview planning only.
 proc ::portable_snapshot::plan_save {destination options seen {s {}}} {
@@ -269,5 +296,6 @@ proc ::portable_snapshot::plan_save {destination options seen {s {}}} {
     set s [plan_incremental $s $destination $options $seen $preview]
     set s [select_export_frames $s $options $seen]
     set paths [plan_topology s $options]
+    dict set s partialSmoothing [partial_smoothing $s]
     return [list $s $paths]
 }

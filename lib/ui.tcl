@@ -206,17 +206,6 @@ proc ::portable_ui::default_field {key value} {
     if {![info exists form($key)]} {set form($key) $value}
 }
 
-# Combine existing title and description metadata into one editable note.
-proc ::portable_ui::bundle_note {manifest} {
-    set paragraphs {}
-    foreach key {title description} {
-        if {[dict exists $manifest metadata $key] && [dict get $manifest metadata $key] ne ""} {
-            lappend paragraphs [dict get $manifest metadata $key]
-        }
-    }
-    return [join $paragraphs \n\n]
-}
-
 # Populate controls from live molecules, previous preferences and unloaded bundle entries.
 # Keep in-progress edits when refreshing rows for a changed live scene.
 proc ::portable_ui::save_form {reset {preserve 0}} {
@@ -257,7 +246,7 @@ proc ::portable_ui::save_form {reset {preserve 0}} {
     set rows {}
     if {$a ne ""} {
         set manifest [::portable_format::read_data $source/manifest.tcldata]
-        if {$draft eq ""} {set form(note) [bundle_note $manifest]}
+        if {$draft eq ""} {set form(note) [::portable_format::bundle_note $manifest]}
         dict for {id row} [dict get $a rows] {
             set m [dict get $row live]
             if {$m eq ""} {
@@ -619,28 +608,6 @@ proc ::portable_ui::show_save_estimate {estimate options} {
     set summary [join $messages \n]
 }
 
-# Check whether a displayed, smoothed representation uses a trajectory
-# that the save plan only exports or reuses in part.
-proc ::portable_ui::omits_smoothing_frames {capture sizes} {
-    set savedCounts {}
-    dict for {id row} [dict get $sizes molecules] {
-        dict set savedCounts [dict get $row live] [dict get $row frames]
-    }
-    dict for {view record} [dict get $capture views] {
-        dict for {id state} [dict get $record molecules] {
-            if {![dict get $state displayed]} continue
-            set entry [dict get $capture molecules $id]
-            set molid [dict get $entry sourceMolid]
-            if {![dict exists $savedCounts $molid] ||
-                [dict get $savedCounts $molid] >= [dict get $entry frameCount]} continue
-            foreach rep [dict get $state reps] {
-                if {[dict get $rep enabled] && [dict get $rep smoothing] > 0} {return 1}
-            }
-        }
-    }
-    return 0
-}
-
 # Reconcile molecule rows and trajectory lengths with the live session.
 proc ::portable_ui::refresh_molecule_rows {} {
     variable rows
@@ -702,7 +669,7 @@ proc ::portable_ui::refresh {} {
                 $body.table.size$m configure -text "$label ([dict get $row frames] frames)"
             }
             show_save_estimate $sizes $args
-            if {[omits_smoothing_frames $capture $sizes]} {
+            if {[dict get $sizes partialSmoothing]} {
                 set summary [string trim "$summary\nTrajectory smoothing is enabled. Save the full trajectory to preserve the smoothed appearance."]
             }
             set warning [replacement_warning $form(path)]
@@ -799,12 +766,8 @@ proc ::portable_ui::preview {} {
     set photos {}
     set root $form(path)
     if {$root eq ""} {error "Choose a bundle directory."}
-    set path [::portable_format::resolve_configuration_file $root manifest.tcldata manifest.tcldata]
-    set data [::portable_format::read_data $path]
-    if {[dict get $data owner] ne "portable-vmd-snapshot" || [dict get $data version] ni {2 3 4}} {
-        error "Unsupported bundle format."
-    }
-    set note [bundle_note $data]
+    set data [::portable_format::bundle_preview $root]
+    set note [dict get $data note]
     if {$note ne ""} {
         pack [ttk::label $p.note -text $note -wraplength 780 -justify left] -anchor w -pady 3
     }
@@ -817,10 +780,8 @@ proc ::portable_ui::preview {} {
     set i 0
     foreach entry [dict get $data views] {
         set img {}
-        if {[dict exists $entry thumbnail] && ![catch {
-            ::portable_format::resolve_configuration_file $root [dict get $entry thumbnail] views/v$i.png
-        }]} {
-            set img [::portable_viewmaster::read_thumbnail $root $entry]
+        if {[dict exists $entry thumbnailPath]} {
+            set img [::portable_viewmaster::decode_thumbnail [dict get $entry thumbnailPath]]
             if {$img ne ""} {lappend photos $img}
         }
         pack [ttk::label $p.v$i -image $img -compound left -wraplength 720 \
