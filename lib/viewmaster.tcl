@@ -15,6 +15,12 @@ proc ::portable_viewmaster::remember_view_slots {command code result operation} 
 
 # Drop identity evidence when positional records are replaced or removed.
 proc ::portable_viewmaster::invalidate_view_slots {arrayName key operation} {
+    variable invalidThumbnails
+    if {$key eq ""} {
+        set invalidThumbnails {}
+    } elseif {[regexp {^([0-9]+),thumb$} $key -> id]} {
+        dict unset invalidThumbnails $id
+    }
     variable viewSlots
     if {$operation eq "unset" && [llength [info commands ::portable_snapshot::forget_view]]} {::portable_snapshot::forget_view $key}
     if {$key eq ""} {
@@ -518,9 +524,21 @@ proc ::portable_viewmaster::read_thumbnail {root entry} {
     return $img
 }
 
+# Suppress obsolete native thumbnails until ViewMaster replaces their photos.
+proc ::portable_viewmaster::invalidate_thumbnails {views} {
+    variable invalidThumbnails
+    foreach view $views {
+        if {[regexp {^viewmaster:([0-9]+)$} $view -> id]} {
+            dict set invalidThumbnails $id 1
+        }
+    }
+}
+
 # Store an available native photo without making a missing thumbnail fatal.
 proc ::portable_viewmaster::store_thumbnail {root index entry} {
     if {![regexp {^viewmaster:([0-9]+)$} [dict get $entry id] -> n]} {return $entry}
+    variable invalidThumbnails
+    if {[info exists invalidThumbnails] && [dict exists $invalidThumbnails $n]} {return $entry}
     if {![info exists ::ViewMaster::states($n,thumb)]} {return $entry}
     set img $::ViewMaster::states($n,thumb)
     set path views/v$index.png

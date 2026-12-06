@@ -890,6 +890,9 @@ proc ::portable_snapshot::save_configuration {directory options seen {approval {
         set exists [::portable_snapshot::check_destination $destination $overwrite]
         set diagnostics [concat $diagnostics \
             [::portable_snapshot::publish $stage $destination $exists]]
+        if {[dict exists $snapshot invalidThumb]} {
+            ::portable_viewmaster::invalidate_thumbnails [dict keys [dict get $snapshot invalidThumb]]
+        }
         if {[catch {saved $destination $snapshot} reason]} {
             forget_bundle $destination
             lappend diagnostics [dict create code ASSOCIATION action warn \

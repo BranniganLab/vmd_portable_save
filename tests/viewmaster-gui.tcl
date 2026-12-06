@@ -322,6 +322,13 @@ if {[catch {
     check {[llength [dict get $copy shared labels]] == 1}
     check {![dict exists $copy molecules m1]}
     check {![dict exists $copy views viewmaster:$both molecules m1]}
+    portable_save $root/copy -overwrite on -views all -reuse $protein
+    set copy [::portable_format::validate_configuration_records $root/copy]
+    foreach entry [dict get $copy catalog] {
+        if {[dict get $entry id] eq "viewmaster:$both"} {
+            check {![dict exists $entry thumbnail]}
+        }
+    }
     check {[file exists $root/scene/molecules/m1/trajectory.dcd]}
     set channel [open $root/copy/load.tcl a]
     puts $channel "# External edit"
