@@ -134,6 +134,12 @@ proc check_current_frame {folder} {
     mol addrep $added
     portable_save $full -overwrite on -reuse $source
     assert {[file exists $full/molecules/m1/trajectory.dcd]}
+    mol off $added
+    set retained [portable_save $full -overwrite on -reuse $source -result dict]
+    assert {[lsearch -exact [lmap item [dict get $retained diagnostics] {dict get $item code}] RETAINED] >= 0}
+    set savedBundle [::portable_format::validate_configuration_records $full]
+    assert {[dict exists $savedBundle molecules m1]}
+    assert {![dict exists $savedBundle views current molecules m1]}
     mol delete $added
     portable_save $full -overwrite on -reuse $source -retain m1
     assert {[file exists $full/molecules/m1/trajectory.dcd]}

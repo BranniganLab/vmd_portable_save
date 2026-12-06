@@ -70,7 +70,7 @@ proc ::portable_snapshot::estimate {path options seen {capture {}}} {
             set n [bytes_in [dict get $s origin root]/molecules/$id]
             if {[dict get $s link]} {incr shared $n; set n 0}
             incr write $n
-            dict set rows $id [dict create live [dict get $s inherited $id live] write $n frames [dict get $e frameCount]]
+            dict set rows $id [dict create live [dict get $s inherited $id live] write $n frames [dict get $e frameCount] preserved 1]
         }
     }
     set peak [expr {$write+$extra+$validationBytes}]

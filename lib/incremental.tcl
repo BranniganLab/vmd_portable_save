@@ -118,10 +118,14 @@ proc ::portable_snapshot::plan_incremental {s destination options seen {preview 
         set m [dict get $row live]
         set entry [dict get $manifest molecules $id]
         if {$m ne ""} {
-            if {$m ni $reuse} continue
-            if {![dict exists $s molecules $id]} {error "Molecule $m is outside the export set."}
-            reuse_frames s $id $row $entry
-            lappend handled $m
+            if {[dict exists $s molecules $id]} {
+                if {$m ni $reuse} continue
+                reuse_frames s $id $row $entry
+            } else {
+                dict lappend s diagnostics [dict create code RETAINED subject $id action warn \
+                    message "Kept saved data for molecule $m, which is outside the exported views."]
+            }
+            if {$m in $reuse} {lappend handled $m}
         } else {
             if {$id in $retain} {lappend handled $id}
             if {$id in $remove} {

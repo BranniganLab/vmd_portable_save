@@ -560,7 +560,7 @@ proc ::portable_ui::show_save_estimate {estimate options} {
         set m [dict get $row live]
         if {$m eq ""} {set m $id}
         switch $form(action,$m) {
-            {Data + views} {incr written}
+            {Data + views} {if {![dict exists $row preserved]} {incr written}}
             {Views only} {incr reused}
         }
     }
@@ -639,6 +639,7 @@ proc ::portable_ui::refresh {} {
                     switch $form(action,$m) {
                         {Views only} {set label Unchanged}
                         Retain {set label Retained}
+                        default {if {[dict exists $row preserved]} {set label Retained}}
                     }
                 }
                 $body.table.size$m configure -text "$label ([dict get $row frames] frames)"
