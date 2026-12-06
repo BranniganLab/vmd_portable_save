@@ -940,11 +940,15 @@ proc ::portable_snapshot::capture_views {{request current}} {
     set rawViews {}
     set diagnostics {}
     set reportedVolumes {}
+    set reportViewMasterClipping 0
     foreach id [dict keys $selected] {
         if {$id eq "current"} {
             set raw [capture_live_view]
         } else {
             set raw [::portable_viewmaster::capture_saved $id]
+            if {[dict size [dict get $raw molecules]]} {
+                set reportViewMasterClipping 1
+            }
         }
         lappend diagnostics {*}[dict get $raw diagnostics]
         dict for {molid state} [dict get $raw molecules] {
@@ -1068,6 +1072,10 @@ proc ::portable_snapshot::capture_views {{request current}} {
     }
     if {[dict size $graphics]} {
         dict set shared graphics $graphics
+    }
+    if {$reportViewMasterClipping} {
+        lappend diagnostics [dict create code CLIPPING_UNAVAILABLE subject ViewMaster action notice \
+            message "ViewMaster does not record clipping planes in saved views. Include current view to save the live clipping settings."]
     }
     return [dict create molecules $molecules views $views catalog [dict values $selected] \
         shared $shared diagnostics $diagnostics]

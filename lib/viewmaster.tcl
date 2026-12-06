@@ -213,9 +213,6 @@ proc ::portable_viewmaster::capture_saved {id} {
         dict set assignments $category $item $color
     }
     set colors [dict create assignments $assignments rgb $states($saved,colordefs) scale $states($saved,colorscale)]
-    if {[dict size $molecules]} {
-        lappend diagnostics [::portable_snapshot::omission CLIPPING_UNAVAILABLE $id "Historical clipping for $id"]
-    }
     if {[info exists states($saved,graphics)] && [string trim [join $states($saved,graphics)]] ne ""} {
         lappend diagnostics [::portable_snapshot::omission GRAPHICS $id "Historical graphics for $id"]
     }
