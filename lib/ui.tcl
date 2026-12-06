@@ -240,7 +240,7 @@ proc ::portable_ui::save_form {reset} {
     set t [ttk::frame $body.table]
     pack $t -fill x -pady 6
     set col 0
-    foreach label {Molecule Update Frames Topology {To write}} {
+    foreach label {Molecule Update Frames Topology {Update size}} {
         grid [ttk::label $t.h$col -text $label] -row 0 -column $col -sticky w -padx 5
         incr col
     }
@@ -268,7 +268,7 @@ proc ::portable_ui::save_form {reset} {
         set labels [list "Required by views" "All $count frames" "Single frame" Range]
         grid [ttk::combobox $t.frames$m -values $labels -width 18 -state readonly] -row $r -column 2 -sticky w -padx 5
         bind $t.frames$m <<ComboboxSelected>> [list ::portable_ui::choose_frames $m $t.frames$m]
-        grid [ttk::menubutton $t.top$m -menu $t.top$m.menu -width 18] -row $r -column 3 -sticky w -padx 5
+        grid [ttk::menubutton $t.top$m -menu $t.top$m.menu -width 15] -row $r -column 3 -sticky w -padx 5
         set menu [menu $t.top$m.menu -tearoff 0]
         $menu add radiobutton -label None -value None -variable ::portable_ui::form(topology,$m) -command ::portable_ui::schedule
         if {[llength $candidates] == 1} {
@@ -291,7 +291,7 @@ proc ::portable_ui::save_form {reset} {
         incr r
         grid [ttk::label $t.detail$m -wraplength 640] -row $r -column 2 -columnspan 3 -sticky w -padx 5
     }
-    # Share the molecule grid so the total stays under To write on resize.
+    # Share the molecule grid so the total stays under Update size on resize.
     incr r
     foreach key {existing final free write} col {0 1 3 4} span {1 2 1 1} {
         grid [ttk::label $t.$key] -row $r -column $col -columnspan $span -sticky w -padx 5 -pady {8 2}
@@ -521,7 +521,7 @@ proc ::portable_ui::show_save_estimate {estimate} {
     variable body
     variable form
     variable summary
-    foreach key {existing final free write} label {{Current size} {After save} Free {Total to write}} {
+    foreach key {existing final free write} label {{Current size} {After save} Free {Total update size}} {
         $body.table.$key configure -text "$label  [::portable_snapshot::human [dict get $estimate $key]]"
     }
     set messages [lmap diagnostic [dict get $estimate diagnostics] {dict get $diagnostic message}]

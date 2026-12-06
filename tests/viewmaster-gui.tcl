@@ -102,6 +102,7 @@ if {[catch {
     ::portable_ui::refresh
     check {$::calls(capture_views) == 1 && $::calls(validate_configuration_records) == 0}
     check {[$table.h1 cget -text] eq "Update"}
+    check {[$table.h4 cget -text] eq "Update size"}
     check {[$table.action$m cget -values] eq {{Data + views} {Views only}}}
     check {$::portable_ui::form(action,$m) eq "Views only"}
     check {[string match {Reused (* frames)} [$table.size$m cget -text]]}
@@ -122,7 +123,7 @@ if {[catch {
     check {[lsearch -exact [pack slaves $body] $table] < [lsearch -exact [pack slaves $body] $body.meta]}
     update idletasks
     set right 0
-    foreach key {existing final free write} label {{Current size} {After save} Free {Total to write}} {
+    foreach key {existing final free write} label {{Current size} {After save} Free {Total update size}} {
         set cell $table.$key
         check {[string match "$label  *" [$cell cget -text]]}
         check {[winfo y $cell] == [winfo y $table.write]}
