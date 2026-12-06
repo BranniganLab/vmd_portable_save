@@ -613,12 +613,22 @@ proc ::portable_ui::show_save_estimate {estimate options} {
     set summary [join $messages \n]
 }
 
-# Reconcile widgets with molecules added or deleted while the dialog was open.
+# Reconcile molecule rows and trajectory lengths with the live session.
 proc ::portable_ui::refresh_molecule_rows {} {
     variable rows
+    variable body
     set listed [lsearch -all -inline -regexp [dict keys $rows] {^[0-9]+$}]
     if {[lsort -integer $listed] ne [lsort -integer [molinfo list]]} {
         save_form 0 1
+        return
+    }
+    foreach m $listed {
+        set widget $body.table.frames$m
+        set values [$widget cget -values]
+        set label "All [molinfo $m get numframes] frames"
+        if {[lindex $values 1] ne $label} {
+            $widget configure -values [lreplace $values 1 1 $label]
+        }
     }
 }
 

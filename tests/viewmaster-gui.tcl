@@ -285,6 +285,11 @@ if {[catch {
     set body $::portable_ui::body
     $body.table.action$protein set "Views only"
     $body.table.action$ligand set "Data + views"
+    set ::portable_ui::form(frames,$ligand) All
+    animate dup $ligand
+    ::portable_ui::refresh
+    check {[$body.table.frames$ligand get] eq "All [molinfo $ligand get numframes] frames"}
+
     ::portable_ui::refresh
     check {[string match {This save will replace the stored views and write data for 1 molecule (estimated write size *).*} [$body.saveEstimate cget -text]]}
     ::portable_ui::close_dialog
