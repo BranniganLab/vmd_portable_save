@@ -765,6 +765,12 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}} {native 0}} {
             }
         }
         if {$undo ne ""} {
+            set priorMaterials [dict get [lindex $undo 0] materials]
+            foreach name [material list] {
+                if {![dict exists $priorMaterials $name] && [catch {material delete $name} why]} {
+                    append message "\nCleanup failed for material $name. $why"
+                }
+            }
             set issues {}
             if {[catch {
                 apply_shared [lindex $undo 0] best-effort issues

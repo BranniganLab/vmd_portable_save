@@ -31,6 +31,7 @@ if {[catch {
     ::ViewMaster::do_save
     set id $::ViewMaster::current_view
     set ::ViewMaster::states($id,note) First
+    material add BundleOnlyMaterial
     portable_save $root/scene -views all -title "Previous title" -description "Previous description"
     # Cancel at the last safe point to exercise rollback of a completed stage.
     proc cancel_at_publish {label done total} {
@@ -211,6 +212,8 @@ if {[catch {
     ::ViewMaster::do_delete $id
     mol delete all
     file delete $root/native.vmd
+    material delete BundleOnlyMaterial
+    check {"BundleOnlyMaterial" ni [material list]}
     # Cancel during native restoration, after molecule creation.
     proc cancel_load {label done total} {
         if {$label eq "Restoring ViewMaster views"} {set ::portable_common::cancel 1}
@@ -218,6 +221,7 @@ if {[catch {
     set ::portable_common::observer cancel_load
     check {[catch {portable_load $root/scene -viewmaster yes} why] && [string match *cancelled* $why]}
     check {![llength [molinfo list]] && $::ViewMaster::autosave}
+    check {"BundleOnlyMaterial" ni [material list]}
     set ::portable_common::observer {}
     $menu invoke "Load Bundle…"
     update
@@ -231,6 +235,7 @@ if {[catch {
     .portableBundle.foot.go invoke
     if {[winfo exists .portableBundle]} {error $::messageBox}
     check {$::ViewMaster::autosave && ![file exists $root/native.vmd]}
+    check {"BundleOnlyMaterial" in [material list]}
     check {[llength $::ViewMaster::viewlist] == 1}
     set id [lindex $::ViewMaster::viewlist 0]
     check {$::ViewMaster::states($id,note) eq "First"}
