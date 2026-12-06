@@ -83,7 +83,7 @@ Options
   -description text           Optional scene description.
   -validate on|off            Read back and verify exported trajectories before
                               publication (default off).
-  -timing on|off              Report save stage timings in milliseconds (default off).
+  -timing on|off              Report save stage timings (default off).
   -result message|dict        Return readable text or structured data (default message).
   -help                       Show this help. Use alone.
 
@@ -99,7 +99,7 @@ Examples
 # Use -all for all frames, -frame index for one frame, or -beg/-end for a range.
 # Use -skip with a positive stride (default 1) to subsample the selected range.
 # Use -validate on to verify the staged trajectory before publication.
-# Use -timing on to append stage timings in milliseconds; -result dict returns them
+# Use -timing on to append stage timings in seconds; -result dict returns milliseconds
 # under timings, alongside directory, views, and diagnostics.
 proc ::portable_snapshot::run_save {args} {
     tailcall run_save_with_approval $args {}
@@ -164,12 +164,12 @@ proc ::portable_snapshot::run_save_with_approval {argsList approval} {
         append message [dict get $diagnostic message]
     }
     if {$timing} {
-        append message "\nSave timings (milliseconds):"
+        append message "\nSave timings (seconds):"
         foreach key {trajectory userChannels cells validationReference validation total} label {
             {Trajectory writing} {User channels} {Periodic cells}
             {Validation reference capture} {Validation process} {Total save}
         } {
-            append message [format "\n  %s: %.3f" $label [dict get $timings $key]]
+            append message [format "\n  %s: %.1f" $label [expr {[dict get $timings $key] / 1000.0}]]
         }
     }
     return $message

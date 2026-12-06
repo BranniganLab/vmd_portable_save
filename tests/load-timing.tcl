@@ -44,7 +44,8 @@ proc check_load_timings {root} {
         assert {[lsort [atomselect list]] eq $selections}
     }
     set message [portable_load $path -timing on]
-    assert {[string match {*Load timings (milliseconds):*Trajectory reading:*User channels:*Periodic cells:*Total load:*} $message]}
+    assert {[string match {*Load timings (seconds):*Trajectory reading:*User channels:*Periodic cells:*Total load:*} $message]}
+    assert {[regexp {Total load: [0-9]+\.[0-9]$} $message]}
     mol delete all
     set message [portable_load $path]
     assert {![string match {*Load timings*} $message]}

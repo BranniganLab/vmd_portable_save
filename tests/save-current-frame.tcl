@@ -34,7 +34,7 @@ proc check_save_timings {folder} {
         ::portable_load::validate_configuration_records $path
     }
     set message [portable_save [file join $folder timed-message] -timing 1]
-    assert {[string match {*Save timings (milliseconds):*Trajectory writing:*User channels:*Periodic cells:*Validation reference capture:*Validation process:*Total save:*} $message]}
+    assert {[string match {*Save timings (seconds):*Trajectory writing:*User channels:*Periodic cells:*Validation reference capture:*Validation process:*Total save:*} $message]}
     set message [portable_save [file join $folder default-message]]
     assert {![string match {*Save timings*} $message]}
     set result [portable_save [file join $folder timing-off] -timing 0 -result dict]

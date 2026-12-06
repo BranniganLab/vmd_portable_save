@@ -399,7 +399,7 @@ succeeds; the updated full save still needs verification on that executable.
 ## Save and load timings
 
 Run these timing commands in the **VMD Tk Console**. With `-result dict`,
-both commands return millisecond values in the `timings` dictionary.
+both commands return millisecond values in the `timings` dictionary. Readable reports show timings rounded to tenths of a second.
 
 **Save timings**
 

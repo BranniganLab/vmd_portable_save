@@ -985,7 +985,7 @@ proc ::portable_load::format_catalog {catalog format} {
 
 # Format a successful load or switch, including diagnostics not already printed.
 # Identify omitted visual settings by subject and include the underlying VMD error.
-# Append requested stage timings in milliseconds; retain structured results for dict mode.
+# Show stage timings rounded to tenths of a second; dict results retain milliseconds.
 proc ::portable_load::format_result {result format message} {
     if {$format eq "dict"} {
         return $result
@@ -998,12 +998,12 @@ proc ::portable_load::format_result {result format message} {
         }
     }
     if {[dict exists $result timings]} {
-        append message "\nLoad timings (milliseconds):"
+        append message "\nLoad timings (seconds):"
         foreach key {preflight trajectory metadata userChannels cells appearance total} label {
             {Preflight checks} {Trajectory reading} {Molecular metadata} {User channels}
             {Periodic cells} {Appearance restoration} {Total load}
         } {
-            append message [format "\n  %s: %.3f" $label [dict get $result timings $key]]
+            append message [format "\n  %s: %.1f" $label [expr {[dict get $result timings $key] / 1000.0}]]
         }
     }
     return $message
@@ -1032,7 +1032,7 @@ Options
   -compatibility strict|best-effort  Set the visual compatibility policy
                                     (default strict). Best effort reports
                                     omitted visual settings. Requires input_path.
-  -timing on|off                    Report load stage timings in milliseconds
+  -timing on|off                    Report load stage timings
                                     (default off). Requires input_path.
   -result message|dict              Return readable text or structured data
                                     (default message).
@@ -1051,7 +1051,7 @@ Examples
 # Load a bundle directory, inspect its catalog, or operate on the active scene.
 # Listing creates no molecules. Switching reuses the active scene's molecules.
 # Return a readable confirmation by default, or structured data with -result dict.
-# -timing on adds load stages in milliseconds; timing is unavailable for view-only operations.
+# -timing on adds load stage timings; timing is unavailable for view-only operations.
 proc ::portable_load::run_load {args} {
     lassign [::portable_common::parse_options $args \
         [dict create -list 0 -viewmaster 0 -view {} -compatibility strict -timing 0 -result message]] directory options seen
