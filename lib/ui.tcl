@@ -291,7 +291,6 @@ proc ::portable_ui::save_form {reset} {
         incr r
         grid [ttk::label $t.detail$m -wraplength 640] -row $r -column 2 -columnspan 3 -sticky w -padx 5
     }
-    pack [ttk::label $body.notice -wraplength 800] -anchor w
     set sizes [ttk::frame $body.sizes]
     pack $sizes -fill x -pady {0 8}
     foreach key {write existing final free} {
@@ -505,7 +504,6 @@ proc ::portable_ui::save_args {{capture {}}} {
         $t.top$m configure -text $topologyLabel
         if {$note ne ""} {$t.detail$m configure -text $note; grid $t.detail$m}
     }
-    $body.notice configure -text [expr {[llength $reuse] ? "Views only skips coordinate changes for those molecules." : ""}]
     return [concat $args [list -frames $frames -topology $topology -reuse $reuse -retain $retain -remove $remove]]
 }
 
