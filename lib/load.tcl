@@ -679,6 +679,10 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}} {native 0}} {
     if {$policy ni {strict best-effort}} {
         fail ARGUMENT "Unknown load policy '$policy'."
     }
+    set trackReuse [llength [info commands ::portable_snapshot::loaded]]
+    if {$trackReuse} {
+        set signatureError [catch {::portable_snapshot::signature $root} initialSignature]
+    }
     try {
         set bundle [timed $timingTarget preflight { validate_configuration_records $root }]
     } on error {message options} {
@@ -790,8 +794,11 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}} {native 0}} {
             mol top $previousTop
         }
     }
-    if {[llength [info commands ::portable_snapshot::loaded]]} {
-        if {[catch {::portable_snapshot::loaded $root $manifest $mapping $links} reason]} {
+    if {$trackReuse} {
+        if {[catch {
+            if {$signatureError} {error $initialSignature}
+            ::portable_snapshot::loaded $root $manifest $mapping $links $initialSignature
+        } reason]} {
             ::portable_snapshot::forget_bundle $root
             lappend diagnostics [dict create code ASSOCIATION action warn \
                 message "Bundle loaded, but reuse could not be registered for this session: $reason"]

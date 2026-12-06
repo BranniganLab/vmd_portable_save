@@ -241,20 +241,25 @@ if {[catch {
     check {$::ViewMaster::states($id,note) eq "First"}
     ::ViewMaster::do_restore $id
     portable_save $root/scene -views all -overwrite on -reuse [molinfo list]
-    # Force reuse registration to fail after a second load has succeeded.
-    rename ::portable_snapshot::loaded ::portable_snapshot::actual_loaded
-    # Simulate the loaded bundle becoming unavailable at registration time.
-    proc ::portable_snapshot::loaded {root manifest mapping links} {error "Source unavailable"}
+    # Simulate an external bundle edit after preflight but before registration.
+    proc change_during_load {label done total} {
+        if {$label eq "Restoring appearance"} {
+            set channel [open $::root/scene/load.tcl a]
+            puts $channel "# Concurrent edit"
+            close $channel
+        }
+    }
+    set ::portable_common::observer change_during_load
     set standalone [file normalize $root/scene]
     try {
         set loaded [portable_load $standalone -result dict]
         check {[dict size [dict get $loaded molecules]] == 1}
         check {[dict get [lindex [dict get $loaded diagnostics] end] code] eq "ASSOCIATION"}
+        check {[string match {*changed during loading*} [dict get [lindex [dict get $loaded diagnostics] end] message]]}
         check {[llength [portable_load -list -result dict]] > 0}
         check {[::portable_snapshot::association $standalone] eq ""}
     } finally {
-        rename ::portable_snapshot::loaded {}
-        rename ::portable_snapshot::actual_loaded ::portable_snapshot::loaded
+        set ::portable_common::observer {}
     }
     dict for {bundleID molid} [dict get $loaded molecules] {mol delete $molid}
     portable_save $root/scene -views all -overwrite on -description "Editable scene\nSecond line"

@@ -57,7 +57,8 @@ proc ::portable_snapshot::watch_frame_deletions {} {
 }
 
 # Remember successful save/load identities, including the live frame at each stored index.
-proc ::portable_snapshot::associate {root rows views} {
+# For loads, compare the exact signature being registered with the preflight signature.
+proc ::portable_snapshot::associate {root rows views {expected {}}} {
     variable sessions
     variable latest
     set root [file normalize $root]
@@ -67,7 +68,11 @@ proc ::portable_snapshot::associate {root rows views} {
             dict set rows $id liveFrameCount [molinfo $m get numframes]
         }
     }
-    dict set sessions $root [dict create root $root signature [signature $root] rows $rows views $views]
+    set current [signature $root]
+    if {$expected ne "" && $current ne $expected} {
+        error "The bundle changed during loading. Reload it before reusing molecular data."
+    }
+    dict set sessions $root [dict create root $root signature $current rows $rows views $views]
     set latest $root
 }
 
@@ -80,13 +85,14 @@ proc ::portable_snapshot::forget_bundle {root} {
 }
 
 # Register loaded frames in their new local order, independent of the original source indices.
-proc ::portable_snapshot::loaded {root manifest mapping {views {}}} {
+# Pass the preflight signature to registration to detect concurrent replacement.
+proc ::portable_snapshot::loaded {root manifest mapping {views {}} {expected {}}} {
     set rows {}
     dict for {id m} $mapping {
         set e [dict get $manifest molecules $id]
         dict set rows $id [dict create live $m frames [frame_indices [dict remove $e sourceFrames]]]
     }
-    associate $root $rows $views
+    associate $root $rows $views $expected
     if {[llength [info commands ::portable_ui::forget]]} {::portable_ui::forget}
 }
 
