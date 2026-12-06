@@ -1,12 +1,19 @@
 @cp12 @changed
-Feature: views
+Feature: Saving views
 
-  Scenario: I save with defaults
+  Scenario: Save all views from ViewMaster
     Given two ordered saved views and a rotated live scene
-    When I save with defaults
-    Then the live scene opens first and both notes and views survive in order
+    When I choose Save Bundle
+    Then the bundle opens at the live rotation
+    And both editable views retain their notes and order
+    And the opening display adds no extra thumbnail
 
-  Scenario: I exclude the current view
-    Given two ordered saved views and a rotated live scene
-    When I exclude the current view
-    Then the first saved view opens and an empty selection is refused
+  Scenario: Save only the live display
+    Given no saved ViewMaster views
+    When I choose Save Bundle
+    Then the bundle opens at the live display with an empty ViewMaster list
+
+  Scenario: Select individual views in the console
+    Given two saved views
+    When I use portable_save -views with one saved view ID
+    Then only that view is exported

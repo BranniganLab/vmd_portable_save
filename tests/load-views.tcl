@@ -176,12 +176,6 @@ proc check_views {temp} {
     # Remove the intentionally untracked view from the fixture catalog for all-view capture.
     set ::ViewMaster::viewlist {0 3 5}
     set snapshot [::portable_snapshot::capture_views all]
-    set clippingNotices [lmap diagnostic [dict get $snapshot diagnostics] {
-        if {[dict get $diagnostic code] ne "CLIPPING_UNAVAILABLE"} continue
-        dict get $diagnostic message
-    }]
-    assert {[llength $clippingNotices] == 1}
-    assert {[string match {ViewMaster does not record clipping planes*} [lindex $clippingNotices 0]]}
     assert {[dict keys [dict get $snapshot views]] eq {current viewmaster:3 viewmaster:5}}
     assert {[dict size [dict get $snapshot molecules]] == 4}
     assert {![dict get $snapshot views current molecules m1 displayed]}

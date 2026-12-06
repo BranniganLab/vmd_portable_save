@@ -47,7 +47,8 @@ if {[catch {
     check {[winfo exists .portableBundle]}
     check {[winfo ismapped $body.meta.e] && [winfo ismapped $body.meta.d]}
     check {[winfo ismapped $body.advanced.validate] && !$::portable_ui::form(validate)}
-    check {$::portable_ui::form(current)}
+    check {![winfo exists $body.views]}
+    check {[dict get [::portable_ui::save_args] -views] eq "all"}
     set table $body.table
     check {![winfo exists $body.tools]}
     $table.frames$m current 1
@@ -87,7 +88,6 @@ if {[catch {
     check {[.portableBundle.destination cget -text] eq "Update existing bundle"}
     check {[lsearch -exact [pack slaves $body] $body.sizes] < [lsearch -exact [pack slaves $body] $body.meta]}
     check {[string match {Estimated data to write*Existing bundle size*Estimated bundle size after save*Available disk space*} [$body.sizes.overview cget -text]]}
-    check {[string match {ViewMaster does not record clipping planes*} [$body.views.clipping cget -text]]}
     check {[winfo manager $body.advanced.validationSpace] eq ""}
     $body.advanced.validate invoke
     ::portable_ui::refresh
@@ -105,6 +105,8 @@ if {[catch {
     .portableBundle.foot.go invoke
     if {[winfo exists .portableBundle]} {error $::messageBox}
     set bundle [::portable_format::validate_configuration_records $root/scene]
+    check {[dict get $bundle manifest initialView] eq "current"}
+    check {[llength [dict get $bundle catalog]] == 2}
     check {[dict get $bundle manifest metadata title] eq {Editable scene}}
     set entry [lindex [dict get $bundle catalog] 1]
     check {[dict exists $entry thumbnail]}

@@ -125,8 +125,9 @@ example, two views of the same frame might show the entire protein as a
 cartoon and a close-up of its binding site as licorice.
 
 With ViewMaster 2.6 open, choose **File → Save Bundle…** to save its views in
-display order. **Include current view** opens the live scene first and is
-enabled by default. Otherwise, the first saved ViewMaster view opens.
+display order. The bundle opens as the scene appeared when you saved it.
+The opening display adds no extra ViewMaster thumbnail. Use `portable_save -views`
+in the VMD Tk Console to export a subset of views.
 ViewMaster autosave continues to manage its native session file separately.
 
 The molecule table controls the molecular data included in the bundle.
@@ -413,6 +414,9 @@ if required molecular data is missing or invalid.
 | `-compatibility` | `strict` or `best-effort` | `strict` | Controls compatibility checks when loading a directory. Best effort reports visual omissions in `diagnostics`. |
 
 ## Known display limitations
+
+- ViewMaster does not record per-representation clipping planes in saved views.
+  The bundle preserves those settings for the current display.
 
 - Saving omits volumetric data and any representation that needs volumetric
   or orbital data, including representations colored by volume.

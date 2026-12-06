@@ -205,7 +205,7 @@ proc ::portable_ui::save_form {reset} {
     array unset form
     if {!$reset && [dict exists $prefs $source]} {array set form [dict get $prefs $source]}
     array set form [list mode save path $path]
-    foreach {k v} {current 1 validate 0 timing 0 title {} description {}} {default_field $k $v}
+    foreach {k v} {validate 0 timing 0 title {} description {}} {default_field $k $v}
     set a {}
     if {$source ne "" && ![catch {::portable_snapshot::association $source} found]} {set a $found}
     if {$a eq ""} {set source {}}
@@ -229,10 +229,6 @@ proc ::portable_ui::save_form {reset} {
         dict set rows $m [list [lindex [molinfo $m get name] 0] $actions]
     }
     foreach child [winfo children $body] {destroy $child}
-    set views [group $body.views Views]
-    pack [ttk::label $views.saved -text "All saved ViewMaster views are included."] -anchor w
-    flag $views.current current "Also include current view"
-    ttk::label $views.clipping -wraplength 800
     pack [ttk::label $body.label -text Molecules] -anchor w -pady 6
     set liveIDs [molinfo list]
     if {[llength $liveIDs] > 1} {
@@ -374,11 +370,6 @@ proc ::portable_ui::save_args {} {
     variable source
     variable body
     set views all
-    if {!$form(current)} {
-        set views {}
-        foreach v [lrange [::portable_viewmaster::catalog] 1 end] {lappend views [dict get $v id]}
-        if {![llength $views]} {error "Include the current view or save a view in ViewMaster."}
-    }
     set form(description) [$body.meta.d get 1.0 end-1c]
     set args [list -views $views -title $form(title) -description $form(description) -validate $form(validate) -timing $form(timing)]
     if {$source ne ""} {lappend args -from $source}
@@ -464,16 +455,7 @@ proc ::portable_ui::show_save_estimate {estimate} {
     variable form
     variable summary
     $body.sizes.overview configure -text [::portable_snapshot::size_overview $estimate]
-    set messages {}
-    foreach diagnostic [dict get $estimate diagnostics] {
-        set message [dict get $diagnostic message]
-        if {[dict get $diagnostic code] eq "CLIPPING_UNAVAILABLE"} {
-            $body.views.clipping configure -text $message
-            pack $body.views.clipping -anchor w -pady {3 0}
-        } else {
-            lappend messages $message
-        }
-    }
+    set messages [lmap diagnostic [dict get $estimate diagnostics] {dict get $diagnostic message}]
     if {$form(validate)} {
         set bytes [::portable_snapshot::human [dict get $estimate validationBytes]]
         $body.advanced.validationSpace configure -text "Estimated temporary space for validation: $bytes"
@@ -502,7 +484,7 @@ proc ::portable_ui::refresh {} {
         }
         .portableBundle.destination configure -text $destination
         $body.sizes.overview configure -text {}
-        pack forget $body.views.clipping $body.advanced.validationSpace
+        pack forget $body.advanced.validationSpace
     }
     if {[catch {
         if {$form(mode) eq "load"} {
