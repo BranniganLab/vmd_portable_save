@@ -143,8 +143,11 @@ molecule table updates as you change the destination and save options. When
 trajectory validation is enabled, its temporary space estimate appears beside
 the validation checkbox.
 
-Use **File → Load Bundle…** in an empty VMD session. The preview lists the
-scene metadata, molecules, views and available thumbnails. Loading restores
+The optional **Note** field applies to the whole scene. If an older bundle has
+a title and description, the dialog combines them into the note.
+
+Use **File → Load Bundle…** in an empty VMD session. The preview shows the
+note, molecules, views and available thumbnails. Loading restores
 all saved ViewMaster entries for editing. The live opening view has no separate
 ViewMaster entry. Cancellation takes effect at the next safe point, which can
 be after a native trajectory read or write completes.

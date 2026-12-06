@@ -31,7 +31,7 @@ if {[catch {
     ::ViewMaster::do_save
     set id $::ViewMaster::current_view
     set ::ViewMaster::states($id,note) First
-    portable_save $root/scene -views all
+    portable_save $root/scene -views all -title "Previous title" -description "Previous description"
     # Cancel at the last safe point to exercise rollback of a completed stage.
     proc cancel_at_publish {label done total} {
         if {$label eq "Publishing bundle"} {set ::portable_common::cancel 1}
@@ -49,8 +49,8 @@ if {[catch {
     check {[$body.advanced.validate instate !disabled]}
     check {[winfo exists .portableBundle]}
     check {![winfo exists $body.label]}
-    check {[$body.meta.title cget -text] eq "Scene title (optional)"}
-    check {[$body.meta.desc cget -text] eq "Description (optional)"}
+    check {[$body.meta.label cget -text] eq "Note (optional)"}
+    check {[$body.meta.note get 1.0 end-1c] eq "Previous title\n\nPrevious description"}
     check {[winfo height [winfo parent $body]] == [winfo height $body]}
     check {[winfo viewable .portableBundle.foot.go]}
     pack [ttk::frame $body.extraRows -height 600] -fill x
@@ -62,7 +62,7 @@ if {[catch {
     destroy $body.extraRows
     update idletasks
     check {[winfo height $canvas] == [winfo height $body]}
-    check {[winfo ismapped $body.meta.e] && [winfo ismapped $body.meta.d]}
+    check {[winfo ismapped $body.meta.note]}
     check {[winfo ismapped $body.advanced.validate] && !$::portable_ui::form(validate)}
     check {![winfo exists $body.views]}
     check {[dict get [::portable_ui::save_args] -views] eq "all"}
@@ -178,7 +178,8 @@ if {[catch {
     set channel [open $manifestPath w]
     puts $channel $before
     close $channel
-    set ::portable_ui::form(title) "Editable scene"
+    $body.meta.note delete 1.0 end
+    $body.meta.note insert end "Editable scene\nSecond line"
     .portableBundle.foot.go invoke
     if {[winfo exists .portableBundle]} {error $::messageBox}
     check {$::calls(validate_configuration_records) > 0}
@@ -188,7 +189,8 @@ if {[catch {
     set bundle [::portable_format::validate_configuration_records $root/scene]
     check {[dict get $bundle manifest initialView] eq "current"}
     check {[llength [dict get $bundle catalog]] == 2}
-    check {[dict get $bundle manifest metadata title] eq {Editable scene}}
+    check {[dict get $bundle manifest metadata title] eq ""}
+    check {[dict get $bundle manifest metadata description] eq "Editable scene\nSecond line"}
     set entry [lindex [dict get $bundle catalog] 1]
     check {[dict exists $entry thumbnail]}
     set image [::portable_viewmaster::read_thumbnail $root/scene $entry]
@@ -212,6 +214,7 @@ if {[catch {
     update
     set body $::portable_ui::body
     check {[winfo manager $body.advanced] eq "pack"}
+    check {[$body.preview.note cget -text] eq "Editable scene\nSecond line"}
     check {[winfo ismapped $body.advanced.timing]}
     check {!$::portable_ui::form(timing)}
     check {![llength [molinfo list]]}

@@ -198,6 +198,17 @@ proc ::portable_ui::default_field {key value} {
     if {![info exists form($key)]} {set form($key) $value}
 }
 
+# Combine existing title and description metadata into one editable note.
+proc ::portable_ui::bundle_note {manifest} {
+    set paragraphs {}
+    foreach key {title description} {
+        if {[dict exists $manifest metadata $key] && [dict get $manifest metadata $key] ne ""} {
+            lappend paragraphs [dict get $manifest metadata $key]
+        }
+    }
+    return [join $paragraphs \n\n]
+}
+
 # Populate controls from live molecules, previous preferences and unloaded bundle entries.
 proc ::portable_ui::save_form {reset} {
     variable form
@@ -213,7 +224,7 @@ proc ::portable_ui::save_form {reset} {
     array unset form
     if {!$reset && [dict exists $prefs $source]} {array set form [dict get $prefs $source]}
     array set form [list mode save path $path]
-    foreach {k v} {validate 0 title {} description {}} {default_field $k $v}
+    foreach {k v} {validate 0 note {}} {default_field $k $v}
     set a {}
     if {$source ne "" && ![catch {::portable_snapshot::association $source} found]} {set a $found}
     if {$a eq ""} {set source {}}
@@ -221,9 +232,7 @@ proc ::portable_ui::save_form {reset} {
     set rows {}
     if {$a ne ""} {
         set manifest [::portable_format::read_data $source/manifest.tcldata]
-        if {[dict exists $manifest metadata]} {
-            foreach k {title description} {set form($k) [dict get $manifest metadata $k]}
-        }
+        set form(note) [bundle_note $manifest]
         dict for {id row} [dict get $a rows] {
             set m [dict get $row live]
             if {$m eq ""} {
@@ -304,12 +313,10 @@ proc ::portable_ui::save_form {reset} {
     pack [ttk::separator $body.afterSizes] -fill x
     set meta [ttk::frame $body.meta]
     pack $meta -fill x -padx 5 -pady 10
-    pack [ttk::label $meta.title -text "Scene title (optional)"] -anchor w -pady {0 3}
-    pack [ttk::entry $meta.e -textvariable ::portable_ui::form(title)] -fill x
-    pack [ttk::label $meta.desc -text "Description (optional)"] -anchor w -pady {6 3}
-    pack [text $meta.d -height 4 -wrap word] -fill x
-    $meta.d insert end $form(description)
-    foreach w [list $meta.e $meta.d] {bind $w <KeyRelease> ::portable_ui::schedule}
+    pack [ttk::label $meta.label -text "Note (optional)"] -anchor w -pady {0 3}
+    pack [text $meta.note -height 4 -wrap word] -fill x
+    $meta.note insert end $form(note)
+    bind $meta.note <KeyRelease> ::portable_ui::schedule
     set adv [ttk::frame $body.advanced]
     pack $adv -fill x -padx 5
     flag $adv.validate validate "Verify saved trajectories (takes longer)"
@@ -451,8 +458,8 @@ proc ::portable_ui::save_args {{capture {}}} {
     destination_actions
     update_controls 0
     set views all
-    set form(description) [$body.meta.d get 1.0 end-1c]
-    set args [list -views $views -title $form(title) -description $form(description) -validate $form(validate)]
+    set form(note) [$body.meta.note get 1.0 end-1c]
+    set args [list -views $views -title {} -description $form(note) -validate $form(validate)]
     if {$source ne ""} {lappend args -from $source}
     set frames {}
     set topology {}
@@ -691,10 +698,9 @@ proc ::portable_ui::preview {} {
     if {[dict get $data owner] ne "portable-vmd-snapshot" || [dict get $data version] ni {2 3 4}} {
         error "Unsupported bundle format."
     }
-    if {[dict exists $data metadata]} {
-        foreach k {title description} {
-            pack [ttk::label $p.$k -text [dict get $data metadata $k] -wraplength 780] -anchor w -pady 3
-        }
+    set note [bundle_note $data]
+    if {$note ne ""} {
+        pack [ttk::label $p.note -text $note -wraplength 780 -justify left] -anchor w -pady 3
     }
     pack [ttk::label $p.m -text Molecules] -anchor w -pady 8
     set n 0
