@@ -738,7 +738,6 @@ proc ::portable_snapshot::write_stage {stage snapshot topologyPaths scratch {tim
             return -code error -errorcode {PORTABLE_SNAPSHOT DATA} "Invalid topology file for $id: $path"
         }
     }
-    dict set snapshot catalog [::portable_viewmaster::capture_live_thumbnail $stage [dict get $snapshot catalog]]
     set molecules [export_molecules $stage $included $scratch 1 $timingTarget]
     dict for {id path} $topologyPaths {
         set type [dict get $topologyTypes $id]
@@ -754,6 +753,8 @@ proc ::portable_snapshot::write_stage {stage snapshot topologyPaths scratch {tim
     file mkdir [file join $stage views]
     set catalog {}
     set index 0
+    set openingPhoto {}
+    if {[dict exists $snapshot openingPhoto]} {set openingPhoto [dict get $snapshot openingPhoto]}
     set reportViewMasterClipping 0
     foreach entry [dict get $snapshot catalog] {
         set id [dict get $entry id]
@@ -772,7 +773,7 @@ proc ::portable_snapshot::write_stage {stage snapshot topologyPaths scratch {tim
             puts $channel $view
         }
         if {![dict exists $snapshot invalidThumb $id]} {
-            set entry [::portable_viewmaster::store_thumbnail $stage $index $entry]
+            set entry [::portable_viewmaster::store_thumbnail $stage $index $entry $openingPhoto]
         }
         dict set entry file $relative
         lappend catalog $entry
@@ -830,6 +831,7 @@ proc ::portable_snapshot::save_configuration {directory options seen {approval {
     if {[catch {open $lock {WRONLY CREAT EXCL}} channel]} {
         return -code error -errorcode {PORTABLE_SNAPSHOT DESTINATION} "Cannot acquire destination lock $lock: $channel"
     }
+    set openingPhoto {}
     try {
         close $channel
         set exists [check_destination $destination $overwrite]
@@ -842,7 +844,9 @@ proc ::portable_snapshot::save_configuration {directory options seen {approval {
         foreach molid [molinfo list] {
             dict set beforePlanning $molid [::portable_common::frame_state $molid]
         }
-        lassign [plan_save $destination $options $seen] snapshot topology
+        set capture [capture_views [dict get $options -views] openingPhoto]
+        lassign [plan_save $destination $options $seen $capture] snapshot topology
+        dict set snapshot openingPhoto $openingPhoto
         set frameState [export_frame_state $snapshot]
         dict for {molid state} $frameState {
             if {![dict exists $beforePlanning $molid] || [dict get $beforePlanning $molid] ne $state} {
@@ -883,6 +887,7 @@ proc ::portable_snapshot::save_configuration {directory options seen {approval {
             dict set failureOptions -errorcode {PORTABLE_SNAPSHOT IO}
         }
     } finally {
+        if {$openingPhoto ne ""} {catch {image delete $openingPhoto}}
         set cleanup {}
         if {[info exists stage] && [catch {file delete -force -- $stage} reason]} {
             lappend cleanup "Could not remove staging directory $stage. $reason"
@@ -910,8 +915,11 @@ proc ::portable_snapshot::save_configuration {directory options seen {approval {
     return $result
 }
 
-# Capture requested views in request order and assign configuration-local IDs to their union.
-proc ::portable_snapshot::capture_views {{request current}} {
+# Capture requested views in order and assign bundle-local IDs to their union.
+# If photoVar is supplied, return an optional opening thumbnail in that caller
+# variable. The caller owns the image even if later view capture fails.
+proc ::portable_snapshot::capture_views {{request current} {photoVar {}}} {
+    if {$photoVar ne ""} {upvar 1 $photoVar openingPhoto}
     set available {}
     if {$request eq "current"} {
         set catalog {{id current note {}}}
@@ -942,6 +950,7 @@ proc ::portable_snapshot::capture_views {{request current}} {
     set reportedVolumes {}
     foreach id [dict keys $selected] {
         if {$id eq "current"} {
+            if {$photoVar ne ""} {set openingPhoto [::portable_viewmaster::capture_live_thumbnail]}
             set raw [capture_live_view]
         } else {
             set raw [::portable_viewmaster::capture_saved $id]

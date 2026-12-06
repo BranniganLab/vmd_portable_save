@@ -554,34 +554,28 @@ proc ::portable_viewmaster::invalidate_thumbnails {views} {
     }
 }
 
-# Capture the live display into the staged bundle, before molecular export can change frames.
-# Return the catalog with an optional thumbnail reference and release the temporary Tk photo.
-proc ::portable_viewmaster::capture_live_thumbnail {stage catalog} {
+# Return a live screenshot owned by the caller, or empty if capture is unavailable.
+proc ::portable_viewmaster::capture_live_thumbnail {} {
     if {![llength [info commands image]] ||
-        ![llength [info commands ::ViewMaster::save_screenshot]]} {return $catalog}
-    set index [lsearch -exact [lmap entry $catalog {dict get $entry id}] current]
-    if {$index < 0} {return $catalog}
-    if {[catch {display update; ::ViewMaster::save_screenshot} photo]} {return $catalog}
-    set path views/v$index.png
-    try {
-        file mkdir $stage/views
-        if {[catch {$photo write $stage/$path -format png}]} {
-            file delete -- $stage/$path
-            return $catalog
-        }
-        return [lreplace $catalog $index $index [dict replace [lindex $catalog $index] thumbnail $path]]
-    } finally {
-        catch {image delete $photo}
-    }
+        ![llength [info commands ::ViewMaster::save_screenshot]]} {return {}}
+    if {[catch {display update; ::ViewMaster::save_screenshot} photo]} {return {}}
+    return $photo
 }
 
-# Store an available native photo without making a missing thumbnail fatal.
-proc ::portable_viewmaster::store_thumbnail {root index entry} {
-    if {![regexp {^viewmaster:([0-9]+)$} [dict get $entry id] -> n]} {return $entry}
-    variable invalidThumbnails
-    if {[info exists invalidThumbnails] && [dict exists $invalidThumbnails $n]} {return $entry}
-    if {![info exists ::ViewMaster::states($n,thumb)]} {return $entry}
-    set img $::ViewMaster::states($n,thumb)
+# Write an available photo and return the updated catalog entry. openingPhoto
+# belongs to the caller. Native saved photos remain owned by ViewMaster.
+proc ::portable_viewmaster::store_thumbnail {root index entry {openingPhoto {}}} {
+    set id [dict get $entry id]
+    if {$id eq "current"} {
+        set img $openingPhoto
+    } elseif {[regexp {^viewmaster:([0-9]+)$} $id -> n]} {
+        variable invalidThumbnails
+        if {[info exists invalidThumbnails] && [dict exists $invalidThumbnails $n]} {return $entry}
+        if {![info exists ::ViewMaster::states($n,thumb)]} {return $entry}
+        set img $::ViewMaster::states($n,thumb)
+    } else {
+        return $entry
+    }
     set path views/v$index.png
     if {![llength [info commands image]] || $img ni [image names]} {return $entry}
     if {[catch {$img write $root/$path -format png}]} {file delete $root/$path; return $entry}

@@ -85,6 +85,51 @@ proc check_thumbnail_restore {source bundle entry} {
         rename ::ViewMaster::actual_save_screenshot ::ViewMaster::save_screenshot
     }
 }
+# Change the displayed frame in the mapping dialog and verify the opening
+# view and its PNG still describe the same frame.
+proc check_opening_thumbnail_timing {path molid viewID} {
+    set original [molinfo $molid get frame]
+    set ::thumbnailTimingMolecule $molid
+    unset -nocomplain ::thumbnailTimingPhoto
+    rename ::portable_viewmaster::mapping_dialog ::portable_viewmaster::actual_mapping_dialog
+    rename ::ViewMaster::save_screenshot ::ViewMaster::actual_save_screenshot
+    # Simulate a display change while the mapping dialog processes callbacks.
+    proc ::portable_viewmaster::mapping_dialog {id reps frames live} {
+        molinfo $::thumbnailTimingMolecule set frame 1
+        return $live
+    }
+    # Mark the photo with a color that identifies the displayed frame.
+    proc ::ViewMaster::save_screenshot {} {
+        set frame [molinfo $::thumbnailTimingMolecule get frame]
+        set photo [image create photo -width 1 -height 1]
+        $photo put [expr {$frame == 0 ? "#123456" : "#abcdef"}] -to 0 0
+        set ::thumbnailTimingPhoto $photo
+        return $photo
+    }
+    try {
+        molinfo $molid set frame 0
+        dict unset ::portable_viewmaster::viewSlots $viewID
+        portable_save $path -estimate -views all
+        check {![info exists ::thumbnailTimingPhoto]}
+        molinfo $molid set frame 0
+        dict unset ::portable_viewmaster::viewSlots $viewID
+        portable_save $path -views all
+        check {[molinfo $molid get frame] == 1}
+        check {$::thumbnailTimingPhoto ni [image names]}
+        set bundle [::portable_format::validate_configuration_records $path]
+        check {[dict get $bundle views current molecules m0 frame] == 0}
+        set photo [::portable_viewmaster::read_thumbnail $path [lindex [dict get $bundle catalog] 0]]
+        try {check {[$photo get 0 0] eq {18 52 86}}} finally {image delete $photo}
+    } finally {
+        molinfo $molid set frame $original
+        unset -nocomplain ::thumbnailTimingMolecule ::thumbnailTimingPhoto
+        rename ::ViewMaster::save_screenshot {}
+        rename ::ViewMaster::actual_save_screenshot ::ViewMaster::save_screenshot
+        rename ::portable_viewmaster::mapping_dialog {}
+        rename ::portable_viewmaster::actual_mapping_dialog ::portable_viewmaster::mapping_dialog
+    }
+}
+
 set ch [file tempfile root]
 close $ch
 file delete $root
@@ -114,6 +159,7 @@ if {[catch {
     atomselect macro bundleonlymacro all
     atomselect macro existingtestmacro all
     material add BundleOnlyMaterial
+    check_opening_thumbnail_timing $root/thumbnail-timing $m $id
     portable_save $root/scene -views all -title "Previous title" -description "Previous description"
     # Cancel at the last safe point to exercise rollback of a completed stage.
     proc cancel_at_publish {label done total} {
