@@ -142,7 +142,7 @@ proc ::portable_snapshot::association {destination {copy 0}} {
     return $a
 }
 
-# Forget deleted native views so a recycled numeric ID cannot inherit their associations.
+# Forget native view links on deletion or explicit replacement. An empty key clears all links.
 proc ::portable_snapshot::forget_view {key} {
     variable sessions
     dict for {root a} $sessions {

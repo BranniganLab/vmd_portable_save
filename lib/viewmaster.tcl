@@ -2,13 +2,19 @@
 # Definitions have no installation side effects; entrypoint setup/discovery calls install.
 namespace eval ::portable_viewmaster {}
 
-# Remember the exact VMD IDs for a view saved while this adapter is watching.
+# Remember the live molecule IDs after a native save and unlink explicit replacements
+# from stored bundle views. Automatic molecule slot updates use a separate hook.
 proc ::portable_viewmaster::remember_view_slots {command code result operation} {
     variable viewSlots
     if {$code == 0 && [info exists ::ViewMaster::current_view]} {
         set id $::ViewMaster::current_view
         if {[info exists ::ViewMaster::states($id,frames)]} {
-            dict set viewSlots $id [molinfo list]
+            set live [molinfo list]
+            if {![llength $live]} return
+            dict set viewSlots $id $live
+            if {[llength $command] > 1 && [llength [info commands ::portable_snapshot::forget_view]]} {
+                ::portable_snapshot::forget_view $id,mols
+            }
         }
     }
 }

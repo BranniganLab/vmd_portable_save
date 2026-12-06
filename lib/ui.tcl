@@ -87,6 +87,7 @@ namespace eval ::portable_ui {
     variable prefs
     if {![info exists prefs]} {set prefs {}}
     variable timer {}
+    variable loadTimer {}
     variable photos {}
     variable running 0
 }
@@ -102,8 +103,12 @@ proc ::portable_ui::close_dialog {} {
     variable timer
     variable photos
     variable running
+    variable loadTimer
+    variable form
     if {$running} return
     after cancel $timer
+    after cancel $loadTimer
+    trace remove variable form(path) write ::portable_ui::schedule
     foreach img $photos {catch {image delete $img}}
     set photos {}
     variable drafts
@@ -122,7 +127,7 @@ proc ::portable_ui::schedule {args} {
 proc ::portable_ui::browse {} {
     variable form
     set path [tk_chooseDirectory -parent .portableBundle -mustexist [expr {$form(mode) eq "load"}] -title "Bundle directory"]
-    if {$path ne ""} {set form(path) $path; schedule}
+    if {$path ne ""} {set form(path) $path}
 }
 
 # Fit a scrollable viewport to its content, with a screen-dependent height cap.
@@ -163,7 +168,6 @@ proc ::portable_ui::open {mode} {
     pack [ttk::label $top.label -text "Bundle directory"] -side left
     pack [ttk::button $top.b -text Browse… -command ::portable_ui::browse] -side right
     pack [ttk::entry $top.path -textvariable ::portable_ui::form(path)] -side left -fill x -expand 1 -padx 8
-    bind $top.path <KeyRelease> ::portable_ui::schedule
     set foot [ttk::frame $w.foot -padding 10]
     pack $foot -side bottom -fill x
     pack [ttk::button $foot.go -text [expr {$mode eq "save" ? "Save Bundle" : "Load"}] -command ::portable_ui::submit] -side right
@@ -177,8 +181,12 @@ proc ::portable_ui::open {mode} {
         $w.middle.c configure -width [expr {min(990, [winfo screenwidth $w] - 60)}]
         pack [ttk::button $foot.reset -text "Reset" -command {::portable_ui::save_form 1}] -side left
         save_form 0
-    } else {load_form $w.middle}
+    } else {
+        load_form $w.middle
+        trace add variable form(path) write ::portable_ui::schedule
+    }
     refresh
+    if {$mode eq "load"} {watch_load_eligibility}
 }
 
 # Add a bound boolean control and refresh estimates when it changes.
@@ -200,7 +208,8 @@ proc ::portable_ui::default_field {key value} {
 }
 
 # Populate controls from live molecules, previous preferences and unloaded bundle entries.
-# Keep in-progress edits when refreshing rows for a changed live scene.
+# Reset defaults for the selected source. Preserve in-progress edits when
+# rebuilding rows for a changed live scene.
 proc ::portable_ui::save_form {reset {preserve 0}} {
     variable form
     variable body
@@ -216,7 +225,7 @@ proc ::portable_ui::save_form {reset {preserve 0}} {
         set suspended {}
     }
     set path $form(path)
-    if {!$preserve} {
+    if {!$reset && !$preserve} {
         set source $::portable_snapshot::latest
         if {[dict exists $::portable_snapshot::sessions [file normalize $path]]} {set source [file normalize $path]}
     }
@@ -635,16 +644,9 @@ proc ::portable_ui::refresh {} {
     catch {destroy .portableBundle.foot.fix}
     set summary {}
     if {$form(mode) eq "load"} {
-        if {[catch {preview} message]} {
-            set summary $message
-        } else {
-            $go configure -state normal
-        }
-        if {$summary eq ""} {
-            pack forget .portableBundle.foot.status
-        } else {
-            pack .portableBundle.foot.status -before $go -side bottom -fill x -pady {8 0}
-        }
+        variable loadError
+        if {![catch {preview} loadError]} {set loadError {}}
+        update_load_eligibility
         return
     }
     $body.saveEstimate configure -text {}
@@ -853,7 +855,33 @@ proc ::portable_ui::preview {} {
         grid [ttk::label $rows.thumbnail$row -image $img] -row $row -column 1 -sticky e -padx {8 0} -pady 3
         incr row
     }
-    if {[llength [molinfo list]] || [llength $::ViewMaster::viewlist]} {
-        error "Loading this bundle into ViewMaster requires an empty VMD session. Clear the current molecules and views or restart VMD."
+}
+
+# Update the Load button and status using the last preview result and live session.
+proc ::portable_ui::update_load_eligibility {} {
+    variable loadError
+    variable summary
+    set message $loadError
+    if {$message eq "" && ([llength [molinfo list]] || [llength $::ViewMaster::viewlist])} {
+        set message "Loading this bundle into ViewMaster requires an empty VMD session. Clear the current molecules and views or restart VMD."
     }
+    set summary $message
+    set go .portableBundle.foot.go
+    $go configure -state [expr {$message eq "" ? "normal" : "disabled"}]
+    if {$message eq ""} {
+        pack forget .portableBundle.foot.status
+    } else {
+        pack .portableBundle.foot.status -before $go -side bottom -fill x -pady {8 0}
+    }
+}
+
+# Recheck live load eligibility while the dialog is open, without rebuilding
+# the preview. The dialog cancels this timer on close or mode change.
+proc ::portable_ui::watch_load_eligibility {} {
+    variable loadTimer
+    variable loadError
+    variable running
+    if {![winfo exists .portableBundle]} return
+    if {!$running && [info exists loadError]} {update_load_eligibility}
+    set loadTimer [after 200 ::portable_ui::watch_load_eligibility]
 }

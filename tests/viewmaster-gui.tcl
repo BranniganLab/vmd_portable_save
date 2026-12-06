@@ -5,6 +5,14 @@ set log [open $::env(VMD_PORTABLE_TEST_LOG) w]
 proc check {expression} {
     if {![uplevel 1 [list expr $expression]]} {error "Failed $expression"}
 }
+# Let the active bundle dialog process both path and session refresh timers.
+proc wait_for_bundle_dialog {} {
+    set timer [after 450 {set ::bundleDialogReady 1}]
+    try {vwait ::bundleDialogReady} finally {
+        after cancel $timer
+        unset -nocomplain ::bundleDialogReady
+    }
+}
 set ch [file tempfile root]
 close $ch
 file delete $root
@@ -393,9 +401,15 @@ if {[catch {
     check {[winfo viewable $body.controls.best] && [winfo viewable .portableBundle.foot.go]}
     destroy $preview.extraRows
 
+    .portableBundle.top.path delete 0 end
+    wait_for_bundle_dialog
+    check {[.portableBundle.foot.go instate disabled]}
+    .portableBundle.top.path insert 0 $root/scene
+    wait_for_bundle_dialog
+    check {[.portableBundle.foot.go instate !disabled]}
+    set previewImage [$preview.views.state cget -image]
     set blockingMolecule [mol new]
-    ::portable_ui::refresh
-    update idletasks
+    wait_for_bundle_dialog
     check {[.portableBundle.foot.go instate disabled]}
     check {[winfo ismapped .portableBundle.foot.status]}
     check {[winfo rooty .portableBundle.foot.status] >=
@@ -403,7 +417,8 @@ if {[catch {
     check {$::portable_ui::summary eq "Loading this bundle into ViewMaster requires an empty VMD session. Clear the current molecules and views or restart VMD."}
     check {[winfo ismapped $preview.note]}
     mol delete $blockingMolecule
-    ::portable_ui::refresh
+    wait_for_bundle_dialog
+    check {[$preview.views.state cget -image] eq $previewImage}
     check {[winfo manager .portableBundle.foot.status] eq ""}
     check {![llength [molinfo list]]}
     check {[.portableBundle.foot.go instate !disabled]}
@@ -519,6 +534,11 @@ if {[catch {
     check {$::portable_ui::source eq [file normalize $root/copy]}
     check {[string match {*Draft for copy} [$body.meta.note get 1.0 end-1c]]}
     check {$::portable_ui::form(frames,$protein) eq "All"}
+    set ::portable_ui::form(path) $root/scene
+    set ::portable_ui::form(path) $root/independent
+    .portableBundle.foot.reset invoke
+    check {$::portable_ui::source eq [file normalize $root/scene]}
+    check {$::portable_ui::form(path) eq "$root/independent"}
     ::portable_ui::close_dialog
     portable_save $root/copy -overwrite on -views all -reuse $protein -remove m1
     set copy [::portable_format::validate_configuration_records $root/copy]
@@ -550,6 +570,12 @@ if {[catch {
     check {[.portableBundle.foot.go instate !disabled]}
     check {[string match {*Draft during external edit} [$::portable_ui::body.meta.note get 1.0 end-1c]]}
     ::portable_ui::close_dialog
+    # Replace the view explicitly after automatic slot reconciliation retained m1.
+    ::ViewMaster::do_save $both
+    portable_save $root/rewritten -from $root/scene -views all -reuse $protein -retain m1
+    set rewritten [::portable_format::validate_configuration_records $root/rewritten]
+    check {[dict exists $rewritten molecules m1]}
+    check {![dict exists $rewritten views viewmaster:$both molecules m1]}
     # Restore the retained representation and rebuild its missing nested macros.
     mol delete all
     material rename Glass2 LigandOnly
