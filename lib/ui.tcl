@@ -547,9 +547,13 @@ proc ::portable_ui::show_save_estimate {estimate options} {
         set text "This save will replace the stored molecular data and views (estimated write size $bytes)."
     }
     if {[dict get $estimate spaceWarning] ne ""} {
-        set peak [::portable_snapshot::human [dict get $estimate peak]]
+        set peak [::portable_snapshot::human [dict get $estimate peakWithCopies]]
         set free [::portable_snapshot::human [dict get $estimate free]]
-        append text "\nThis save may need $peak including temporary files. $free is available."
+        if {[dict get $estimate peakWithCopies] > [dict get $estimate peak]} {
+            append text "\nIf reused files must be copied, this save may need $peak including temporary files. $free is available."
+        } else {
+            append text "\nThis save may need $peak including temporary files. $free is available."
+        }
     }
     $body.saveEstimate configure -text $text
     set messages [lmap diagnostic [dict get $estimate diagnostics] {dict get $diagnostic message}]

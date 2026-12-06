@@ -74,15 +74,19 @@ proc ::portable_snapshot::estimate {path options seen {capture {}}} {
         }
     }
     set peak [expr {$write+$extra+$validationBytes}]
+    set peakWithCopies [expr {$peak+$shared}]
     set warnings {}
     foreach d [dict get $s diagnostics] {lappend warnings [dict get $d message]}
     set spaceWarning {}
-    if {$free ne "" && $peak > $free} {
+    if {$free ne "" && $peakWithCopies > $free} {
         set spaceWarning "Available disk space may be insufficient."
+        if {$peak <= $free} {
+            set spaceWarning "Available disk space may be insufficient if reused files have to be copied."
+        }
         lappend warnings $spaceWarning
     }
     return [dict create write $write existing $existing final [expr {$write+$shared}] free $free peak $peak \
-        validationBytes $validationBytes molecules $rows diagnostics [dict get $s diagnostics] \
+        peakWithCopies $peakWithCopies validationBytes $validationBytes molecules $rows diagnostics [dict get $s diagnostics] \
         spaceWarning $spaceWarning warnings $warnings]
 }
 
@@ -99,6 +103,9 @@ proc ::portable_snapshot::size_overview {estimate} {
 proc ::portable_snapshot::size_summary {estimate} {
     set lines [list [size_overview $estimate]]
     lappend lines "Estimated extra space including temporary files    [human [dict get $estimate peak]]"
+    if {[dict get $estimate peakWithCopies] > [dict get $estimate peak]} {
+        lappend lines "Estimated extra space if reused files must be copied    [human [dict get $estimate peakWithCopies]]"
+    }
     lappend lines "Approximate. Atom records, user values and filesystem copying can change these sizes."
     return [join [concat $lines [dict get $estimate warnings]] \n]
 }

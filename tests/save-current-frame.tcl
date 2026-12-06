@@ -107,6 +107,20 @@ proc check_current_frame {folder} {
     assert {[dict get $validated peak] - [dict get $estimate peak] == [dict get $validated validationBytes]}
     set estimate [portable_save $full -estimate -reuse $source -result dict]
     assert {[dict get $estimate molecules m0 write] == 0 && [dict get $estimate existing] > 0}
+    set reusedBytes [::portable_snapshot::bytes_in $full/molecules/m0]
+    assert {[dict get $estimate peakWithCopies] == [dict get $estimate peak] + $reusedBytes}
+    rename ::portable_snapshot::free_bytes ::portable_snapshot::actual_free_bytes
+    set ::testFreeBytes [dict get $estimate peak]
+    # Report room for the expected writes alone to exercise the fallback warning.
+    proc ::portable_snapshot::free_bytes {path} {return $::testFreeBytes}
+    try {
+        set limited [portable_save $full -estimate -reuse $source -result dict]
+        assert {[string match {*if reused files have to be copied*} [dict get $limited spaceWarning]]}
+    } finally {
+        rename ::portable_snapshot::free_bytes {}
+        rename ::portable_snapshot::actual_free_bytes ::portable_snapshot::free_bytes
+        unset ::testFreeBytes
+    }
     set traj $full/molecules/m0/trajectory.dcd
     file stat $traj before
     portable_save $full -overwrite on -reuse $source -validate on
