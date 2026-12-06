@@ -227,6 +227,23 @@ if {[catch {
     check {$::ViewMaster::states($id,note) eq "First"}
     ::ViewMaster::do_restore $id
     portable_save $root/scene -views all -overwrite on -reuse [molinfo list]
+    # Force reuse registration to fail after a second load has succeeded.
+    rename ::portable_snapshot::loaded ::portable_snapshot::actual_loaded
+    # Simulate the loaded bundle becoming unavailable at registration time.
+    proc ::portable_snapshot::loaded {root manifest mapping links} {error "Source unavailable"}
+    set standalone [file normalize $root/scene]
+    try {
+        set loaded [portable_load $standalone -result dict]
+        check {[dict size [dict get $loaded molecules]] == 1}
+        check {[dict get [lindex [dict get $loaded diagnostics] end] code] eq "ASSOCIATION"}
+        check {[llength [portable_load -list -result dict]] > 0}
+        check {[::portable_snapshot::association $standalone] eq ""}
+    } finally {
+        rename ::portable_snapshot::loaded {}
+        rename ::portable_snapshot::actual_loaded ::portable_snapshot::loaded
+    }
+    dict for {bundleID molid} [dict get $loaded molecules] {mol delete $molid}
+    portable_save $root/scene -views all -overwrite on -description "Editable scene\nSecond line"
     set protein [molinfo top]
     set ligand [mol new tests/fixtures/three-atom.psf waitfor all]
     mol addfile tests/fixtures/three-atom.dcd waitfor all molid $ligand

@@ -785,7 +785,11 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}} {native 0}} {
         }
     }
     if {[llength [info commands ::portable_snapshot::loaded]]} {
-        ::portable_snapshot::loaded $root $manifest $mapping $links
+        if {[catch {::portable_snapshot::loaded $root $manifest $mapping $links} reason]} {
+            ::portable_snapshot::forget_bundle $root
+            lappend diagnostics [dict create code ASSOCIATION action warn \
+                message "Bundle loaded, but reuse could not be registered for this session: $reason"]
+        }
     }
     ::portable_session::register [dict get $bundle catalog] [dict get $bundle views] $mapping $policy $root
     if {$deferDashboard} {
