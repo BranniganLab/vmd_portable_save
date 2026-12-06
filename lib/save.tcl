@@ -741,11 +741,22 @@ proc ::portable_snapshot::write_stage {stage snapshot topologyPaths scratch {tim
     file mkdir [file join $stage views]
     set catalog {}
     set index 0
+    set reportViewMasterClipping 0
     foreach entry [dict get $snapshot catalog] {
         set id [dict get $entry id]
+        set view [dict get $snapshot views $id]
+        if {$id ne "current" && !$reportViewMasterClipping} {
+            foreach state [dict values [dict get $view molecules]] {
+                set clipping [lmap rep [dict get $state reps] {dict get $rep clipPlanes}]
+                if {"unavailable" in $clipping} {
+                    set reportViewMasterClipping 1
+                    break
+                }
+            }
+        }
         set relative views/v$index.tcldata
         with_record_file [file join $stage $relative] channel {
-            puts $channel [dict get $snapshot views $id]
+            puts $channel $view
         }
         if {![dict exists $snapshot invalidThumb $id]} {
             set entry [::portable_viewmaster::store_thumbnail $stage $index $entry]
@@ -758,6 +769,10 @@ proc ::portable_snapshot::write_stage {stage snapshot topologyPaths scratch {tim
         puts $channel [dict get $snapshot shared]
     }
     set diagnostics [dict get $snapshot diagnostics]
+    if {$reportViewMasterClipping} {
+        lappend diagnostics [dict create code CLIPPING_UNAVAILABLE subject ViewMaster action omit \
+            message "ViewMaster does not record clipping planes in saved views. Clipping settings are preserved for the current display when included."]
+    }
     dict for {id entry} $molecules {
         if {![dict exists $entry trajectory]} {
             continue

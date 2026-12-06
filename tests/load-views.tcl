@@ -190,6 +190,13 @@ proc check_views {temp} {
     assert {[dict get $result views] eq {viewmaster:5 viewmaster:3}}
     set result [portable_save $allBundle -all -result dict -views all]
     assert {[dict get $result views] eq {current viewmaster:3 viewmaster:5}}
+    set codes [lmap diagnostic [dict get $result diagnostics] {dict get $diagnostic code}]
+    assert {[llength [lsearch -all -exact $codes CLIPPING_UNAVAILABLE]] == 1}
+    set manifest [::portable_format::read_manifest $allBundle]
+    assert {[dict get $manifest diagnostics] eq [dict get $result diagnostics]}
+    set currentOnly [portable_save [file join $temp current-only] -result dict]
+    set codes [lmap diagnostic [dict get $currentOnly diagnostics] {dict get $diagnostic code}]
+    assert {"CLIPPING_UNAVAILABLE" ni $codes}
     assert {$::ViewMaster::viewlist eq {0 3 5}}
     set moved [file join $temp "Moved views \u00e9"]
     file rename -- $savedBundle $moved
