@@ -2,6 +2,8 @@
 namespace eval ::portable_snapshot {
     variable sessions
     variable latest
+    variable stale
+    if {![info exists stale]} {set stale {}}
     if {![info exists sessions]} {set sessions {}; set latest {}}
 }
 
@@ -73,13 +75,17 @@ proc ::portable_snapshot::associate {root rows views {expected {}}} {
         error "The bundle changed during loading. Reload it before reusing molecular data."
     }
     dict set sessions $root [dict create root $root signature $current rows $rows views $views]
+    variable stale
+    dict unset stale $root
     set latest $root
 }
 
-# Discard an association after publication if registration could not complete.
+# Remember an unsafe association until a successful save or load replaces it.
 proc ::portable_snapshot::forget_bundle {root} {
     variable sessions
     variable latest
+    variable stale
+    dict set stale $root 1
     dict unset sessions $root
     if {$latest eq $root} {set latest {}}
 }
@@ -120,6 +126,8 @@ proc ::portable_snapshot::association {destination {copy 0}} {
     if {![dict exists $sessions $root]} {return {}}
     set a [dict get $sessions $root]
     if {[catch {signature $root} sig] || $sig ne [dict get $a signature]} {
+        variable stale
+        dict set stale $root 1
         dict unset sessions $root
         error "Bundle changed outside this session. Reload before reusing molecular data."
     }

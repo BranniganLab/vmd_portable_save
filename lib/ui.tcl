@@ -549,6 +549,12 @@ proc ::portable_ui::offer_save {m message} {
     }
 }
 
+# Explain why replacing a previously associated destination can discard saved data.
+proc ::portable_ui::replacement_warning {path} {
+    if {$path eq "" || ![dict exists $::portable_snapshot::stale [file normalize $path]]} {return {}}
+    return "The bundle changed or its session association failed. Replacing it can discard stored molecules and views. Reload it to review the saved data."
+}
+
 # Place each estimate and diagnostic beside its related Save Bundle controls.
 proc ::portable_ui::show_save_estimate {estimate options} {
     variable body
@@ -645,6 +651,8 @@ proc ::portable_ui::refresh {} {
                 $body.table.size$m configure -text "$label ([dict get $row frames] frames)"
             }
             show_save_estimate $sizes $args
+            set warning [replacement_warning $form(path)]
+            if {$warning ne ""} {set summary [string trim "$warning\n$summary"]}
         }
     } message opts]} {
         set summary $message
@@ -685,6 +693,8 @@ proc ::portable_ui::submit {} {
                 set signature [::portable_snapshot::signature $path]
                 set approval [dict create signature $signature]
                 set old [dict get $signature manifest.tcldata]
+                set warning [replacement_warning $path]
+                if {$warning ne ""} {lappend notices $warning}
                 lappend notices "Replace the existing bundle at $path?"
                 if {[dict get $old version] < 4} {lappend notices "This will upgrade the bundle to version 4."}
             }

@@ -177,6 +177,7 @@ if {[catch {
             close $channel
             unset ::swapManifest
         }
+        if {[string match {*can discard stored molecules*} $::messageBox]} {return no}
         return yes
     }
     set manifestPath $root/scene/manifest.tcldata
@@ -307,6 +308,17 @@ if {[catch {
     check {![dict exists $copy molecules m1]}
     check {![dict exists $copy views viewmaster:$both molecules m1]}
     check {[file exists $root/scene/molecules/m1/trajectory.dcd]}
+    set channel [open $root/copy/load.tcl a]
+    puts $channel "# External edit"
+    close $channel
+    set unchanged [::portable_snapshot::signature $root/copy]
+    $menu invoke "Save Bundle…"
+    ::portable_ui::refresh
+    check {[string match {*can discard stored molecules*} $::portable_ui::summary]}
+    .portableBundle.foot.go invoke
+    check {[string match {*can discard stored molecules*} $::messageBox]}
+    check {[::portable_snapshot::signature $root/copy] eq $unchanged}
+    ::portable_ui::close_dialog
 } message opts]} {
     puts $log [dict get $opts -errorinfo]
 } else {puts $log PASS}
