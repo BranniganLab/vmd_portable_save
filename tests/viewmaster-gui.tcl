@@ -386,12 +386,14 @@ if {[catch {
     ::portable_ui::refresh
     update idletasks
     check {[.portableBundle.foot.go instate disabled]}
-    check {[winfo ismapped $body.controls.status]}
+    check {[winfo ismapped .portableBundle.foot.status]}
+    check {[winfo rooty .portableBundle.foot.status] >=
+        [winfo rooty .portableBundle.foot.go] + [winfo height .portableBundle.foot.go]}
     check {$::portable_ui::summary eq "Loading this bundle into ViewMaster requires an empty VMD session. Clear the current molecules and views or restart VMD."}
     check {[winfo ismapped $preview.note]}
     mol delete $blockingMolecule
     ::portable_ui::refresh
-    check {[winfo manager $body.controls.status] eq ""}
+    check {[winfo manager .portableBundle.foot.status] eq ""}
     check {![llength [molinfo list]]}
     check {[.portableBundle.foot.go instate !disabled]}
     set ::portable_common::observer cancel_load

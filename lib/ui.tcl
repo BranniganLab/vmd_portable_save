@@ -641,9 +641,9 @@ proc ::portable_ui::refresh {} {
             $go configure -state normal
         }
         if {$summary eq ""} {
-            pack forget $body.controls.status
+            pack forget .portableBundle.foot.status
         } else {
-            pack $body.controls.status -anchor w -fill x -pady {10 0}
+            pack .portableBundle.foot.status -before $go -side bottom -fill x -pady {8 0}
         }
         return
     }
@@ -757,7 +757,7 @@ proc ::portable_ui::load_form {parent} {
     set controls [ttk::frame $body.controls -padding {10 6}]
     pack $controls -side top -fill x
     flag $controls.best best "Best-effort compatibility"
-    ttk::label $controls.status -textvariable ::portable_ui::summary -wraplength 340 -justify left
+    ttk::label .portableBundle.foot.status -textvariable ::portable_ui::summary -wraplength 340 -justify left
 
     pack [ttk::frame $body.viewport -padding {10 6}] -fill both -expand 1
     scroll $body.viewport
