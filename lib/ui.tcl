@@ -117,6 +117,13 @@ proc ::portable_ui::browse {} {
     if {$path ne ""} {set form(path) $path; schedule}
 }
 
+# Fit the save form to its content, capping the viewport so the buttons stay visible.
+# Tk supplies the content dimensions when controls are shown or hidden.
+proc ::portable_ui::fit_save_form {canvas width height} {
+    set limit [expr {max(1, min(480, [winfo screenheight $canvas] - 350))}]
+    $canvas configure -scrollregion [list 0 0 $width $height] -height [expr {min($height, $limit)}]
+}
+
 # Create a reusable scrollable interior, keeping action buttons visible.
 proc ::portable_ui::scroll {w} {
     canvas $w.c -width 890 -height [expr {min(480,[winfo screenheight $w]-350)}] -highlightthickness 0
@@ -158,6 +165,7 @@ proc ::portable_ui::open {mode} {
     pack [ttk::frame $w.middle] -expand 1 -fill both
     set body [scroll $w.middle]
     if {$mode eq "save"} {
+        bind $body <Configure> [list ::portable_ui::fit_save_form $w.middle.c %w %h]
         $w.middle.c configure -width [expr {min(990, [winfo screenwidth $w] - 60)}]
         pack [ttk::button $foot.reset -text "Reset" -command {::portable_ui::save_form 1}] -side left
         save_form 0
@@ -205,7 +213,7 @@ proc ::portable_ui::save_form {reset} {
     array unset form
     if {!$reset && [dict exists $prefs $source]} {array set form [dict get $prefs $source]}
     array set form [list mode save path $path]
-    foreach {k v} {validate 0 timing 0 title {} description {}} {default_field $k $v}
+    foreach {k v} {validate 0 title {} description {}} {default_field $k $v}
     set a {}
     if {$source ne "" && ![catch {::portable_snapshot::association $source} found]} {set a $found}
     if {$a eq ""} {set source {}}
@@ -304,11 +312,9 @@ proc ::portable_ui::save_form {reset} {
     foreach w [list $meta.e $meta.d] {bind $w <KeyRelease> ::portable_ui::schedule}
     set adv [ttk::frame $body.advanced]
     pack $adv -fill x -padx 5
-    flag $adv.validate validate "Verify saved trajectories"
+    flag $adv.validate validate "Verify saved trajectories (takes longer)"
     ttk::label $adv.validationSpace -wraplength 320
-    flag $adv.timing timing "Show save timings"
     pack configure $adv.validate -side left
-    pack configure $adv.timing -side left -padx 16
     trace add variable form(path) write ::portable_ui::destination_changed
     destination_actions
     update_controls
@@ -446,7 +452,7 @@ proc ::portable_ui::save_args {{capture {}}} {
     update_controls 0
     set views all
     set form(description) [$body.meta.d get 1.0 end-1c]
-    set args [list -views $views -title $form(title) -description $form(description) -validate $form(validate) -timing $form(timing)]
+    set args [list -views $views -title $form(title) -description $form(description) -validate $form(validate)]
     if {$source ne ""} {lappend args -from $source}
     set frames {}
     set topology {}
@@ -533,12 +539,12 @@ proc ::portable_ui::show_save_estimate {estimate options} {
         set final [::portable_snapshot::human [dict get $estimate final]]
         set text "This save will create a new bundle (estimated size $final)."
     } elseif {$written == 0 && ![llength [dict get $options -remove]]} {
-        set text "This save will update the stored views (estimated update size $bytes)."
+        set text "This save will replace the stored views (estimated write size $bytes)."
     } elseif {$written && $reused && ![llength [dict get $options -remove]]} {
         set noun [expr {$written == 1 ? "molecule" : "molecules"}]
-        set text "This save will update the stored views and write data for $written $noun (estimated write size $bytes)."
+        set text "This save will replace the stored views and write data for $written $noun (estimated write size $bytes)."
     } else {
-        set text "This save will update the bundle’s molecular data and views (estimated write size $bytes)."
+        set text "This save will replace the stored molecular data and views (estimated write size $bytes)."
     }
     if {[dict get $estimate spaceWarning] ne ""} {
         set peak [::portable_snapshot::human [dict get $estimate peak]]
@@ -550,7 +556,7 @@ proc ::portable_ui::show_save_estimate {estimate options} {
     if {$form(validate)} {
         set bytes [::portable_snapshot::human [dict get $estimate validationBytes]]
         $body.advanced.validationSpace configure -text "Estimated temporary space for validation: $bytes"
-        pack $body.advanced.validationSpace -after $body.advanced.timing -side left
+        pack $body.advanced.validationSpace -after $body.advanced.validate -side left -padx 12
     }
     set summary [join $messages \n]
 }

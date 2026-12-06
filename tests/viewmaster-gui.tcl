@@ -45,13 +45,23 @@ if {[catch {
     update
     set body $::portable_ui::body
     check {[winfo manager $body.advanced] eq "pack"}
-    check {[winfo ismapped $body.advanced.timing]}
-    check {!$::portable_ui::form(timing)}
+    check {![winfo exists $body.advanced.timing]}
+    check {[$body.advanced.validate instate !disabled]}
     check {[winfo exists .portableBundle]}
     check {![winfo exists $body.label]}
     check {[$body.meta.title cget -text] eq "Scene title (optional)"}
     check {[$body.meta.desc cget -text] eq "Description (optional)"}
-    check {[winfo y $body.advanced.validate] == [winfo y $body.advanced.timing]}
+    check {[winfo height [winfo parent $body]] == [winfo height $body]}
+    check {[winfo viewable .portableBundle.foot.go]}
+    pack [ttk::frame $body.extraRows -height 600] -fill x
+    update idletasks
+    set canvas [winfo parent $body]
+    check {[winfo height $canvas] < [winfo height $body]}
+    check {[lindex [$canvas yview] 1] < 1.0}
+    check {[winfo viewable .portableBundle.foot.go]}
+    destroy $body.extraRows
+    update idletasks
+    check {[winfo height $canvas] == [winfo height $body]}
     check {[winfo ismapped $body.meta.e] && [winfo ismapped $body.meta.d]}
     check {[winfo ismapped $body.advanced.validate] && !$::portable_ui::form(validate)}
     check {![winfo exists $body.views]}
@@ -59,8 +69,7 @@ if {[catch {
     set table $body.table
     check {[.portableBundle.foot.go cget -text] eq "Save Bundle"}
     check {[.portableBundle.foot.reset cget -text] eq "Reset"}
-    check {[$body.advanced.validate cget -text] eq "Verify saved trajectories"}
-    check {[$body.advanced.timing cget -text] eq "Show save timings"}
+    check {[$body.advanced.validate cget -text] eq "Verify saved trajectories (takes longer)"}
     check {[lindex [$table.frames$m cget -values] 0] eq "Frames used by views"}
     check {[lindex [$table.frames$m cget -values] end] eq "Frame range"}
     check {![winfo exists $body.tools]}
@@ -131,12 +140,12 @@ if {[catch {
     check {$::portable_ui::form(action,$m) eq "Views only"}
     check {[lsearch -exact [pack slaves $body] $table] < [lsearch -exact [pack slaves $body] $body.meta]}
     update idletasks
-    check {[string match {This save will update the stored views (estimated update size *).*} [$body.saveEstimate cget -text]]}
+    check {[string match {This save will replace the stored views (estimated write size *).*} [$body.saveEstimate cget -text]]}
     check {[winfo y $body.saveEstimate] > [winfo y $table]}
     check {[winfo y $body.saveEstimate] < [winfo y $body.meta]}
     $table.action$m set "Data + views"
     ::portable_ui::refresh
-    check {[string match {This save will update the bundle’s molecular data and views (estimated write size *).*} [$body.saveEstimate cget -text]]}
+    check {[string match {This save will replace the stored molecular data and views (estimated write size *).*} [$body.saveEstimate cget -text]]}
     $table.action$m set "Views only"
     ::portable_ui::refresh
     check {[winfo manager $body.advanced.validationSpace] eq ""}
@@ -213,7 +222,7 @@ if {[catch {
     $body.table.action$protein set "Views only"
     $body.table.action$ligand set "Data + views"
     ::portable_ui::refresh
-    check {[string match {This save will update the stored views and write data for 1 molecule (estimated write size *).*} [$body.saveEstimate cget -text]]}
+    check {[string match {This save will replace the stored views and write data for 1 molecule (estimated write size *).*} [$body.saveEstimate cget -text]]}
     ::portable_ui::close_dialog
     mol delete $ligand
     update
