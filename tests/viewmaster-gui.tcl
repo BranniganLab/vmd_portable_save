@@ -454,7 +454,14 @@ if {[catch {
     set activePreview $::portable_ui::photos
     set activeTimer $::portable_ui::sceneTimer
     rename ::portable_ui::show_completion ::portable_ui::fixture_completion
-    try {source portable_save.tcl} finally {
+    set ::portable_ui::running 1
+    try {
+        source portable_save.tcl
+        check {$::portable_ui::running == 1}
+        ::portable_ui::close_dialog
+        check {[winfo exists .portableBundle]}
+    } finally {
+        set ::portable_ui::running 0
         rename ::portable_ui::show_completion {}
         rename ::portable_ui::fixture_completion ::portable_ui::show_completion
     }
