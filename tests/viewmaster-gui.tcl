@@ -241,6 +241,7 @@ if {[catch {
     $body.meta.note insert end "Editable scene\nSecond line"
     .portableBundle.foot.go invoke
     if {[winfo exists .portableBundle]} {error $::messageBox}
+    check {[string match {*Save timings (milliseconds)*} $::messageBox]}
     check {$::calls(validate_configuration_records) > 0}
     foreach op {capture_views validate_configuration_records} {
         trace remove execution ::portable_snapshot::$op enter count_preview_calls
@@ -397,6 +398,7 @@ if {[catch {
     check {$::portable_common::observer eq "cancel_load"}
     set ::portable_common::observer {}
     if {[winfo exists .portableBundle]} {error $::messageBox}
+    check {[string match {*Load timings (milliseconds)*} $::messageBox]}
     check {$::ViewMaster::autosave && ![file exists $root/native.vmd]}
     check {"BundleOnlyMaterial" in [material list]}
     check {[llength $::ViewMaster::viewlist] == 1}

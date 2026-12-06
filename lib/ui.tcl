@@ -736,11 +736,11 @@ proc ::portable_ui::submit {} {
             if {[llength $remove]} {lappend notices "Remove molecules [join $remove {, }]?\n$summary"}
             if {[llength $notices] && [tk_messageBox -parent .portableBundle -type yesno -default no -message [join $notices \n]] ne "yes"} {return}
             set result [run .portableBundle [list ::portable_common::run_command portable_save {} \
-                [list ::portable_snapshot::run_approved_save $approval] [list $path {*}$args -overwrite [expr {$approval ne ""}]]]]
+                [list ::portable_snapshot::run_approved_save $approval] [list $path {*}$args -timing on -overwrite [expr {$approval ne ""}]]]]
             dict set prefs $path [array get form]
         } else {
             set policy [expr {$form(best) ? "best-effort" : "strict"}]
-            set result [run .portableBundle [list portable_load $path -viewmaster on -compatibility $policy]]
+            set result [run .portableBundle [list portable_load $path -viewmaster on -compatibility $policy -timing on]]
         }
         tk_messageBox -parent .portableBundle -message $result
     } on error {message opts} {
