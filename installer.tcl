@@ -41,7 +41,7 @@ proc ::portable_install::inspect {text} {
     return [list [string replace $text $a $last] $info]
 }
 
-# Capture startup bytes and distinguish an absent file from an empty one.
+# Return startup-file presence and bytes. Reject symlinks and other nonregular files.
 proc ::portable_install::startup_state {} {
     variable rc
     if {[catch {file type $rc} type options]} {
@@ -49,6 +49,9 @@ proc ::portable_install::startup_state {} {
             return [list 0 {}]
         }
         return -options $options $type
+    }
+    if {$type eq "link"} {
+        error "The VMD startup file $rc is a symbolic link. To keep the link, manage the Portable Save startup entry in its target file yourself. To use the installer, use a regular startup file at $rc."
     }
     if {$type ne "file"} {error "Expected a regular startup file at $rc"}
     return [list 1 [bytes $rc]]
@@ -70,13 +73,18 @@ proc ::portable_install::publish {text expected} {
     } finally {file delete -- $tmp}
 }
 
-# Serialize startup changes by installer processes. Status inspection is read-only.
+# Serialize startup changes and report how to recover from an existing lock.
+# Status inspection leaves the lock alone.
 proc ::portable_install::manage {action} {
     variable rc
     if {$action eq "-status"} {return [manage_registration $action]}
     set lock $rc.portable-save.lock
-    if {[catch {open $lock {WRONLY CREAT EXCL}} channel]} {
-        error "Cannot acquire installer lock $lock: $channel"
+    if {[catch {open $lock {WRONLY CREAT EXCL}} channel options]} {
+        set message "Cannot acquire installer lock $lock: $channel"
+        if {[lrange [dict get $options -errorcode] 0 1] eq {POSIX EEXIST}} {
+            append message "\nIf no other Portable Save installer is running, remove $lock and retry."
+        }
+        return -code error -errorcode [dict get $options -errorcode] $message
     }
     try {
         close $channel

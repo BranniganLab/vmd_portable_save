@@ -19,9 +19,30 @@ try {
     check {$::portable_install::rc eq $rc}
     set lock $rc.portable-save.lock
     close [open $lock {WRONLY CREAT EXCL}]
-    check {[catch {portable_install} reason] && [string match {*installer lock*} $reason]}
-    check {[file exists $lock]}
+    foreach action {-standard -uninstall} {
+        check {[catch {portable_install $action} reason options]}
+        check {[lrange [dict get $options -errorcode] 0 1] eq {POSIX EEXIST}}
+        check {[string match "*If no other Portable Save installer is running, remove $lock and retry." $reason]}
+        check {[file exists $lock]}
+    }
     file delete $lock
+
+    set ::portable_install::rc $rc/missing
+    check {[catch {portable_install} reason] && [string match {*installer lock*} $reason]}
+    check {![string match {*and retry*} $reason]}
+    set ::portable_install::rc $rc
+
+    set target $home/dotfiles.vmdrc
+    file rename -- $rc $target
+    file link -symbolic $rc $target
+    foreach action {-status -standard -developer -uninstall} {
+        check {[catch {portable_install $action} reason] && [string match {*is a symbolic link*} $reason]}
+        check {[file type $rc] eq "link" && [file readlink $rc] eq $target}
+        check {[::portable_install::bytes $target] eq "set original 42\n"}
+        check {![file exists $lock]}
+    }
+    file delete -- $rc
+    file rename -- $target $rc
     rename ::portable_install::publish ::portable_install::actual_publish
     # Edit the startup file after inspection and runtime staging.
     proc ::portable_install::publish {text expected} {

@@ -76,6 +76,14 @@ either installation mode again updates the registration. The installer keeps
 backups of the startup file. VMD reads a working-directory startup file before
 the user startup file (`.vmdrc` on macOS and Unix, `vmd.rc` on Windows).
 
+The installer requires a regular startup file. If yours is a symbolic link
+and you want to keep it, add a `source` command for the checkout's
+`portable_save.tcl` to the linked file to load Portable Save at startup.
+
+If install or uninstall reports an existing lock, make sure no other
+Portable Save installer is running. Then remove the lock file named in the
+error and retry.
+
 Standard runtime copies stay on disk so open VMD sessions can keep using them.
 To reclaim space, close all VMD sessions, then use `tclsh install.tcl -status`
 from the repository root in the **system terminal** to identify the registered
