@@ -254,7 +254,7 @@ if {[catch {
             close $channel
             unset ::swapManifest
         }
-        if {[string match {*can discard stored molecules*} $::messageBox]} {return no}
+        if {[info exists ::declineReplacement] || [string match {*can discard stored molecules*} $::messageBox]} {return no}
         return yes
     }
     set manifestPath $root/scene/manifest.tcldata
@@ -437,7 +437,25 @@ if {[catch {
     check {![llength [molinfo list]]}
     check {[.portableBundle.foot.go instate !disabled]}
     set ::portable_common::observer cancel_load
-    .portableBundle.foot.go invoke
+    rename ::portable_load::apply_view ::portable_load::actual_apply_view
+    # Simulate the same runtime diagnostic every time the opening view is applied.
+    proc ::portable_load::apply_view {view mapping policy diagnosticsVar} {
+        upvar 1 $diagnosticsVar diagnostics
+        ::portable_load::actual_apply_view $view $mapping $policy diagnostics
+        lappend diagnostics [dict create code FIXTURE action omit message "Fixture view diagnostic."]
+        incr ::fixtureViewApplications
+    }
+    set ::fixtureViewApplications 0
+    try {
+        .portableBundle.foot.go invoke
+        check {$::fixtureViewApplications == 3}
+        # One report for the initial view and one for the distinct editable view.
+        check {[regexp -all {Fixture view diagnostic\.} $::messageBox] == 2}
+    } finally {
+        unset ::fixtureViewApplications
+        rename ::portable_load::apply_view {}
+        rename ::portable_load::actual_apply_view ::portable_load::apply_view
+    }
     check {$::portable_common::observer eq "cancel_load"}
     set ::portable_common::observer {}
     if {[winfo exists .portableBundle]} {error $::messageBox}
@@ -473,6 +491,24 @@ if {[catch {
     set ligand [mol new tests/fixtures/three-atom.psf waitfor all]
     mol addfile tests/fixtures/three-atom.dcd waitfor all molid $ligand
     update
+    portable_save $root/preview-retention -views current
+    set editableViews $::ViewMaster::viewlist
+    set ::ViewMaster::viewlist {}
+    mol off $ligand
+    try {
+        $menu invoke "Save Bundle…"
+        set detail $::portable_ui::body.table.detail$ligand
+        check {[$detail cget -text] eq "Previously saved molecular data will be kept"}
+        set ::declineReplacement 1
+        .portableBundle.foot.go invoke
+        check {[string match {Replace the existing bundle*} $::messageBox]}
+        check {[$detail cget -text] eq "Previously saved molecular data will be kept"}
+    } finally {
+        unset -nocomplain ::declineReplacement
+        ::portable_ui::close_dialog
+        mol on $ligand
+        set ::ViewMaster::viewlist $editableViews
+    }
     # Rename an existing slot because VMD 1.9.4 can return empty representation
     # material names for slots allocated after earlier material deletions.
     material rename Glass2 LigandOnly

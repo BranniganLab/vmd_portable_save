@@ -602,6 +602,7 @@ proc ::portable_viewmaster::selection_changed {args} {
 # Rebuild native editable records from the restored scene. Return native-to-bundle IDs.
 # Older embedded loaders omit the final verification command. Roll back partial widgets,
 # slot mappings and photos on failure and always restore native autosave.
+# Report only new diagnostics when reapplying the initial view.
 proc ::portable_viewmaster::restore {root bundle mapping initial policy diagnosticsVar {verify {}}} {
     upvar 1 $diagnosticsVar diagnostics
     variable viewSlots
@@ -611,12 +612,14 @@ proc ::portable_viewmaster::restore {root bundle mapping initial policy diagnost
     set savedAuto $::ViewMaster::autosave
     set ::ViewMaster::autosave 0
     set links {}
+    set repeatedDiagnostics {}
     try {
         foreach entry [dict get $bundle catalog] {
             ::portable_common::progress "Restoring ViewMaster views" [llength $ids] [llength [dict get $bundle catalog]]
             set v [dict get $entry id]
             if {$v eq "current"} continue
-            ::portable_load::apply_view [dict get $bundle views $v] $mapping $policy diagnostics
+            set reports [expr {$v eq $initial ? "repeatedDiagnostics" : "diagnostics"}]
+            ::portable_load::apply_view [dict get $bundle views $v] $mapping $policy $reports
             set n $next
             incr next
             lappend ids $n
@@ -638,7 +641,10 @@ proc ::portable_viewmaster::restore {root bundle mapping initial policy diagnost
             dict set links viewmaster:$n $v
             if {$v eq $initial} {set selected $n}
         }
-        ::portable_load::apply_view [dict get $bundle views $initial] $mapping $policy diagnostics
+        ::portable_load::apply_view [dict get $bundle views $initial] $mapping $policy repeatedDiagnostics
+        foreach diagnostic $repeatedDiagnostics {
+            if {$diagnostic ni $diagnostics} {lappend diagnostics $diagnostic}
+        }
         set hook ::portable_viewmaster::selection_changed
         if {[list write $hook] ni [trace info variable ::ViewMaster::current_view]} {
             trace add variable ::ViewMaster::current_view write $hook

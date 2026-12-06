@@ -658,6 +658,7 @@ proc ::portable_ui::refresh_molecule_rows {} {
 }
 
 # Recalculate estimates or preview contents and disable publication for invalid selections.
+# Return the save arguments used for a successful estimate, or an empty result.
 proc ::portable_ui::refresh {} {
     variable form
     variable body
@@ -716,8 +717,7 @@ proc ::portable_ui::refresh {} {
             ![dict exists $::portable_snapshot::sessions $source]} {
             set source {}
             save_form 0 1
-            refresh
-            return
+            return [refresh]
         }
         set summary $message
         if {[winfo manager .portableBundle.summary] eq ""} {
@@ -735,6 +735,7 @@ proc ::portable_ui::refresh {} {
         pack .portableBundle.summary -before .portableBundle.middle -side bottom -fill x
     }
     if {$form(path) ne ""} {$go configure -state normal}
+    return $args
 }
 
 # Show the completion report in a selectable, left-aligned text window.
@@ -768,13 +769,12 @@ proc ::portable_ui::submit {} {
     variable prefs
     variable summary
     if {$running} return
-    refresh
+    set args [refresh]
     if {[.portableBundle.foot.go instate disabled]} return
     set path [file normalize $form(path)]
     set running 1
     try {
         if {$form(mode) eq "save"} {
-            set args [refresh_save_controls_and_get_args]
             set notices {}
             set approval {}
             if {[file exists $path/manifest.tcldata]} {
