@@ -57,6 +57,12 @@ if {[catch {
     check {![winfo exists $body.views]}
     check {[dict get [::portable_ui::save_args] -views] eq "all"}
     set table $body.table
+    check {[.portableBundle.foot.go cget -text] eq "Save Bundle"}
+    check {[.portableBundle.foot.reset cget -text] eq "Reset"}
+    check {[$body.advanced.validate cget -text] eq "Verify saved trajectories"}
+    check {[$body.advanced.timing cget -text] eq "Show save timings"}
+    check {[lindex [$table.frames$m cget -values] 0] eq "Frames used by views"}
+    check {[lindex [$table.frames$m cget -values] end] eq "Frame range"}
     check {![winfo exists $body.tools]}
     $table.frames$m current 1
     event generate $table.frames$m <<ComboboxSelected>>
@@ -105,7 +111,9 @@ if {[catch {
     check {[$table.h4 cget -text] eq "Update size"}
     check {[$table.action$m cget -values] eq {{Data + views} {Views only}}}
     check {$::portable_ui::form(action,$m) eq "Views only"}
-    check {[string match {Reused (* frames)} [$table.size$m cget -text]]}
+    check {[$table.frames$m get] eq "Previously saved"}
+    check {[$table.top$m cget -text] eq "Previously saved"}
+    check {[string match {Unchanged (* frames)} [$table.size$m cget -text]]}
     set ::portable_ui::form(path) $root/independent
     check {[$table.frames$m instate readonly] && [$table.top$m instate !disabled]}
     ::portable_ui::refresh
@@ -123,7 +131,7 @@ if {[catch {
     check {[lsearch -exact [pack slaves $body] $table] < [lsearch -exact [pack slaves $body] $body.meta]}
     update idletasks
     set right 0
-    foreach key {existing final free write} label {{Current size} {After save} Free {Total update size}} {
+    foreach key {existing final free write} label {{Current bundle size} {New bundle size} {Free disk space} {Total update size}} {
         set cell $table.$key
         check {[string match "$label  *" [$cell cget -text]]}
         check {[winfo y $cell] == [winfo y $table.write]}

@@ -151,14 +151,15 @@ proc ::portable_ui::open {mode} {
     bind $top.path <KeyRelease> ::portable_ui::schedule
     set foot [ttk::frame $w.foot -padding 10]
     pack $foot -side bottom -fill x
-    pack [ttk::button $foot.go -text [string totitle $mode] -command ::portable_ui::submit] -side right
+    pack [ttk::button $foot.go -text [expr {$mode eq "save" ? "Save Bundle" : "Load"}] -command ::portable_ui::submit] -side right
     pack [ttk::button $foot.cancel -text Cancel -command ::portable_ui::close_dialog] -side right -padx 8
     ttk::label $w.summary -textvariable ::portable_ui::summary -wraplength 840 -padding 8
     pack $w.summary -side bottom -fill x
     pack [ttk::frame $w.middle] -expand 1 -fill both
     set body [scroll $w.middle]
     if {$mode eq "save"} {
-        pack [ttk::button $foot.reset -text "Reset Defaults" -command {::portable_ui::save_form 1}] -side left
+        $w.middle.c configure -width [expr {min(990, [winfo screenwidth $w] - 60)}]
+        pack [ttk::button $foot.reset -text "Reset" -command {::portable_ui::save_form 1}] -side left
         save_form 0
     } else {load_form}
     refresh
@@ -265,8 +266,8 @@ proc ::portable_ui::save_form {reset} {
         if {($form(topology,$m) eq "File" && ![file readable $form(file,$m)]) ||
             ($form(topology,$m) eq "Auto" && [llength $candidates] != 1)} {set form(topology,$m) None}
         set count [molinfo $m get numframes]
-        set labels [list "Required by views" "All $count frames" "Single frame" Range]
-        grid [ttk::combobox $t.frames$m -values $labels -width 18 -state readonly] -row $r -column 2 -sticky w -padx 5
+        set labels [list "Frames used by views" "All $count frames" "Single frame" "Frame range"]
+        grid [ttk::combobox $t.frames$m -values $labels -width 21 -state readonly] -row $r -column 2 -sticky w -padx 5
         bind $t.frames$m <<ComboboxSelected>> [list ::portable_ui::choose_frames $m $t.frames$m]
         grid [ttk::menubutton $t.top$m -menu $t.top$m.menu -width 15] -row $r -column 3 -sticky w -padx 5
         set menu [menu $t.top$m.menu -tearoff 0]
@@ -307,9 +308,9 @@ proc ::portable_ui::save_form {reset} {
     foreach w [list $meta.e $meta.d] {bind $w <KeyRelease> ::portable_ui::schedule}
     set adv [ttk::frame $body.advanced]
     pack $adv -fill x -padx 5
-    flag $adv.validate validate "Validate exported trajectories"
+    flag $adv.validate validate "Verify saved trajectories"
     ttk::label $adv.validationSpace -wraplength 320
-    flag $adv.timing timing "Report timings"
+    flag $adv.timing timing "Show save timings"
     pack configure $adv.validate -side left
     pack configure $adv.timing -side left -padx 16
     trace add variable form(path) write ::portable_ui::destination_changed
@@ -429,9 +430,9 @@ proc ::portable_ui::update_controls {{defer 1}} {
             $t.top$m configure -text $label -state normal
         } else {
             $t.frames$m configure -state normal
-            $t.frames$m set Existing
+            $t.frames$m set "Previously saved"
             $t.frames$m configure -state disabled
-            $t.top$m configure -text Existing -state disabled
+            $t.top$m configure -text "Previously saved" -state disabled
         }
         frame_inputs $t.range$m [expr {$saving ? $mode : ""}]
     }
@@ -521,7 +522,7 @@ proc ::portable_ui::show_save_estimate {estimate} {
     variable body
     variable form
     variable summary
-    foreach key {existing final free write} label {{Current size} {After save} Free {Total update size}} {
+    foreach key {existing final free write} label {{Current bundle size} {New bundle size} {Free disk space} {Total update size}} {
         $body.table.$key configure -text "$label  [::portable_snapshot::human [dict get $estimate $key]]"
     }
     set messages [lmap diagnostic [dict get $estimate diagnostics] {dict get $diagnostic message}]
@@ -565,7 +566,7 @@ proc ::portable_ui::refresh {} {
                 set label [::portable_snapshot::human $bytes]
                 if {$bytes == 0} {
                     switch $form(action,$m) {
-                        {Views only} {set label Reused}
+                        {Views only} {set label Unchanged}
                         Retain {set label Retained}
                     }
                 }
