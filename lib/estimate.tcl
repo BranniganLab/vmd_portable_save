@@ -39,7 +39,9 @@ proc ::portable_snapshot::human {n} {
 # An optional GUI capture avoids repeated capture and full source validation during edits.
 proc ::portable_snapshot::estimate {path options seen {capture {}}} {
     variable loadSource
-    lassign [plan_save $path $options $seen $capture] s topology
+    # GUI estimates supply a capture and use lightweight source validation.
+    set preview [expr {$capture ne ""}]
+    lassign [plan_save $path $options $seen $capture $preview] s topology
     set existing 0
     if {$path ne "" && [file exists $path/manifest.tcldata]} {set existing [bytes_in $path]}
     set free [free_bytes [expr {$path eq "" ? [pwd] : [file dirname $path]}]]

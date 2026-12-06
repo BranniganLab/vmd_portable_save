@@ -288,14 +288,16 @@ proc ::portable_snapshot::partial_smoothing {scene} {
     return 0
 }
 
-# Build the same export plan for estimation and publication without modifying the destination.
-# A supplied GUI capture selects lightweight preview planning only.
-proc ::portable_snapshot::plan_save {destination options seen {s {}}} {
-    set preview [expr {$s ne ""}]
-    if {!$preview} {set s [capture_views [dict get $options -views]]}
-    set s [plan_incremental $s $destination $options $seen $preview]
-    set s [select_export_frames $s $options $seen]
-    set paths [plan_topology s $options]
-    dict set s partialSmoothing [partial_smoothing $s]
-    return [list $s $paths]
+# Return {scene topologyPaths} without writing to the destination.
+# The scene's molecules are fresh exports. Optional preserved records reference
+# saved molecular data, and inherited records map those entries to live molecules.
+# Pass a precomputed capture to avoid recapturing views. Preview mode reads only
+# the source records needed for an estimate, while saving validates the full source.
+proc ::portable_snapshot::plan_save {destination options seen {capture {}} {preview 0}} {
+    if {$capture eq ""} {set capture [capture_views [dict get $options -views]]}
+    set scene [plan_incremental $capture $destination $options $seen $preview]
+    set scene [select_export_frames $scene $options $seen]
+    set paths [plan_topology scene $options]
+    dict set scene partialSmoothing [partial_smoothing $scene]
+    return [list $scene $paths]
 }
