@@ -217,11 +217,18 @@ if {[catch {
     check {"BundleOnlyMaterial" ni [material list]}
     # Cancel during native restoration, after molecule creation.
     proc cancel_load {label done total} {
-        if {$label eq "Restoring ViewMaster views"} {set ::portable_common::cancel 1}
+        if {$label eq "Restoring ViewMaster views"} {
+            set ::externalMolecule [mol new]
+            material add ExternalMaterial
+            set ::portable_common::cancel 1
+        }
     }
     set ::portable_common::observer cancel_load
     check {[catch {portable_load $root/scene -viewmaster yes} why] && [string match *cancelled* $why]}
-    check {![llength [molinfo list]] && $::ViewMaster::autosave}
+    check {[molinfo list] eq [list $::externalMolecule] && $::ViewMaster::autosave}
+    check {"ExternalMaterial" in [material list]}
+    mol delete $::externalMolecule
+    material delete ExternalMaterial
     check {"BundleOnlyMaterial" ni [material list]}
     set ::portable_common::observer {}
     $menu invoke "Load Bundle…"

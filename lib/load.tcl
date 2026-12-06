@@ -436,12 +436,15 @@ proc ::portable_load::apply_visual_with_policy {policy diagnosticsVar subject sc
 
 # Load shared appearance; unsupported material properties fail in strict mode or
 # produce individual omission diagnostics in best-effort mode.
-proc ::portable_load::apply_shared {shared policy diagnosticsVar} {
+# Optionally append newly created material names to the caller's rollback list.
+proc ::portable_load::apply_shared {shared policy diagnosticsVar {createdVar {}}} {
+    if {$createdVar ne ""} {upvar 1 $createdVar created}
     upvar 1 $diagnosticsVar diagnostics
     dict for {name properties} [dict get $shared materials] {
         apply_visual_with_policy $policy diagnostics "material $name" {
             if {$name ni [material list]} {
                 material add $name
+                if {$createdVar ne ""} {lappend created $name}
             }
         }
         dict for {property value} $properties {
@@ -728,6 +731,7 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}} {native 0}} {
         trace remove variable ::vmd_initialize_structure {*}$dashboardTrace
     }
     set mapping {}
+    set createdMaterials {}
     try {
         dict for {id data} [dict get $bundle molecules] {
             ::portable_common::progress "Loading molecule $id" [dict size $mapping] [dict size [dict get $bundle molecules]]
@@ -737,11 +741,11 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}} {native 0}} {
                 } elseif {[dict exists $data topology]} {
                     set topology [dict get $data topology]
                     set molid [mol new [dict get $topology file] type [dict get $topology type] waitfor all]
-                    validate_topology_and_clear_frames $molid $data
                 } else {
                     set molid [mol new atoms [dict get $data entry atomCount]]
                 }
                 dict set mapping $id $molid
+                if {[dict exists $data topology]} {validate_topology_and_clear_frames $molid $data}
                 mol rename $molid [dict get $data entry name]
             }
             if {[dict get $data entry atomCount] == 0} {
@@ -752,7 +756,7 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}} {native 0}} {
         }
         ::portable_common::progress "Restoring appearance"
         timed $timingTarget appearance {
-            apply_shared [dict get $bundle shared] $policy diagnostics
+            apply_shared [dict get $bundle shared] $policy diagnostics createdMaterials
             apply_view [dict get $bundle views $viewID] $mapping $policy diagnostics
             if {[dict exists $bundle shared graphics]} {
                 apply_graphics [dict get $bundle shared graphics] $mapping $policy diagnostics
@@ -763,18 +767,17 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}} {native 0}} {
             if {$native} {set links [::portable_viewmaster::restore $root $bundle $mapping $viewID $policy diagnostics]}
         }
     } on error {message options} {
-        foreach molid [molinfo list] {
-            if {$molid ni $existing} {
-                if {[catch {mol delete $molid} why]} {append message "\nCleanup failed for $molid. $why"}
+        foreach molid [dict values $mapping] {
+            if {$molid in [molinfo list] && [catch {mol delete $molid} why]} {
+                append message "\nCleanup failed for $molid. $why"
+            }
+        }
+        foreach name $createdMaterials {
+            if {$name in [material list] && [catch {material delete $name} why]} {
+                append message "\nCleanup failed for material $name. $why"
             }
         }
         if {$undo ne ""} {
-            set priorMaterials [dict get [lindex $undo 0] materials]
-            foreach name [material list] {
-                if {![dict exists $priorMaterials $name] && [catch {material delete $name} why]} {
-                    append message "\nCleanup failed for material $name. $why"
-                }
-            }
             set issues {}
             if {[catch {
                 apply_shared [lindex $undo 0] best-effort issues
