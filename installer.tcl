@@ -17,13 +17,11 @@ proc ::portable_install::bytes {path} {
     try {return [read $f]} finally {close $f}
 }
 
-# Parse managed metadata as data only and reject ambiguous or damaged delimiters.
-proc ::portable_install::inspect {} {
+# Parse managed metadata from startup bytes, rejecting ambiguous or damaged delimiters.
+proc ::portable_install::inspect {text} {
     variable rc
     variable start
     variable end
-    set text {}
-    if {[file exists $rc]} {set text [bytes $rc]}
     set a [string first $start $text]
     set b [string first $end $text]
     if {$a < 0 && $b < 0} {return [list $text {}]}
@@ -41,10 +39,23 @@ proc ::portable_install::inspect {} {
     return [list [string replace $text $a $last] $info]
 }
 
-# Back up existing preferences, preserving permissions, then replace atomically.
-proc ::portable_install::publish {text} {
+# Capture startup bytes and distinguish an absent file from an empty one.
+proc ::portable_install::startup_state {} {
     variable rc
-    if {![catch {file type $rc} type] && $type ne "file"} {error "Expected a regular startup file at $rc"}
+    if {[catch {file type $rc} type options]} {
+        if {[lrange [dict get $options -errorcode] 0 1] eq {POSIX ENOENT}} {
+            return [list 0 {}]
+        }
+        return -options $options $type
+    }
+    if {$type ne "file"} {error "Expected a regular startup file at $rc"}
+    return [list 1 [bytes $rc]]
+}
+
+# Back up existing preferences, preserving permissions, then replace atomically.
+proc ::portable_install::publish {text expected} {
+    variable rc
+    if {[startup_state] ne $expected} {error "Startup file changed during installation. Try again."}
     if {[file exists $rc]} {file copy -- $rc $rc.backup.[clock microseconds]}
     set f [file tempfile tmp $rc.tmp.XXXXXX]
     try {
@@ -52,6 +63,7 @@ proc ::portable_install::publish {text} {
         if {[file exists $rc] && $::tcl_platform(platform) eq "unix"} {
             file attributes $tmp -permissions [file attributes $rc -permissions]
         }
+        if {[startup_state] ne $expected} {error "Startup file changed during installation. Try again."}
         file rename -force -- $tmp $rc
     } finally {file delete -- $tmp}
 }
@@ -75,15 +87,31 @@ proc ::portable_install::retire {old} {
     catch {file delete $dir}
 }
 
-# Install or remove a single registration. Standard copies are staged before startup changes.
+# Serialize startup changes by installer processes. Status inspection is read-only.
 proc ::portable_install::manage {action} {
+    variable rc
+    if {$action eq "-status"} {return [manage_registration $action]}
+    set lock $rc.portable-save.lock
+    if {[catch {open $lock {WRONLY CREAT EXCL}} channel]} {
+        error "Cannot acquire installer lock $lock: $channel"
+    }
+    try {
+        close $channel
+        return [manage_registration $action]
+    } finally {file delete -- $lock}
+}
+
+# Install or remove under the installer lock, using a checked startup file snapshot.
+proc ::portable_install::manage_registration {action} {
     variable repo
     variable rc
     variable base
     variable files
     variable start
     variable end
-    lassign [inspect] text old
+    set expected [startup_state]
+    lassign $expected existed original
+    lassign [inspect $original] text old
     if {$action eq "-status"} {
         if {$old eq ""} {return "No registration in $rc"}
         set dir [dict get $old directory]
@@ -92,32 +120,40 @@ proc ::portable_install::manage {action} {
     }
     if {$action eq "-uninstall"} {
         if {$old eq ""} {return "No registration in $rc"}
-        publish $text
+        publish $text $expected
         if {$text eq "" && [dict get $old created]} {file delete $rc}
         retire $old
         return "Registration removed. Restart VMD to unload the integration."
     }
     set mode [expr {$action eq "-developer" ? "developer" : "standard"}]
     set dir $repo
-    set created [expr {$old eq "" ? ![file exists $rc] : [dict get $old created]}]
+    set created [expr {$old eq "" ? !$existed : [dict get $old created]}]
     set sep [expr {$text ne "" && [string index $text end] ne "\n"}]
     set checks {}
-    if {$mode eq "standard"} {
-        set dir $base/runtime-[clock microseconds]
-        if {[file exists $dir]} {error "Installation path already exists"}
-        file mkdir $dir/lib
-        foreach name $files {
-            file copy -- $repo/$name $dir/$name
-            dict set checks $name [zlib crc32 [bytes $dir/$name]]
+    set staged {}
+    try {
+        if {$mode eq "standard"} {
+            set dir $base/runtime-[clock microseconds]
+            if {[file exists $dir]} {error "Installation path already exists"}
+            file mkdir $dir
+            set staged $dir
+            file mkdir $dir/lib
+            foreach name $files {
+                file copy -- $repo/$name $dir/$name
+                dict set checks $name [zlib crc32 [bytes $dir/$name]]
+            }
         }
+        if {![file readable $dir/portable_save.tcl]} {error "Missing runtime at $dir"}
+        set info [dict create directory $dir mode $mode created $created separator $sep checks $checks]
+        set hex [binary encode hex [encoding convertto utf-8 $info]]
+        if {$sep} {append text "\n"}
+        set script [list source $dir/portable_save.tcl]
+        append text [encoding convertto utf-8 "$start\n# registration $hex\nif {\[catch [list $script] ::vmdPortableError\]} {puts stderr \"Portable Save unavailable. Reinstall to repair. \$::vmdPortableError\"}\nunset -nocomplain ::vmdPortableError\n$end\n"]
+        publish $text $expected
+    } on error {message options} {
+        if {$staged ne ""} {file delete -force -- $staged}
+        return -options $options $message
     }
-    if {![file readable $dir/portable_save.tcl]} {error "Missing runtime at $dir"}
-    set info [dict create directory $dir mode $mode created $created separator $sep checks $checks]
-    set hex [binary encode hex [encoding convertto utf-8 $info]]
-    if {$sep} {append text "\n"}
-    set script [list source $dir/portable_save.tcl]
-    append text [encoding convertto utf-8 "$start\n# registration $hex\nif {\[catch [list $script] ::vmdPortableError\]} {puts stderr \"Portable Save unavailable. Reinstall to repair. \$::vmdPortableError\"}\nunset -nocomplain ::vmdPortableError\n$end\n"]
-    publish $text
     if {[llength [info commands molinfo]]} {uplevel #0 $script}
     if {$old ne "" && [dict get $old directory] ne $dir} {retire $old}
     return [manage -status]

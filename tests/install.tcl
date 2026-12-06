@@ -17,6 +17,31 @@ try {
     close $f
     source $repo/installer.tcl
     check {$::portable_install::rc eq $rc}
+    set lock $rc.portable-save.lock
+    close [open $lock {WRONLY CREAT EXCL}]
+    check {[catch {portable_install} reason] && [string match {*installer lock*} $reason]}
+    check {[file exists $lock]}
+    file delete $lock
+    rename ::portable_install::publish ::portable_install::actual_publish
+    # Edit the startup file after inspection and runtime staging.
+    proc ::portable_install::publish {text expected} {
+        set channel [open $::portable_install::rc a]
+        puts $channel {set concurrentEdit 1}
+        close $channel
+        tailcall ::portable_install::actual_publish $text $expected
+    }
+    try {
+        check {[catch {portable_install} reason] && [string match {*Startup file changed*} $reason]}
+        check {[::portable_install::bytes $rc] eq "set original 42\nset concurrentEdit 1\n"}
+        check {![file exists $lock]}
+        check {[glob -nocomplain $::portable_install::base/runtime-*] eq ""}
+    } finally {
+        rename ::portable_install::publish {}
+        rename ::portable_install::actual_publish ::portable_install::publish
+    }
+    set f [open $rc w]
+    puts $f {set original 42}
+    close $f
     portable_install
     portable_install
     source $rc
