@@ -77,6 +77,12 @@ if {[catch {
     ::portable_ui::bulk reuse
     ::portable_ui::refresh
     check {$::portable_ui::form(action,$m) eq "Reuse"}
+    check {[string match {Reused (* frames)} [$table.size$m cget -text]]}
+    set ::portable_ui::form(path) $root/independent
+    ::portable_ui::refresh
+    check {[regexp {^[0-9].* frames\)$} [$table.size$m cget -text]]}
+    set ::portable_ui::form(path) $root/scene
+    ::portable_ui::refresh
     check {[string match {*Estimated data to write*} $::portable_ui::summary]}
     rename tk_messageBox nativeMessage
     # Record modal outcomes and approve replacement only in this private test directory.

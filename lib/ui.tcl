@@ -470,7 +470,15 @@ proc ::portable_ui::refresh {} {
             dict for {id row} [dict get $sizes molecules] {
                 set m [dict get $row live]
                 if {$m eq ""} {set m $id}
-                $body.table.size$m configure -text "[::portable_snapshot::human [dict get $row write]] ([dict get $row frames] frames)"
+                set bytes [dict get $row write]
+                set label [::portable_snapshot::human $bytes]
+                if {$bytes == 0} {
+                    switch $form(action,$m) {
+                        Reuse {set label Reused}
+                        Retain {set label Retained}
+                    }
+                }
+                $body.table.size$m configure -text "$label ([dict get $row frames] frames)"
             }
             set summary [::portable_snapshot::size_summary $sizes]
         }
