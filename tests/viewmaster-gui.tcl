@@ -375,16 +375,22 @@ if {[catch {
         }
     }
     check {[file exists $root/scene/molecules/m1/trajectory.dcd]}
+    $menu invoke "Save Bundle…"
+    check {$::portable_ui::source eq [file normalize $root/copy]}
+    $::portable_ui::body.meta.note insert end "Draft during external edit"
     set channel [open $root/copy/load.tcl a]
     puts $channel "# External edit"
     close $channel
     set unchanged [::portable_snapshot::signature $root/copy]
-    $menu invoke "Save Bundle…"
     ::portable_ui::refresh
     check {[string match {*can discard stored molecules*} $::portable_ui::summary]}
     .portableBundle.foot.go invoke
     check {[string match {*can discard stored molecules*} $::messageBox]}
     check {[::portable_snapshot::signature $root/copy] eq $unchanged}
+    set ::portable_ui::form(path) $root/fresh
+    ::portable_ui::refresh
+    check {[.portableBundle.foot.go instate !disabled]}
+    check {[string match {*Draft during external edit} [$::portable_ui::body.meta.note get 1.0 end-1c]]}
     ::portable_ui::close_dialog
 } message opts]} {
     puts $log [dict get $opts -errorinfo]

@@ -636,6 +636,7 @@ proc ::portable_ui::refresh_molecule_rows {} {
 proc ::portable_ui::refresh {} {
     variable form
     variable body
+    variable source
     variable summary
     variable running
     variable timer
@@ -677,6 +678,14 @@ proc ::portable_ui::refresh {} {
             if {$warning ne ""} {set summary [string trim "$warning\n$summary"]}
         }
     } message opts]} {
+        if {$form(mode) eq "save" && $source ne "" &&
+            [dict exists $::portable_snapshot::stale $source] &&
+            ![dict exists $::portable_snapshot::sessions $source]} {
+            set source {}
+            save_form 0 1
+            refresh
+            return
+        }
         set summary $message
         if {[winfo manager .portableBundle.summary] eq ""} {
             pack .portableBundle.summary -before .portableBundle.middle -side bottom -fill x
