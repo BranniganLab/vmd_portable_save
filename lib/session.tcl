@@ -26,11 +26,47 @@ proc ::portable_snapshot::signature {root} {
     return $result
 }
 
+# Invalidate stored frame indices before VMD deletes frames from a live molecule.
+# An omitted molecule ID targets the top molecule. Abbreviated animate subcommands are accepted.
+proc ::portable_snapshot::invalidate_deleted_frames {command operation} {
+    variable sessions
+    set subcommand [lindex $command 1]
+    if {$subcommand eq "" || ![string match ${subcommand}* delete]} return
+    set target top
+    foreach {key value} [lrange $command 2 end] {
+        if {$key in {beg end skip}} continue
+        set target $key
+        break
+    }
+    if {$target eq "top"} {set target [molinfo top]}
+    dict for {root a} $sessions {
+        dict for {id row} [dict get $a rows] {
+            if {[dict get $row live] eq $target} {
+                dict set sessions $root rows $id frameMapInvalid 1
+            }
+        }
+    }
+}
+
+# Install the frame deletion observer once when running in VMD.
+proc ::portable_snapshot::watch_frame_deletions {} {
+    set hook ::portable_snapshot::invalidate_deleted_frames
+    if {[llength [info commands ::animate]] && [list enter $hook] ni [trace info execution ::animate]} {
+        trace add execution ::animate enter $hook
+    }
+}
+
 # Remember successful save/load identities, including the live frame at each stored index.
 proc ::portable_snapshot::associate {root rows views} {
     variable sessions
     variable latest
     set root [file normalize $root]
+    dict for {id row} $rows {
+        set m [dict get $row live]
+        if {$m ne "" && ![dict exists $row liveFrameCount]} {
+            dict set rows $id liveFrameCount [molinfo $m get numframes]
+        }
+    }
     dict set sessions $root [dict create root $root signature [signature $root] rows $rows views $views]
     set latest $root
 }
@@ -83,7 +119,13 @@ proc ::portable_snapshot::association {destination {copy 0}} {
     }
     set live [molinfo list]
     dict for {id row} [dict get $a rows] {
-        if {[dict get $row live] ni $live} {dict set a rows $id live {}}
+        set m [dict get $row live]
+        if {$m ni $live} {
+            dict set a rows $id live {}
+        } elseif {[dict exists $row liveFrameCount] && [molinfo $m get numframes] < [dict get $row liveFrameCount]} {
+            dict set a rows $id frameMapInvalid 1
+            dict set sessions $root rows $id frameMapInvalid 1
+        }
     }
     return $a
 }

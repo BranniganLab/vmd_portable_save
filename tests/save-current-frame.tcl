@@ -202,6 +202,19 @@ proc check_current_frame {folder} {
         assert {[molinfo $result get a] == 60 + $original}
     }
     $values delete
+    set shifted $folder/shifted
+    portable_save $shifted -all
+    animate dup $result
+    molinfo $result set frame 1
+    portable_save $shifted -overwrite on -reuse $result
+    animate delete beg 0 end 0 $result
+    molinfo $result set frame 1
+    assert {[catch {portable_save $shifted -overwrite on -reuse $result} why] && [string match {*Frames were removed*} $why]}
+    animate dup $result
+    molinfo $result set frame 1
+    assert {[catch {portable_save $shifted -overwrite on -reuse $result}]}
+    portable_save $shifted -overwrite on -all
+    portable_save $shifted -overwrite on -reuse $result
     mol delete $result
     set loaded [portable_load $single -result dict]
     set molid [dict get $loaded molecules m0]

@@ -47,6 +47,10 @@ proc ::portable_snapshot::align_ids {scene rows} {
 proc ::portable_snapshot::reuse_frames {sceneVar id row old} {
     upvar 1 $sceneVar s
     set m [dict get $row live]
+    if {[dict exists $row frameMapInvalid]} {
+        return -code error -errorcode [list PORTABLE_SNAPSHOT MISSING_FRAME $m] \
+            "Frames were removed from molecule $m. Export its data again to preserve the correct view frames."
+    }
     if {[dict get $s molecules $id atomCount] != [dict get $old atomCount]} {
         error "Atom count changed for molecule $m. Export its data again."
     }

@@ -10,6 +10,7 @@ source $::portable_snapshot::scriptDir/lib/load.tcl
 source $::portable_snapshot::scriptDir/lib/save.tcl
 source $::portable_snapshot::scriptDir/lib/frames.tcl
 source $::portable_snapshot::scriptDir/lib/session.tcl
+::portable_snapshot::watch_frame_deletions
 source $::portable_snapshot::scriptDir/lib/incremental.tcl
 source $::portable_snapshot::scriptDir/lib/estimate.tcl
 source $::portable_snapshot::scriptDir/lib/viewmaster.tcl
