@@ -210,23 +210,32 @@ proc ::portable_ui::bundle_note {manifest} {
 }
 
 # Populate controls from live molecules, previous preferences and unloaded bundle entries.
-proc ::portable_ui::save_form {reset} {
+# Keep in-progress edits when refreshing rows for a changed live scene.
+proc ::portable_ui::save_form {reset {preserve 0}} {
     variable form
     variable body
     variable prefs
     variable source
     variable rows
     variable suspended
-    set suspended {}
+    set draft {}
+    if {$preserve} {
+        set draft [dict replace [array get form] note [$body.meta.note get 1.0 end-1c]]
+    } else {
+        set suspended {}
+    }
     set path $form(path)
-    set source $::portable_snapshot::latest
-    if {[dict exists $::portable_snapshot::sessions [file normalize $path]]} {set source [file normalize $path]}
+    if {!$preserve} {
+        set source $::portable_snapshot::latest
+        if {[dict exists $::portable_snapshot::sessions [file normalize $path]]} {set source [file normalize $path]}
+    }
     foreach key [array names form] {
         if {$key ne "path"} {unset form($key)}
     }
     if {!$reset && [dict exists $prefs $source]} {
         array set form [dict remove [dict get $prefs $source] path]
     }
+    if {$preserve} {array set form [dict remove $draft path]}
     set form(mode) save
     foreach {k v} {validate 0 note {}} {default_field $k $v}
     set a {}
@@ -236,7 +245,7 @@ proc ::portable_ui::save_form {reset} {
     set rows {}
     if {$a ne ""} {
         set manifest [::portable_format::read_data $source/manifest.tcldata]
-        set form(note) [bundle_note $manifest]
+        if {!$preserve} {set form(note) [bundle_note $manifest]}
         dict for {id row} [dict get $a rows] {
             set m [dict get $row live]
             if {$m eq ""} {
@@ -330,7 +339,7 @@ proc ::portable_ui::save_form {reset} {
         trace add variable form(path) write ::portable_ui::destination_changed
     }
     destination_actions
-    update_controls
+    update_controls [expr {!$preserve}]
 }
 
 # Translate the readable frame label to the saved selection mode.
@@ -586,6 +595,15 @@ proc ::portable_ui::show_save_estimate {estimate options} {
     set summary [join $messages \n]
 }
 
+# Reconcile widgets with molecules added or deleted while the dialog was open.
+proc ::portable_ui::refresh_molecule_rows {} {
+    variable rows
+    set listed [lsearch -all -inline -regexp [dict keys $rows] {^[0-9]+$}]
+    if {[lsort -integer $listed] ne [lsort -integer [molinfo list]]} {
+        save_form 0 1
+    }
+}
+
 # Recalculate estimates or preview contents and disable publication for invalid selections.
 proc ::portable_ui::refresh {} {
     variable form
@@ -607,6 +625,7 @@ proc ::portable_ui::refresh {} {
         if {$form(mode) eq "load"} {
             preview
         } else {
+            refresh_molecule_rows
             set capture [::portable_snapshot::capture_views all]
             set args [save_args $capture]
             lassign [::portable_snapshot::parse_save_options $args] ignored opts seen

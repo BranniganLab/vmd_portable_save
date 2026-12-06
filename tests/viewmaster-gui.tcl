@@ -66,6 +66,15 @@ if {[catch {
     check {[winfo ismapped $body.advanced.validate] && !$::portable_ui::form(validate)}
     check {![winfo exists $body.views]}
     check {[dict get [::portable_ui::save_args] -views] eq "all"}
+    $body.meta.note insert end "\nUnsaved edit"
+    set extra [mol new tests/fixtures/three-atom.psf waitfor all]
+    ::portable_ui::refresh
+    check {[winfo exists $body.table.size$extra]}
+    check {[.portableBundle.foot.go instate !disabled]}
+    mol delete $extra
+    ::portable_ui::refresh
+    check {![winfo exists $body.table.size$extra]}
+    check {[$body.meta.note get 1.0 end-1c] eq "Previous title\n\nPrevious description\nUnsaved edit"}
     set table $body.table
     check {[.portableBundle.foot.go cget -text] eq "Save Bundle"}
     check {[.portableBundle.foot.reset cget -text] eq "Reset"}
