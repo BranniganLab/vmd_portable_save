@@ -6,6 +6,13 @@ proc assert {condition} {
     if {![uplevel 1 [list expr $condition]]} { error "Assertion failed: $condition" }
 }
 
+# Fail after VMD has written the second run to exercise cleanup of both DCD files.
+proc fail_second_dcd_run {command code result operation} {
+    if {[lrange $command 1 2] eq {write dcd} && [lindex $command 5] == 3} {
+        error "Injected second DCD run failure."
+    }
+}
+
 # Check opt-in timings, validation accounting, readable output, and per-save isolation.
 # Use the caller's loaded molecule; timing metadata must not enter saved files.
 proc check_save_timings {folder} {
@@ -189,12 +196,28 @@ proc check_current_frame {folder} {
     foreach selectionArgs {{-all -frame now} {-frame now -beg 0} {-beg 2 -end 1} {-frame 99} {-end 99} {-beg 1 -beg 2} {-skip 0} {-skip invalid} {-skip 1 -skip 2} {-skip} {all} {frame now} {beg 0 end 1} {skip 2} {-all -all}} {
         assert {[catch {portable_save [file join $folder invalid-range] {*}$selectionArgs}]}
     }
+    foreach selectors [list [dict create $source {-psf x}] [dict create unknown {-all}] invalid \
+        [dict create $source "\{"]] {
+        set failed [catch {portable_save $folder/invalid-selector -frames $selectors} message options]
+        assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT ARGUMENT}}
+        assert {[string match {*Run portable_save -help for usage.} $message]}
+    }
     set irregular $folder/irregular
     animate dup $source
     molinfo $source set frame 1
     portable_save $irregular -frames [dict create $source {-beg 0 -end 3 -skip 3}] -validate on
     set data [::portable_load::read_data $irregular/manifest.tcldata]
     assert {[dict get $data molecules m0 sourceFrames] eq {0 1 3}}
+    set failedRun $folder/failed-run
+    file mkdir $failedRun
+    trace add execution ::animate leave fail_second_dcd_run
+    try {
+        set failed [catch {::portable_snapshot::write_selected_trajectory $failedRun \
+            [dict create sourceMolid $source sourceFrames {0 1 3}]} message options]
+        assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT TRAJECTORY}}
+        assert {[string match "Could not export molecule $source as dcd.*Injected second DCD run failure." $message]}
+        assert {[glob -nocomplain -directory $failedRun *.dcd] eq ""}
+    } finally {trace remove execution ::animate leave fail_second_dcd_run}
     animate delete beg 3 end 3 $source
     molinfo $source set frame 1
     set strided [file join $folder strided]

@@ -154,12 +154,23 @@ proc ::portable_snapshot::capture_shared {} {
     return [::portable_common::capture_shared]
 }
 
-# Return distinct readable topology paths recorded by VMD for a live molecule.
+# Return the bundle topology type for a supported extension, or an empty string.
+proc ::portable_snapshot::topology_file_type {path} {
+    switch -nocase -- [file extension $path] {
+        .psf {return psf}
+        .prmtop - .parm7 {return parm7}
+        .tpr {return tpr}
+        default {return {}}
+    }
+}
+
+# Return distinct readable paths whose VMD type and filename agree on an allowed topology.
 proc ::portable_snapshot::topologies {m allowed} {
     lassign [molinfo $m get {filename filetype}] paths types
     set found {}
     foreach path $paths type $types {
-        if {$type in $allowed && [file isfile $path] && [file readable $path]} {
+        if {$type in $allowed && [topology_file_type $path] eq $type &&
+            [file isfile $path] && [file readable $path]} {
             lappend found [file normalize $path]
         }
     }
@@ -205,14 +216,7 @@ proc ::portable_snapshot::resolve_topology_paths {snapshot psfs topology} {
                     "Topology assignment for molecule $molid is repeated or outside the export set."
             }
             if {$path eq "auto"} {
-                set candidates {}
-                lassign [molinfo $molid get {filename filetype}] paths types
-                foreach candidate $paths type $types {
-                    if {$type in $allowed && [file isfile $candidate] && [file readable $candidate]} {
-                        lappend candidates [file normalize $candidate]
-                    }
-                }
-                set candidates [lsort -unique $candidates]
+                set candidates [topologies $molid $allowed]
                 if {[llength $candidates] == 1} {
                     set path [lindex $candidates 0]
                 } elseif {[llength [info commands ::tk_getOpenFile]]} {
@@ -711,14 +715,10 @@ proc ::portable_snapshot::write_stage {stage snapshot topologyPaths scratch {tim
     set included [dict get $snapshot molecules]
     set topologyTypes {}
     dict for {id path} $topologyPaths {
-        switch -nocase -- [file extension $path] {
-            .psf {set type psf}
-            .prmtop - .parm7 {set type parm7}
-            .tpr {set type tpr}
-            default {
-                return -code error -errorcode {PORTABLE_SNAPSHOT ARGUMENT} \
-                    "Unsupported topology file extension for $id: $path"
-            }
+        set type [topology_file_type $path]
+        if {$type eq ""} {
+            return -code error -errorcode {PORTABLE_SNAPSHOT ARGUMENT} \
+                "Unsupported topology file extension for $id: $path"
         }
         dict set topologyTypes $id $type
         if {![dict exists $included $id] || ![file isfile $path] || ![file readable $path]} {

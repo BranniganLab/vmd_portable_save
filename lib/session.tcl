@@ -52,7 +52,7 @@ proc ::portable_snapshot::watch_frame_deletions {} {
     set hook ::portable_snapshot::invalidate_deleted_frames
     foreach trace [trace info execution ::animate] {
         lassign $trace operations callback
-        if {$callback eq $hook || $callback eq "::portable_common::deleted_frames"} {trace remove execution ::animate $operations $hook}
+        if {$callback eq $hook || $callback eq "::portable_common::deleted_frames"} {trace remove execution ::animate $operations $callback}
     }
     trace add execution ::animate {enter leave} $hook
 }

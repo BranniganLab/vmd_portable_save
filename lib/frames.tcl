@@ -108,16 +108,28 @@ proc ::portable_snapshot::map_view_frames {sceneVar id frames} {
     }
 }
 
-# Union per-molecule selections with view frames and translate views to exact output indices.
+# Return the scene with selected and required frames mapped to output indices.
+# Report invalid per-molecule selectors as ARGUMENT errors.
 proc ::portable_snapshot::select_export_frames {scene options seen} {
     set overrides [dict get $options -frames]
+    if {[catch {dict size $overrides}]} {
+        ::portable_common::fail ARGUMENT "Use -frames with a dictionary of molecule IDs and frame options."
+    }
     dict for {id entry} [dict get $scene molecules] {
         set m [dict get $entry sourceMolid]
         set opts $options
         set keys $seen
         if {[dict exists $overrides $m]} {
-            lassign [parse_save_options [linsert [dict get $overrides $m] 0 target]] ignored opts keys
-            foreach k $keys {if {$k ni {-frame -all -beg -end -skip}} {error "Invalid frame option $k"}}
+            set selection [dict get $overrides $m]
+            if {[catch {llength $selection}]} {
+                ::portable_common::fail ARGUMENT "Use a list of frame options for molecule $m."
+            }
+            lassign [parse_save_options [linsert $selection 0 target]] ignored opts keys
+            foreach k $keys {
+                if {$k ni {-frame -all -beg -end -skip}} {
+                    ::portable_common::fail ARGUMENT "Invalid frame option $k for molecule $m."
+                }
+            }
             dict unset overrides $m
         }
         set frames [requested_frames $entry $opts $keys]
@@ -149,7 +161,9 @@ proc ::portable_snapshot::select_export_frames {scene options seen} {
         dict set scene molecules $id sourceFrames $frames
         map_view_frames scene $id $frames
     }
-    if {[dict size $overrides]} {error "Unknown frame selection molecules [dict keys $overrides]"}
+    if {[dict size $overrides]} {
+        ::portable_common::fail ARGUMENT "Unknown frame selection molecules [dict keys $overrides]."
+    }
     return $scene
 }
 
@@ -169,34 +183,49 @@ proc ::portable_snapshot::frame_runs {frames} {
 }
 
 # Join native VMD DCD runs, preserving one checked header and streaming frame records.
-# Only native-endian, unfixed-atom DCDs emitted here are accepted.
+# Only native-endian, unfixed-atom DCDs emitted here are accepted. On failure,
+# remove partial output and report a TRAJECTORY error.
 proc ::portable_snapshot::write_selected_trajectory {folder entry} {
     set m [dict get $entry sourceMolid]
     set frames [frame_indices $entry]
     set runs [frame_runs $frames]
     if {[llength $runs] <= 1} {return [export_trajectory $folder $m {*}[lindex $runs 0]]}
-    set out [open $folder/trajectory.dcd wb]
-    try {
-        foreach run $runs {
-            lassign $run first last skip
-            set n [animate write dcd $folder/run.dcd beg $first end $last skip $skip waitfor all $m]
-            if {$n != ($last-$first)/$skip+1} {error "Incomplete DCD run for molecule $m"}
-            set in [open $folder/run.dcd rb]
-            try {
-                set header [read $in 92]
-                binary scan $header na4 size magic
-                if {$size != 84 || $magic ne "CORD"} {error "Unexpected DCD header"}
-                set length [read $in 4]
-                binary scan $length n bytes
-                append header $length [read $in [expr {$bytes+16}]]
-                if {![tell $out]} {
-                    set count [llength $frames]
-                    puts -nonewline $out [string replace $header 8 23 [binary format nnnn $count 0 1 $count]]
-                }
-                fcopy $in $out
-            } finally {close $in}
-            file delete $folder/run.dcd
+    set path $folder/trajectory.dcd
+    set part $folder/run.dcd
+    foreach output [list $path $part] {
+        if {![file isdirectory $folder] || ![catch {file lstat $output existing}]} {
+            return -code error -errorcode {PORTABLE_SNAPSHOT DESTINATION} \
+                "Cannot create the dcd trajectory for molecule $m at $output."
         }
-    } finally {close $out}
+    }
+    try {
+        set out [open $path wb]
+        try {
+            foreach run $runs {
+                lassign $run first last skip
+                set n [animate write dcd $part beg $first end $last skip $skip waitfor all $m]
+                if {$n != ($last-$first)/$skip+1} {error "Incomplete DCD run for molecule $m"}
+                set in [open $part rb]
+                try {
+                    set header [read $in 92]
+                    binary scan $header na4 size magic
+                    if {$size != 84 || $magic ne "CORD"} {error "Unexpected DCD header"}
+                    set length [read $in 4]
+                    binary scan $length n bytes
+                    append header $length [read $in [expr {$bytes+16}]]
+                    if {![tell $out]} {
+                        set count [llength $frames]
+                        puts -nonewline $out [string replace $header 8 23 [binary format nnnn $count 0 1 $count]]
+                    }
+                    fcopy $in $out
+                } finally {close $in}
+                file delete $part
+            }
+        } finally {close $out}
+    } on error {message} {
+        foreach output [list $part $path] {catch {file delete -- $output}}
+        return -code error -errorcode {PORTABLE_SNAPSHOT TRAJECTORY} \
+            "Could not export molecule $m as dcd. $message"
+    }
     return [dict create format dcd file trajectory.dcd frameCount [llength $frames] fallback "Used DCD for nonuniform frames."]
 }

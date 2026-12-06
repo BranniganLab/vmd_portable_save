@@ -241,7 +241,11 @@ proc run_load_check {temp} {
         assert {[molinfo $first get frame] == 0}
     }
     assert {[portable_view list] eq {{id current note {}}}}
+    assert {[list {enter leave} ::portable_common::deleted_frames] in [trace info execution ::animate]}
     ::portable_snapshot::watch_frame_deletions
+    set traces [trace info execution ::animate]
+    assert {[list {enter leave} ::portable_common::deleted_frames] ni $traces}
+    assert {[llength [lsearch -all -exact $traces {{enter leave} ::portable_snapshot::invalidate_deleted_frames}]] == 1}
     set beforeMolecules [molinfo list]
     set unsupportedStyle {Licorice 0.500000 12.000000 12.000000 1 0}
     set defaultStyle [mol default style]

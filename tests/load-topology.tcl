@@ -48,6 +48,17 @@ proc check_topology {temp input} {
     }
     portable_save $stage -overwrite on -all -topology [dict create $source $original]
     mol delete $source
+    # VMD can load a topology by explicit type even when its filename has no known extension.
+    set renamed [file join $temp renamed.data]
+    file copy -- $original $renamed
+    set renamedMol [mol new $renamed type $type waitfor all]
+    if {![molinfo $renamedMol get numreps]} {mol addrep $renamedMol}
+    try {
+        assert {[::portable_snapshot::topologies $renamedMol [list $type]] eq ""}
+        portable_save $temp/renamed-bundle
+        set saved [::portable_format::read_manifest $temp/renamed-bundle]
+        assert {![dict exists $saved molecules m0 topology]}
+    } finally {mol delete $renamedMol}
     file delete -- $original
     set moved [file join $temp {Moved bundle}]
     file rename -- $stage $moved
