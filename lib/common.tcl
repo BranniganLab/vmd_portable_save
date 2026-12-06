@@ -134,3 +134,89 @@ proc ::portable_common::progress {label {done 0} {total 0}} {
     {*}$observer $label $done $total
     if {$cancel} {fail CANCELLED "Operation cancelled."}
 }
+
+# Return current color assignments, named RGB values, scale settings, and ramp RGB values.
+proc ::portable_common::capture_colors {} {
+    set assignments {}
+    foreach category [colorinfo categories] {
+        foreach item [colorinfo category $category] {
+            dict set assignments $category $item [colorinfo category $category $item]
+        }
+    }
+    set rgb {}
+    foreach name [colorinfo colors] {
+        dict set rgb $name [colorinfo rgb $name]
+    }
+    set scale {}
+    foreach setting {method midpoint min max} {
+        dict set scale $setting [colorinfo scale $setting]
+    }
+    set ramp {}
+    set limit [colorinfo max]
+    for {set index [colorinfo num]} {$index < $limit} {incr index} {
+        lappend ramp [colorinfo rgb $index]
+    }
+    return [dict create assignments $assignments rgb $rgb scale $scale ramp $ramp]
+}
+
+# Read global materials, display settings, lights, and selection macros.
+# Accept nine legacy scalars or thirteen settings including emission RGB and power.
+# Raise a capability error if VMD returns an unknown material settings layout.
+# During rollback preparation, skip display or material settings that cannot be queried.
+proc ::portable_common::capture_shared {{bestEffort 0}} {
+    set materials {}
+    set properties {ambient specular diffuse shininess mirror opacity outline outlinewidth transmode}
+    foreach name [material list] {
+        set values [material settings $name]
+        if {[llength $values] ni {9 13}} {
+            if {$bestEffort} continue
+            return -code error -errorcode {PORTABLE_SNAPSHOT CAPABILITY} \
+                "Unsupported VMD material settings layout for $name."
+        }
+        foreach property $properties value [lrange $values 0 8] {
+            dict set materials $name $property $value
+        }
+        if {[llength $values] == 13} {
+            dict set materials $name emission [lrange $values 9 11]
+            dict set materials $name emissionpower [lindex $values 12]
+        }
+    }
+
+    set display {}
+    foreach setting {
+        eyesep focallength height distance projection nearclip farclip
+        depthcue cuestart cueend cuedensity cuemode shadows ambientocclusion
+        aoambient aodirect dof dof_fnumber dof_focaldist backgroundgradient antialias
+    } {
+        if {[catch {display get $setting} value options]} {
+            if {$bestEffort} continue
+            return -options $options $value
+        }
+        dict set display $setting $value
+    }
+    foreach setting {stereo stereoswap culling rendermode fps} {
+        if {[catch {display get $setting} value options]} {
+            if {$bestEffort} continue
+            return -options $options $value
+        }
+        dict set display $setting $value
+    }
+    foreach setting {{stage location} {stage size} {stage panels} {label textsize} {label textthickness}} {
+        dict set display $setting [{*}$setting]
+    }
+    dict set display axes [axes location]
+    dict set display size [display get size]
+    set lights {}
+    for {set i 0} {$i < [light num]} {incr i} {
+        lassign [light $i status] enabled highlighted
+        dict set lights $i [dict create enabled $enabled highlighted $highlighted \
+            position [light $i pos]]
+    }
+    dict set display lights $lights
+
+    set selectionMacros {}
+    foreach name [atomselect macro] {
+        dict set selectionMacros $name [atomselect macro $name]
+    }
+    return [dict create materials $materials display $display selectionMacros $selectionMacros]
+}

@@ -110,7 +110,7 @@ proc ::portable_install::manage_registration {action} {
     variable start
     variable end
     set expected [startup_state]
-    lassign $expected existed original
+    lassign $expected ignored original
     lassign [inspect $original] text old
     if {$action eq "-status"} {
         if {$old eq ""} {return "No registration in $rc"}
@@ -121,13 +121,11 @@ proc ::portable_install::manage_registration {action} {
     if {$action eq "-uninstall"} {
         if {$old eq ""} {return "No registration in $rc"}
         publish $text $expected
-        if {$text eq "" && [dict get $old created]} {file delete $rc}
         retire $old
         return "Registration removed. Restart VMD to unload the integration."
     }
     set mode [expr {$action eq "-developer" ? "developer" : "standard"}]
     set dir $repo
-    set created [expr {$old eq "" ? !$existed : [dict get $old created]}]
     set sep [expr {$text ne "" && [string index $text end] ne "\n"}]
     set checks {}
     set staged {}
@@ -144,7 +142,7 @@ proc ::portable_install::manage_registration {action} {
             }
         }
         if {![file readable $dir/portable_save.tcl]} {error "Missing runtime at $dir"}
-        set info [dict create directory $dir mode $mode created $created separator $sep checks $checks]
+        set info [dict create directory $dir mode $mode separator $sep checks $checks]
         set hex [binary encode hex [encoding convertto utf-8 $info]]
         if {$sep} {append text "\n"}
         set script [list source $dir/portable_save.tcl]

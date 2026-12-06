@@ -38,6 +38,8 @@ proc ::portable_ui::run {parent command} {
     set last 0
     set stage {}
     set previous [grab current $parent]
+    set hadObserver [info exists ::portable_common::observer]
+    if {$hadObserver} {set previousObserver $::portable_common::observer}
     set w [toplevel .portableProgress]
     wm title $w "Bundle progress"
     wm transient $w $parent
@@ -50,7 +52,11 @@ proc ::portable_ui::run {parent command} {
         set ::portable_common::observer ::portable_ui::progress
         return [{*}$command]
     } finally {
-        set ::portable_common::observer {}
+        if {$hadObserver} {
+            set ::portable_common::observer $previousObserver
+        } else {
+            unset -nocomplain ::portable_common::observer
+        }
         destroy $w
         if {$previous ne "" && [winfo exists $previous]} {grab $previous}
     }

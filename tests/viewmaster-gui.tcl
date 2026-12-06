@@ -255,6 +255,30 @@ if {[catch {
     file delete $root/native.vmd
     material delete BundleOnlyMaterial
     check {"BundleOnlyMaterial" ni [material list]}
+    # Force a standalone load to fail after shared appearance and colors are applied.
+    rename ::portable_load::apply_view ::portable_load::actual_apply_view
+    # Modify appearance after applying the loaded view, then simulate a late failure.
+    proc ::portable_load::apply_view {view mapping policy diagnosticsVar} {
+        upvar 1 $diagnosticsVar diagnostics
+        ::portable_load::actual_apply_view $view $mapping $policy diagnostics
+        color change rgb red 0.1 0.2 0.3
+        material change opacity Opaque 0.5
+        display depthcue off
+        error "Late standalone load failure"
+    }
+    set originalRgb [colorinfo rgb red]
+    set originalMaterial [material settings Opaque]
+    display depthcue on
+    try {
+        check {[catch {portable_load $root/scene} why] && [string match {*Late standalone load failure*} $why]}
+        check {[colorinfo rgb red] eq $originalRgb}
+        check {[material settings Opaque] eq $originalMaterial}
+        check {[display get depthcue] eq "on"}
+        check {![llength [molinfo list]]}
+    } finally {
+        rename ::portable_load::apply_view {}
+        rename ::portable_load::actual_apply_view ::portable_load::apply_view
+    }
     # Cancel during native restoration, after molecule creation.
     proc cancel_load {label done total} {
         if {$label eq "Restoring ViewMaster views"} {
@@ -280,7 +304,10 @@ if {[catch {
     check {!$::portable_ui::form(timing)}
     check {![llength [molinfo list]]}
     check {[.portableBundle.foot.go instate !disabled]}
+    set ::portable_common::observer cancel_load
     .portableBundle.foot.go invoke
+    check {$::portable_common::observer eq "cancel_load"}
+    set ::portable_common::observer {}
     if {[winfo exists .portableBundle]} {error $::messageBox}
     check {$::ViewMaster::autosave && ![file exists $root/native.vmd]}
     check {"BundleOnlyMaterial" in [material list]}

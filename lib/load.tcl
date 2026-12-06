@@ -708,7 +708,6 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}} {native 0}} {
     if {$native} {
         if {![llength [info commands ::portable_viewmaster::prepare]]} {error "Source portable_save.tcl for ViewMaster integration or use -viewmaster off."}
         ::portable_viewmaster::prepare
-        set undo [list [::portable_snapshot::capture_shared] [::portable_snapshot::capture_colors]]
     }
     set existing [molinfo list]
     set transforms {rotate_matrix center_matrix scale_matrix global_matrix}
@@ -755,6 +754,7 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}} {native 0}} {
             restore_molecular_records $molid $data $timingTarget
         }
         ::portable_common::progress "Restoring appearance"
+        set undo [list [::portable_common::capture_shared 1] [::portable_common::capture_colors]]
         timed $timingTarget appearance {
             apply_shared [dict get $bundle shared] $policy diagnostics createdMaterials
             apply_view [dict get $bundle views $viewID] $mapping $policy diagnostics
@@ -781,7 +781,11 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}} {native 0}} {
             set issues {}
             if {[catch {
                 apply_shared [lindex $undo 0] best-effort issues
-                apply_colors [lindex $undo 1] {} best-effort issues
+                set existingMapping {}
+                foreach molid $existing {
+                    if {$molid in [molinfo list]} {dict set existingMapping $molid $molid}
+                }
+                apply_colors [lindex $undo 1] $existingMapping best-effort issues
             } why]} {append message "\nAppearance cleanup failed. $why"}
             foreach issue $issues {append message "\n[dict get $issue message]"}
         }

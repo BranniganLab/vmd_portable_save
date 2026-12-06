@@ -66,5 +66,10 @@ try {
     set f [open $rc]
     check {[read $f] eq "set original 42\nset later 99\n"}
     close $f
+    file delete $rc
+    source $repo/installer.tcl
+    portable_install -standard
+    portable_install -uninstall
+    check {[file exists $rc] && [::portable_install::bytes $rc] eq ""}
     puts PASS
 } finally {file delete -force $home}
