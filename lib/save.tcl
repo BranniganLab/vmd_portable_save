@@ -725,6 +725,7 @@ proc ::portable_snapshot::write_stage {stage snapshot topologyPaths scratch {tim
             return -code error -errorcode {PORTABLE_SNAPSHOT DATA} "Invalid topology file for $id: $path"
         }
     }
+    dict set snapshot catalog [::portable_viewmaster::capture_live_thumbnail $stage [dict get $snapshot catalog]]
     set molecules [export_molecules $stage $included $scratch 1 $timingTarget]
     dict for {id path} $topologyPaths {
         set type [dict get $topologyTypes $id]

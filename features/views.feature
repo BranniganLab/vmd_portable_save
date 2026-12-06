@@ -6,7 +6,7 @@ Feature: Saving views
     When I choose Save Bundle
     Then the bundle opens at the live rotation
     And both editable views retain their notes and order
-    And the opening display adds no extra thumbnail
+    And the opening display has a bundle preview thumbnail and adds no editable ViewMaster entry
 
   Scenario: Save only the live display
     Given no saved ViewMaster views

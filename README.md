@@ -126,7 +126,7 @@ cartoon and a close-up of its binding site as licorice.
 
 With ViewMaster 2.6 open, choose **File → Save Bundle…** to save its views in
 display order. The bundle opens as the scene appeared when you saved it.
-The opening display adds no extra ViewMaster thumbnail. Use `portable_save -views`
+When available, a thumbnail of the opening display appears in the bundle preview. It adds no editable ViewMaster entry. Use `portable_save -views`
 in the VMD Tk Console to export a subset of views.
 ViewMaster autosave continues to manage its native session file separately.
 

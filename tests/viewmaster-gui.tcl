@@ -250,6 +250,7 @@ if {[catch {
     check {[llength [dict get $bundle catalog]] == 2}
     check {[dict get $bundle manifest metadata title] eq ""}
     check {[dict get $bundle manifest metadata description] eq "Editable scene\nSecond line"}
+    check {[dict get [lindex [dict get $bundle catalog] 0] thumbnail] eq "views/v0.png"}
     set entry [lindex [dict get $bundle catalog] 1]
     check {[dict exists $entry thumbnail]}
     set image [::portable_viewmaster::read_thumbnail $root/scene $entry]
@@ -260,6 +261,8 @@ if {[catch {
     check {[catch {portable_load $root/scene -viewmaster on}]}
     ::ViewMaster::do_delete $id
     mol delete all
+    # Discard pending autosaves from edits made before this load test.
+    after cancel $::ViewMaster::save_after_id
     file delete $root/native.vmd
     atomselect delmacro bundleonlymacro
     atomselect macro existingtestmacro protein
@@ -346,6 +349,7 @@ if {[catch {
     set preview $canvas.body
     check {[$body.right.heading cget -text] eq "Bundle preview"}
     check {[$preview.v0 cget -text] eq "View at save time"}
+    check {[image width [$preview.v0 cget -image]] > 0}
     check {[$preview.note cget -text] eq "Editable scene\nSecond line"}
     check {![winfo exists $preview.m] && ![winfo exists $preview.v] && ![winfo exists $body.advanced]}
     check {[winfo ismapped $body.controls.timing]}

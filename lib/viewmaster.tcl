@@ -539,6 +539,27 @@ proc ::portable_viewmaster::invalidate_thumbnails {views} {
     }
 }
 
+# Capture the live display into the staged bundle, before molecular export can change frames.
+# Return the catalog with an optional thumbnail reference and release the temporary Tk photo.
+proc ::portable_viewmaster::capture_live_thumbnail {stage catalog} {
+    if {![llength [info commands image]] ||
+        ![llength [info commands ::ViewMaster::save_screenshot]]} {return $catalog}
+    set index [lsearch -exact [lmap entry $catalog {dict get $entry id}] current]
+    if {$index < 0} {return $catalog}
+    if {[catch {display update; ::ViewMaster::save_screenshot} photo]} {return $catalog}
+    set path views/v$index.png
+    try {
+        file mkdir $stage/views
+        if {[catch {$photo write $stage/$path -format png}]} {
+            file delete -- $stage/$path
+            return $catalog
+        }
+        return [lreplace $catalog $index $index [dict replace [lindex $catalog $index] thumbnail $path]]
+    } finally {
+        catch {image delete $photo}
+    }
+}
+
 # Store an available native photo without making a missing thumbnail fatal.
 proc ::portable_viewmaster::store_thumbnail {root index entry} {
     if {![regexp {^viewmaster:([0-9]+)$} [dict get $entry id] -> n]} {return $entry}
