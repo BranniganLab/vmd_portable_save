@@ -899,15 +899,27 @@ proc ::portable_snapshot::save_configuration {directory options seen {approval {
                 message "Bundle saved, but reuse could not be registered for this session: $reason"]
         }
     } on error {message options} {
-        if {[lindex [dict get $options -errorcode] 0] eq "PORTABLE_SNAPSHOT"} {
-            return -options $options $message
+        set failure $message
+        set failureOptions $options
+        if {[lindex [dict get $options -errorcode] 0] ne "PORTABLE_SNAPSHOT"} {
+            set failure "Cannot save $destination: $message"
+            dict set failureOptions -errorcode {PORTABLE_SNAPSHOT IO}
         }
-        return -code error -errorcode {PORTABLE_SNAPSHOT IO} "Cannot save $destination: $message"
     } finally {
-        if {[info exists stage]} {
-            file delete -force -- $stage
+        set cleanup {}
+        if {[info exists stage] && [catch {file delete -force -- $stage} reason]} {
+            lappend cleanup "Could not remove staging directory $stage. $reason"
         }
-        file delete -- $lock
+        if {[catch {file delete -- $lock} reason]} {
+            lappend cleanup "Could not remove destination lock $lock. $reason"
+        }
+    }
+    if {[info exists failureOptions]} {
+        if {[llength $cleanup]} {append failure "\n" [join $cleanup \n]}
+        return -options $failureOptions $failure
+    }
+    foreach warning $cleanup {
+        lappend diagnostics [dict create code CLEANUP action warn message $warning]
     }
     set views [dict keys [dict get $snapshot views]]
     set result [dict create directory $destination views $views diagnostics $diagnostics]

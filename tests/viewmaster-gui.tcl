@@ -42,6 +42,29 @@ if {[catch {
     check {[catch {portable_save $root/scene -overwrite on} why] && [string match *cancelled* $why]}
     set ::portable_common::observer {}
     check {$before eq [::portable_snapshot::signature $root/scene]}
+    # Simulate a staging cleanup failure after cancellation at publication.
+    proc refuse_stage_cleanup {command operation} {
+        if {[lrange $command 1 3] eq {delete -force --} &&
+            [string match {*cleanup*stage*} [file tail [lindex $command end]]]} {
+            error "Simulated staging cleanup failure"
+        }
+    }
+    # Install the failure only after the staging directory has been written.
+    proc cancel_with_cleanup_failure {label done total} {
+        if {$label eq "Publishing bundle"} {
+            trace add execution ::file enter refuse_stage_cleanup
+            set ::portable_common::cancel 1
+        }
+    }
+    set ::portable_common::observer cancel_with_cleanup_failure
+    try {
+        check {[catch {portable_save $root/cleanup} why]}
+        if {![string match {*cancelled*Could not remove staging directory*} $why]} {error $why}
+        check {![file exists $root/.cleanup.portable-save.lock]}
+    } finally {
+        trace remove execution ::file enter refuse_stage_cleanup
+        set ::portable_common::observer {}
+    }
     $menu invoke "Save Bundle…"
     update
     set body $::portable_ui::body
