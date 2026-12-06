@@ -13,6 +13,7 @@ proc check {expr} {
 try {
     set rc $home/[expr {$::tcl_platform(platform) eq "windows" ? "vmd.rc" : ".vmdrc"}]
     set f [open $rc w]
+    fconfigure $f -translation lf
     puts $f {set original 42}
     close $f
     source $repo/installer.tcl
@@ -51,6 +52,7 @@ try {
     # Edit the startup file after inspection and runtime staging.
     proc ::portable_install::publish {text expected} {
         set channel [open $::portable_install::rc a]
+        fconfigure $channel -translation lf
         puts $channel {set concurrentEdit 1}
         close $channel
         tailcall ::portable_install::actual_publish $text $expected
@@ -65,6 +67,7 @@ try {
         rename ::portable_install::actual_publish ::portable_install::publish
     }
     set f [open $rc w]
+    fconfigure $f -translation lf
     puts $f {set original 42}
     close $f
     portable_install
@@ -92,6 +95,7 @@ try {
     check {$::portable_snapshot::scriptDir eq $copy}
     file rename $copy $home/moved
     set f [open $rc a]
+    fconfigure $f -translation lf
     puts $f {set later 99}
     close $f
     source $rc
@@ -112,6 +116,7 @@ try {
         [file readable $active/lib/load.tcl]}
     check {[file exists $rc] && [::portable_install::bytes $rc] eq ""}
     set f [open $rc w]
+    fconfigure $f -translation lf
     puts -nonewline $f {set original 42}
     close $f
     portable_install -developer
@@ -119,8 +124,12 @@ try {
     check {[::portable_install::bytes $rc] eq "set original 42"}
     portable_install -developer
     set f [open $rc a]
+    fconfigure $f -translation lf
     puts $f {set later 99}
     close $f
+    portable_install -developer
+    set startup [::portable_install::bytes $rc]
+    check {[string first "# BEGIN vmd_portable_save" $startup] < [string first "set later 99" $startup]}
     portable_install -uninstall
     check {[::portable_install::bytes $rc] eq "set original 42\nset later 99\n"}
     puts PASS

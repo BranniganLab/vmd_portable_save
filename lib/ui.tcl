@@ -108,6 +108,11 @@ proc ::portable_ui::close_dialog {} {
     after cancel $timer
     after cancel $sceneTimer
     trace remove variable form(path) write ::portable_ui::schedule
+    foreach field {first last skip} {
+        foreach key [array names form $field,*] {
+            trace remove variable form($key) write ::portable_ui::schedule
+        }
+    }
     foreach img $photos {catch {image delete $img}}
     set photos {}
     variable drafts
@@ -324,7 +329,7 @@ proc ::portable_ui::save_form {reset {preserve 0}} {
         foreach {k label} {first First last Last skip Stride} {
             ttk::label $f.label$k -text $label
             ttk::entry $f.$k -width 6 -textvariable ::portable_ui::form($k,$m)
-            bind $f.$k <KeyRelease> ::portable_ui::schedule
+            trace add variable form($k,$m) write ::portable_ui::schedule
         }
         incr r
         grid [ttk::label $t.detail$m -wraplength 640] -row $r -column 2 -columnspan 3 -sticky w -padx 5
@@ -439,6 +444,7 @@ proc ::portable_ui::destination_actions {} {
 
 # Apply a bulk action to eligible live rows without touching bundle-only choices.
 proc ::portable_ui::bulk {action} {
+    variable suspended
     variable rows
     variable form
     variable body
@@ -449,7 +455,10 @@ proc ::portable_ui::bulk {action} {
         if {$first eq ""} {set first $m}
         switch $action {
             reuse {if {[$body.table.action$m instate !disabled]} {set form(action,$m) "Views only"}}
-            save {set form(action,$m) "Data + views"}
+            save {
+                set form(action,$m) "Data + views"
+                dict unset suspended $m
+            }
             apply {foreach k {frames first last skip} {set form($k,$m) $form($k,$first)}}
         }
     }
@@ -856,20 +865,23 @@ proc ::portable_ui::preview {} {
             if {$img ne ""} {lappend photos $img}
         }
         set id [dict get $entry id]
-        if {$id eq "current"} {
-            set savedStateImage $img
-            continue
-        }
         set description [dict get $entry note]
         if {$description eq ""} {set description $id}
-        lappend additionalViews [list $description $img]
+        if {$id eq [dict get $data initialView]} {
+            set savedStateImage $img
+            if {$id ne "current"} {set openingViewName $description}
+            continue
+        }
+        if {$id ne "current"} {lappend additionalViews [list $description $img]}
     }
 
     set rows [ttk::frame $p.views]
     pack $rows -fill x -pady {12 0}
     grid columnconfigure $rows 0 -weight 1
     grid [ttk::label $rows.heading -text "Views"] -row 0 -column 0 -columnspan 2 -pady {0 4}
-    grid [ttk::label $rows.stateLabel -text "State at save time:"] -row 1 -column 0 -sticky w -pady 3
+    set openingLabel "State at save time:"
+    if {[info exists openingViewName]} {set openingLabel "Opening view: $openingViewName"}
+    grid [ttk::label $rows.stateLabel -text $openingLabel -wraplength 180 -justify left] -row 1 -column 0 -sticky w -pady 3
     ttk::label $rows.state -image $savedStateImage
     if {$savedStateImage eq ""} {$rows.state configure -text "Preview unavailable"}
     grid $rows.state -row 1 -column 1 -sticky e -padx {8 0} -pady 3

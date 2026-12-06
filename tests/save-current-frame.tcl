@@ -138,6 +138,13 @@ proc check_current_frame {folder} {
     if {[molinfo $source get numreps] == 0} { mol addrep $source }
     check_save_timings $folder
     check_boolean_options $folder
+    set leadingZero $folder/leading-zero
+    molinfo $source set frame 0
+    portable_save $leadingZero -beg 01
+    set numbered [::portable_format::read_manifest $leadingZero]
+    assert {[dict get $numbered molecules m0 sourceFrames] eq {0 1 2}}
+    molinfo $source set frame 1
+    portable_save $leadingZero -overwrite on -reuse $source
     set full [file join $folder full]
     portable_save $full -all
     set manifest [::portable_load::read_data [file join $full manifest.tcldata]]

@@ -372,6 +372,22 @@ proc check_colvars_dashboard {temp} {
     }
 }
 
+# Keep stored graphics when their live zero-atom molecule has been emptied.
+proc check_retained_graphics {temp} {
+    set molid [mol new]
+    graphics $molid sphere {0 0 0}
+    set bundle $temp/graphics-retained
+    try {
+        portable_save $bundle
+        set before [::portable_format::validate_configuration_records $bundle]
+        graphics $molid delete all
+        portable_save $bundle -estimate
+        portable_save $bundle -overwrite on
+        set after [::portable_format::validate_configuration_records $bundle]
+        assert {[dict get $after shared graphics] eq [dict get $before shared graphics]}
+    } finally {mol delete $molid}
+}
+
 if {[catch {
     set channel [file tempfile temp]
     close $channel
@@ -387,6 +403,7 @@ if {[catch {
         assert {![::portable_snapshot::material_matches [dict replace $legacyMaterial opacity 0.5] $liveMaterial]}
         assert {[::portable_snapshot::material_matches {emission {0.0 0.0 0.0}} $liveMaterial]}
         check_safety $temp
+        check_retained_graphics $temp
     } finally {
         file delete -force -- $temp
     }

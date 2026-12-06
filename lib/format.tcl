@@ -59,8 +59,16 @@ proc ::portable_format::require_finite_numbers {values width subject} {
     }
 }
 
-# Check the PSF atom table against the captured atom order before VMD loads it.
+# Check the PSF atom table against the bundle atom rows before VMD loads it.
 proc ::portable_format::validate_psf_atom_order {path atoms count} {
+    set identities [lmap row $atoms {
+        list [lindex $row 0] [lindex $row 4] [lindex $row 5] [lindex $row 8]
+    }]
+    validate_psf_identities $path $identities $count
+}
+
+# Verify the PSF count and ordered name, resname, resid and segname identities.
+proc ::portable_format::validate_psf_identities {path identities count} {
     set data [read_data $path]
     if {![regexp -line {^\s*PSF(?:\s|$)} $data] ||
         ![regexp -line -indices {^[ \t]*([0-9]+)[ \t]+!NATOM[^\n]*} $data header size] ||
@@ -70,12 +78,11 @@ proc ::portable_format::validate_psf_atom_order {path atoms count} {
     set start [expr {[lindex $header 1] + 2}]
     set lines [split [string range $data $start end] \n]
     set index 0
-    foreach row $atoms {
+    foreach identity $identities {
         incr index
         set fields [regexp -all -inline {\S+} [lindex $lines [expr {$index - 1}]]]
         lassign $fields serial seg resid resname name
-        if {[llength $fields] < 8 || $serial ne $index || [list $name $resname $resid $seg] ne
-            [list [lindex $row 0] [lindex $row 4] [lindex $row 5] [lindex $row 8]]} {
+        if {[llength $fields] < 8 || $serial ne $index || [list $name $resname $resid $seg] ne $identity} {
             fail DATA "PSF atom $index does not match captured atom order in $path."
         }
         require_finite_numbers [lrange $fields 6 7] 2 "PSF atom $index in $path"
@@ -330,7 +337,8 @@ proc ::portable_format::bundle_preview {root} {
         lappend views $view
         incr index
     }
-    return [dict create note [bundle_note $manifest] molecules [dict get $manifest molecules] views $views]
+    set initialView [dict get $manifest initialView]
+    return [dict create note [bundle_note $manifest] molecules [dict get $manifest molecules] views $views initialView $initialView]
 }
 
 # Preflight the ordered view catalog, molecule files, and all frame references.

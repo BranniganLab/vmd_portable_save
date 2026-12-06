@@ -234,6 +234,14 @@ if {[catch {
     ::portable_ui::refresh
     check {[winfo manager $table.range$m.first] eq "pack"}
     check {[winfo manager $table.range$m.last] eq ""}
+    $table.range$m.first delete 0 end
+    $table.range$m.first insert 0 999
+    wait_for_bundle_dialog
+    check {[.portableBundle.foot.go instate disabled]}
+    $table.range$m.first delete 0 end
+    $table.range$m.first insert 0 0
+    wait_for_bundle_dialog
+    check {[.portableBundle.foot.go instate !disabled]}
     $table.frames$m current 3
     event generate $table.frames$m <<ComboboxSelected>>
     ::portable_ui::refresh
@@ -294,6 +302,10 @@ if {[catch {
     check {[string match {This save will replace the stored views (estimated write size *).*} [$body.saveEstimate cget -text]]}
     check {[winfo y $body.saveEstimate] > [winfo y $table]}
     check {[winfo y $body.saveEstimate] < [winfo y $body.meta]}
+    set ::portable_ui::form(path) $root/independent
+    ::portable_ui::bulk save
+    set ::portable_ui::form(path) $root/scene
+    check {$::portable_ui::form(action,$m) eq "Data + views"}
     $table.action$m set "Data + views"
     ::portable_ui::refresh
     check {[string match {This save will replace the stored molecular data and views (estimated write size *).*} [$body.saveEstimate cget -text]]}
@@ -356,6 +368,7 @@ if {[catch {
     check {[dict get [lindex [dict get $bundle catalog] 0] thumbnail] eq "views/v0.png"}
     set entry [lindex [dict get $bundle catalog] 1]
     check {[dict exists $entry thumbnail]}
+    portable_save $root/only-editable -views [list [dict get $entry id]]
     check {[catch {portable_load $root/scene -viewmaster on}]}
     ::ViewMaster::do_delete $id
     mol delete all
@@ -505,6 +518,13 @@ if {[catch {
     check {[$preview.views.description2 cget -text] eq "First"}
     check {[dict get [grid info $preview.views.description2] -column] == 0}
     check {[dict get [grid info $preview.views.thumbnail2] -column] == 1}
+    set ::portable_ui::form(path) $root/only-editable
+    wait_for_bundle_dialog
+    check {[$preview.views.stateLabel cget -text] eq "Opening view: First"}
+    check {[image width [$preview.views.state cget -image]] > 0}
+    check {![winfo exists $preview.views.description2]}
+    set ::portable_ui::form(path) $root/scene
+    wait_for_bundle_dialog
     set savedThumbnail $root/scene/views/v0.png
     file rename $savedThumbnail $savedThumbnail.hidden
     try {
@@ -555,21 +575,26 @@ if {[catch {
     check {[.portableBundle.foot.go instate !disabled]}
     set ::portable_common::observer cancel_load
     rename ::portable_load::apply_view ::portable_load::actual_apply_view
-    # Simulate the same runtime diagnostic every time the opening view is applied.
+    set fixtureBundle [::portable_format::validate_configuration_records $root/scene]
+    set ::fixtureOpeningView [dict get $fixtureBundle views current]
+    check {$::fixtureOpeningView ne [lindex [dict values [dict get $fixtureBundle views]] 1]}
+    # Emit distinct diagnostics for the opening and editable views.
     proc ::portable_load::apply_view {view mapping policy diagnosticsVar} {
         upvar 1 $diagnosticsVar diagnostics
         ::portable_load::actual_apply_view $view $mapping $policy diagnostics
-        lappend diagnostics [dict create code FIXTURE action omit message "Fixture view diagnostic."]
         incr ::fixtureViewApplications
+        set subject [expr {$view eq $::fixtureOpeningView ? "opening" : "editable"}]
+        lappend diagnostics [dict create code FIXTURE action omit subject $subject message "Fixture $subject view diagnostic."]
     }
     set ::fixtureViewApplications 0
     try {
         .portableBundle.foot.go invoke
         check {$::fixtureViewApplications == 3}
         # One report for the initial view and one for the distinct editable view.
-        check {[regexp -all {Fixture view diagnostic\.} $::messageBox] == 2}
+        check {[regexp -all {Fixture opening view diagnostic\.} $::messageBox] == 1}
+        check {[regexp -all {Fixture editable view diagnostic\.} $::messageBox] == 1}
     } finally {
-        unset ::fixtureViewApplications
+        unset ::fixtureViewApplications ::fixtureOpeningView
         rename ::portable_load::apply_view {}
         rename ::portable_load::actual_apply_view ::portable_load::apply_view
     }

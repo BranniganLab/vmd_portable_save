@@ -98,6 +98,26 @@ proc check_topology {temp input} {
     }
 }
 
+# Skip automatic PSF inclusion after a live atom edit, while validating explicit PSFs.
+proc check_edited_psf {temp} {
+    set psf [file normalize tests/fixtures/three-atom.psf]
+    set molid [mol new $psf type psf waitfor all]
+    mol addfile tests/fixtures/three-atom.dcd type dcd waitfor all molid $molid
+    set selection [atomselect $molid {index 0}]
+    try {
+        $selection set name Edited
+        set result [portable_save $temp/edited -result dict]
+        set manifest [::portable_format::read_manifest $temp/edited]
+        assert {![dict exists $manifest molecules m0 topology]}
+        assert {[string match {*Skipped automatic PSF*} [dict get $result diagnostics]]}
+        assert {[catch {portable_save $temp/edited-explicit -psf [dict create $molid $psf]} why]}
+        assert {[string match {*does not match captured atom order*} $why]}
+    } finally {
+        $selection delete
+        mol delete $molid
+    }
+}
+
 if {[catch {
     set channel [file tempfile temp]
     close $channel
@@ -109,6 +129,7 @@ if {[catch {
             set topology $::env(VMD_TEST_TOPOLOGY)
         }
         check_topology $temp $topology
+        check_edited_psf $temp
     } finally {
         file delete -force -- $temp
     }

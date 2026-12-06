@@ -196,7 +196,19 @@ proc ::portable_snapshot::plan_topology {sceneVar options} {
             }
         } elseif {[dict get $options -autotopology] && ![dict exists $psfs $m] && [dict get $e atomCount]} {
             set paths [topologies $m {psf parm7 tpr}]
-            if {[llength $paths] == 1} {dict set choices $m [lindex $paths 0]}
+            if {[llength $paths] == 1} {
+                set path [lindex $paths 0]
+                if {[topology_file_type $path] eq "psf"} {
+                    set selection [atomselect $m all]
+                    try {set identities [$selection get {name resname resid segname}]} finally {$selection delete}
+                    if {[catch {::portable_format::validate_psf_identities $path $identities [dict get $e atomCount]} reason]} {
+                        dict lappend scene diagnostics [dict create code TOPOLOGY action warn \
+                            message "Skipped automatic PSF for molecule $m. $reason"]
+                        continue
+                    }
+                }
+                dict set choices $m $path
+            }
             if {[llength $paths] > 1} {
                 dict lappend scene diagnostics [dict create code AMBIGUOUS action warn message "Multiple topology files for molecule $m. None included."]
             }

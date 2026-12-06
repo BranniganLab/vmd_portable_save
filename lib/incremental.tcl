@@ -65,7 +65,7 @@ proc ::portable_snapshot::preview_records {association} {
     set manifest [dict get $association signature manifest.tcldata]
     set result [dict create manifest $manifest]
     dict for {id row} [dict get $association rows] {
-        if {[dict get $row live] ne ""} continue
+        if {[dict get $row live] ne "" && [dict get $manifest molecules $id atomCount]} continue
         set root [dict get $association root]
         set index 0
         foreach entry [dict get $manifest views] {
@@ -225,6 +225,10 @@ proc ::portable_snapshot::plan_incremental {s destination options seen {preview 
             } else {
                 dict lappend s diagnostics [dict create code RETAINED subject $id action warn \
                     message "Kept saved data for molecule $m, which is outside the exported views."]
+                if {![dict get $entry atomCount]} {
+                    retain_dependencies s $old $id
+                    dict set s shared graphics $id [dict get $old shared graphics $id]
+                }
             }
             if {$m in $reuse} {lappend handled $m}
         } else {

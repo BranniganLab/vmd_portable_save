@@ -4,7 +4,7 @@ proc ::portable_snapshot::frame_indices {entry} {
     lassign [export_frame_range $entry] first last
     set skip [export_frame_skip $entry]
     set frames {}
-    for {set i $first} {$i <= $last} {incr i $skip} {lappend frames $i}
+    for {set i [expr {$first + 0}]} {$i <= $last} {incr i $skip} {lappend frames $i}
     return $frames
 }
 

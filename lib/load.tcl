@@ -104,7 +104,7 @@ proc ::portable_load::check_rep_style {style} {
         return $style
     }
     if {[string tolower [lindex $style 0]] in {licorice newcartoon} &&
-        [llength $style] == 6 && [lrange $style 4 5] eq {0 0}} {
+        [llength $style] == 6 && [lindex $style 4] == 0 && [lindex $style 5] == 0} {
         set shorterStyle [lrange $style 0 3]
         if {![catch {mol default style $shorterStyle}]} {
             return $shorterStyle

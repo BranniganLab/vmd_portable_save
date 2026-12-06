@@ -17,8 +17,8 @@ proc ::portable_install::bytes {path} {
     try {return [read $f]} finally {close $f}
 }
 
-# Parse the startup bytes and return {unmanagedText registration}. The
-# registration is a dict, or empty if there is no managed block. Raise an
+# Parse startup bytes and return {unmanagedText registration blockRange}.
+# An existing registration includes the original block's inclusive byte indices. Raise an
 # error on ambiguous markers or invalid registration metadata.
 proc ::portable_install::inspect {text} {
     variable rc
@@ -26,7 +26,7 @@ proc ::portable_install::inspect {text} {
     variable end
     set a [string first $start $text]
     set b [string first $end $text]
-    if {$a < 0 && $b < 0} {return [list $text {}]}
+    if {$a < 0 && $b < 0} {return [list $text {} {}]}
     if {$a < 0 || $b < $a || $a != [string last $start $text] || $b != [string last $end $text]} {
         error "Ambiguous installation markers in $rc. Repair the managed section first."
     }
@@ -37,10 +37,11 @@ proc ::portable_install::inspect {text} {
     set last [expr {$b+[string length $end]-1}]
     if {[string index $text $last+1] eq "\r"} {incr last}
     if {[string index $text $last+1] eq "\n"} {incr last}
+    set blockRange [list $a $last]
     # Keep the inserted newline when it separates original and appended commands.
     if {$last == [string length $text]-1 && [dict get $info separator] &&
         $a > 0 && [string index $text $a-1] eq "\n"} {incr a -1}
-    return [list [string replace $text $a $last] $info]
+    return [list [string replace $text $a $last] $info $blockRange]
 }
 
 # Return {exists bytes} for the user startup file, with {0 {}} for an absent
@@ -112,7 +113,7 @@ proc ::portable_install::manage_registration {action} {
     variable end
     set expected [startup_state]
     lassign $expected ignored original
-    lassign [inspect $original] text old
+    lassign [inspect $original] text old blockRange
     if {$action eq "-status"} {
         if {$old eq ""} {return "No registration in $rc"}
         set dir [dict get $old directory]
@@ -126,7 +127,7 @@ proc ::portable_install::manage_registration {action} {
     }
     set mode [expr {$action eq "-developer" ? "developer" : "standard"}]
     set dir $repo
-    set sep [expr {$text ne "" && [string index $text end] ne "\n"}]
+    set sep [expr {$old eq "" ? ($text ne "" && [string index $text end] ne "\n") : [dict get $old separator]}]
     set staged {}
     try {
         if {$mode eq "standard"} {
@@ -142,9 +143,14 @@ proc ::portable_install::manage_registration {action} {
         if {![file readable $dir/portable_save.tcl]} {error "Missing runtime at $dir"}
         set info [dict create directory $dir mode $mode separator $sep]
         set hex [binary encode hex [encoding convertto utf-8 $info]]
-        if {$sep} {append text "\n"}
         set script [list source $dir/portable_save.tcl]
-        append text [encoding convertto utf-8 "$start\n# registration $hex\nif {\[catch [list $script] ::vmdPortableError\]} {puts stderr \"Portable Save unavailable. Reinstall to repair. \$::vmdPortableError\"}\nunset -nocomplain ::vmdPortableError\n$end\n"]
+        set block [encoding convertto utf-8 "$start\n# registration $hex\nif {\[catch [list $script] ::vmdPortableError\]} {puts stderr \"Portable Save unavailable. Reinstall to repair. \$::vmdPortableError\"}\nunset -nocomplain ::vmdPortableError\n$end\n"]
+        if {$blockRange eq ""} {
+            if {$sep} {append text "\n"}
+            append text $block
+        } else {
+            set text [string replace $original {*}$blockRange $block]
+        }
         publish $text $expected
     } on error {message options} {
         if {$staged ne ""} {file delete -force -- $staged}
