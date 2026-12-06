@@ -220,3 +220,41 @@ proc ::portable_common::capture_shared {{bestEffort 0}} {
     }
     return [dict create materials $materials display $display selectionMacros $selectionMacros]
 }
+
+# Compare live frame counts around animate delete, including abbreviated calls.
+# Tcl supplies the result code and result on leave. Even a failed command can
+# partially change a molecule. Increment generations and return IDs that lost frames.
+proc ::portable_common::deleted_frames {command args} {
+    variable deletionCounts
+    set subcommand [lindex $command 1]
+    if {$subcommand eq "" || [string first [string tolower $subcommand] delete] != 0} return
+    set live [molinfo list]
+    if {[lindex $args end] eq "enter"} {
+        set counts {}
+        foreach m $live {dict set counts $m [molinfo $m get numframes]}
+        lappend deletionCounts $counts
+        return
+    }
+    if {![info exists deletionCounts] || ![llength $deletionCounts]} return
+    set counts [lindex $deletionCounts end]
+    set deletionCounts [lrange $deletionCounts 0 end-1]
+    set changed {}
+    variable frameDeletions
+    foreach m $live {
+        if {[dict exists $counts $m] && [molinfo $m get numframes] < [dict get $counts $m]} {
+            dict incr frameDeletions $m
+            lappend changed $m
+        }
+    }
+    return $changed
+}
+
+# Return the live frame count and deletion generation, including same-count reindexing.
+proc ::portable_common::frame_state {m} {
+    variable frameDeletions
+    set generation 0
+    if {[info exists frameDeletions] && [dict exists $frameDeletions $m]} {
+        set generation [dict get $frameDeletions $m]
+    }
+    return [list [molinfo $m get numframes] $generation]
+}

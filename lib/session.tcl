@@ -7,72 +7,41 @@ namespace eval ::portable_snapshot {
     if {![info exists sessions]} {set sessions {}; set latest {}}
 }
 
-# Return a cheap change detector for immutable bundle files without reading trajectories.
+# Return the shared bundle signature for session and publication checks.
 proc ::portable_snapshot::signature {root} {
-    set result {}
-    foreach name [lsort [directory_entries $root]] {
-        set path $root/$name
-        file lstat $path st
-        switch $st(type) {
-            directory {dict set result $name [signature $path]}
-            file {
-                if {$name eq "manifest.tcldata"} {
-                    dict set result $name [::portable_format::read_data $path]
-                } else {
-                    dict set result $name [list $st(dev) $st(ino) $st(size) $st(mtime)]
-                }
-            }
-            default {error "Unexpected file type at $path"}
-        }
-    }
-    return $result
+    tailcall ::portable_format::signature $root
 }
 
-# Compare live frame counts around animate delete, including abbreviated calls.
-# Tcl supplies the result code and result on leave. Even a failed command can
-# partially change a molecule, so invalidate only mappings that lost frames.
+# Observe animate deletion and invalidate session mappings for affected molecules.
 proc ::portable_snapshot::invalidate_deleted_frames {command args} {
     variable sessions
-    variable deletionCounts
-    set subcommand [lindex $command 1]
-    if {$subcommand eq "" || [string first [string tolower $subcommand] delete] != 0} return
-    set live [molinfo list]
-    if {[lindex $args end] eq "enter"} {
-        set counts {}
-        foreach m $live {dict set counts $m [molinfo $m get numframes]}
-        lappend deletionCounts $counts
-        return
-    }
-    if {![info exists deletionCounts] || ![llength $deletionCounts]} return
-    set counts [lindex $deletionCounts end]
-    set deletionCounts [lrange $deletionCounts 0 end-1]
-    variable frameDeletions
-    foreach m $live {
-        if {[dict exists $counts $m] && [molinfo $m get numframes] < [dict get $counts $m]} {
-            dict incr frameDeletions $m
-        }
-    }
+    set changed [::portable_common::deleted_frames $command {*}$args]
+    if {![llength $changed]} return
     dict for {root a} $sessions {
         dict for {id row} [dict get $a rows] {
-            set m [dict get $row live]
-            if {$m in $live && [dict exists $counts $m] && [molinfo $m get numframes] < [dict get $counts $m]} {
+            if {[dict get $row live] in $changed} {
                 dict set sessions $root rows $id frameMapInvalid 1
             }
         }
     }
 }
 
-# Record each planned export molecule's frame count and observed deletion generation.
-proc ::portable_snapshot::export_frame_state {molecules} {
-    variable frameDeletions
-    if {![info exists frameDeletions]} {set frameDeletions {}}
+# Track every live frame mapping that publication will register, including reused data.
+proc ::portable_snapshot::export_frame_state {scene} {
+    set live {}
+    dict for {id entry} [dict get $scene molecules] {
+        lappend live [dict get $entry sourceMolid]
+    }
+    if {[dict exists $scene inherited]} {
+        dict for {id row} [dict get $scene inherited] {
+            set m [dict get $row live]
+            if {$m ne ""} {lappend live $m}
+        }
+    }
     set state {}
-    dict for {id entry} $molecules {
-        set m [dict get $entry sourceMolid]
+    foreach m $live {
         if {$m ni [molinfo list]} {error "Molecule $m was removed during export."}
-        set generation 0
-        if {[dict exists $frameDeletions $m]} {set generation [dict get $frameDeletions $m]}
-        dict set state $m [list [molinfo $m get numframes] $generation]
+        dict set state $m [::portable_common::frame_state $m]
     }
     return $state
 }

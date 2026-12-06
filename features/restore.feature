@@ -15,3 +15,11 @@ Feature: restore
     Given an empty graphical session
     When I use ordinary console loading
     Then no ViewMaster entries are created
+
+  Scenario: Another process replaces the bundle during reconstruction
+    When the source changes after preflight
+    Then integrated and standalone loads fail and discard partial results
+
+  Scenario: Loaded frames are reindexed during ViewMaster restoration
+    When a deletion and append leave the same frame count
+    Then reconstruction rolls back molecules and editable views before registration

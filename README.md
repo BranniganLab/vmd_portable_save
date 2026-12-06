@@ -152,6 +152,14 @@ all saved ViewMaster entries for editing. The live opening view has no separate
 ViewMaster entry. Cancellation takes effect at the next safe point, which can
 be after a native trajectory read or write completes.
 
+Keep trajectories stable during saving and loading. If you delete frames during
+a **Views only** save, the save stops. Use **Data + views** to establish a new
+frame mapping. If loading detects a replaced bundle or reindexed frames, it
+rolls back the load. Retry once the source is stable.
+
+Existing bundles keep their embedded loader until you save them again. Use
+the updated `portable_load` command for these checks when opening older bundles.
+
 We recommend patching ViewMaster to prevent failed thumbnail captures from
 leaving incomplete views and to fix molecule tracking after deletions.
 See the [ViewMaster patch instructions](#recommended-viewmaster-patch).

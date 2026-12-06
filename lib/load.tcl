@@ -676,6 +676,21 @@ proc ::portable_load::apply_graphics {graphics mapping policy diagnosticsVar} {
 # Load application workflow: preflight, reconstruct, restore appearance, register active state.
 namespace eval ::portable_load {}
 
+# Reject changed source files or reindexed live frames while reconstruction can still roll back.
+proc ::portable_load::verify_reconstruction {root signature frames} {
+    if {[catch {::portable_format::signature $root} current] || $current ne $signature} {
+        if {[llength [info commands ::portable_snapshot::forget_bundle]]} {
+            ::portable_snapshot::forget_bundle $root
+        }
+        fail DATA "The bundle changed during loading. Load it again."
+    }
+    dict for {m expected} $frames {
+        if {$m ni [molinfo list] || [::portable_common::frame_state $m] ne $expected} {
+            fail DATA "Molecule $m frames changed during loading. Load the bundle again."
+        }
+    }
+}
+
 # Load a scene and roll back imported molecules and appearance on failure.
 # Report session restoration warnings alongside the original error or in result diagnostics.
 # Optional timingVar accumulates stage microseconds in the caller's dictionary.
@@ -689,10 +704,9 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}} {native 0}} {
         fail ARGUMENT "Unknown load policy '$policy'."
     }
     set trackReuse [llength [info commands ::portable_snapshot::loaded]]
-    if {$trackReuse} {
-        set signatureError [catch {::portable_snapshot::signature $root} initialSignature]
-    }
     try {
+        ::portable_format::resolve_configuration_file $root manifest.tcldata manifest.tcldata
+        set initialSignature [::portable_format::signature $root]
         set bundle [timed $timingTarget preflight { validate_configuration_records $root }]
     } on error {message options} {
         if {[lindex [dict get $options -errorcode] 0] eq "PORTABLE_SNAPSHOT"} {
@@ -736,11 +750,15 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}} {native 0}} {
         trace remove variable ::vmd_initialize_structure {*}$dashboardTrace
     }
     set mapping {}
+    set frames {}
+    # Standalone loaders need the same deletion tracking as integrated sessions.
+    set temporaryTrace [expr {[list {enter leave} ::portable_snapshot::invalidate_deleted_frames] ni [trace info execution ::animate]}]
     set createdMaterials {}
     set createdMacros {}
     set failure {}
     set warnings {}
     try {
+        if {$temporaryTrace} {trace add execution ::animate {enter leave} ::portable_common::deleted_frames}
         dict for {id data} [dict get $bundle molecules] {
             ::portable_common::progress "Loading molecule $id" [dict size $mapping] [dict size [dict get $bundle molecules]]
             timed $timingTarget metadata {
@@ -756,6 +774,9 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}} {native 0}} {
                 if {[dict exists $data topology]} {validate_topology_and_clear_frames $molid $data}
                 mol rename $molid [dict get $data entry name]
             }
+            # Topology cleanup may legitimately delete frames. Start tracking immediately afterward.
+            set state [::portable_common::frame_state $molid]
+            dict set frames $molid [list [dict get $data entry frameCount] [lindex $state 1]]
             if {[dict get $data entry atomCount] == 0} {
                 continue
             }
@@ -773,7 +794,12 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}} {native 0}} {
             if {[dict exists $bundle shared labels]} {
                 apply_labels [dict get $bundle shared labels] $mapping $policy diagnostics
             }
-            if {$native} {set links [::portable_viewmaster::restore $root $bundle $mapping $viewID $policy diagnostics]}
+            set verify [list ::portable_load::verify_reconstruction $root $initialSignature $frames]
+            if {$native} {
+                set links [::portable_viewmaster::restore $root $bundle $mapping $viewID $policy diagnostics $verify]
+            } else {
+                {*}$verify
+            }
         }
     } on error {message options} {
         foreach molid [dict values $mapping] {
@@ -805,6 +831,7 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}} {native 0}} {
         }
         set failure $options
     } finally {
+        if {$temporaryTrace} {trace remove execution ::animate {enter leave} ::portable_common::deleted_frames}
         if {$deferDashboard} {
             trace add variable ::vmd_initialize_structure {*}$dashboardTrace
         }
@@ -829,7 +856,6 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}} {native 0}} {
     if {$failure ne ""} {return -options $failure $message}
     if {$trackReuse} {
         if {[catch {
-            if {$signatureError} {error $initialSignature}
             ::portable_snapshot::loaded $root $manifest $mapping $links $initialSignature
         } reason]} {
             ::portable_snapshot::forget_bundle $root

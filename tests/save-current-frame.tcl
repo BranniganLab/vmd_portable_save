@@ -247,6 +247,22 @@ proc check_current_frame {folder} {
     assert {[catch {portable_save $shifted -overwrite on -reuse $result}]}
     portable_save $shifted -overwrite on -all
     portable_save $shifted -overwrite on -reuse $result
+    # Reindex a reused molecule after planning, without changing its frame count.
+    proc shift_reused_frames {label done total} {
+        if {$label eq "Publishing bundle"} {
+            animate delete beg 0 end 0 $::reuseTarget
+            animate dup $::reuseTarget
+        }
+    }
+    set ::reuseTarget $result
+    set previous [::portable_snapshot::signature $shifted]
+    set ::portable_common::observer shift_reused_frames
+    try {
+        assert {[catch {portable_save $shifted -overwrite on -reuse $result} why]}
+        assert {[string match {*frames changed during export*} $why]}
+    } finally {set ::portable_common::observer {}}
+    assert {[::portable_snapshot::signature $shifted] eq $previous}
+    assert {[catch {portable_save $shifted -overwrite on -reuse $result} why] && [string match {*Frames were removed*} $why]}
     mol delete $result
     set loaded [portable_load $single -result dict]
     set molid [dict get $loaded molecules m0]

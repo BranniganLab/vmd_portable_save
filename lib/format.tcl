@@ -215,6 +215,27 @@ proc ::portable_format::directory_entries {path} {
         [glob -nocomplain -tails -directory $path * .*] {^\.\.?$}]]
 }
 
+# Return a cheap change detector for immutable bundle files without reading trajectories.
+proc ::portable_format::signature {root} {
+    set result {}
+    foreach name [lsort [directory_entries $root]] {
+        set path $root/$name
+        file lstat $path st
+        switch $st(type) {
+            directory {dict set result $name [signature $path]}
+            file {
+                if {$name eq "manifest.tcldata"} {
+                    dict set result $name [::portable_format::read_data $path]
+                } else {
+                    dict set result $name [list $st(dev) $st(ino) $st(size) $st(mtime)]
+                }
+            }
+            default {error "Unexpected file type at $path"}
+        }
+    }
+    return $result
+}
+
 # Check a directory against the exact layout declared by validated manifest data.
 proc ::portable_format::check_inventory {directory manifest} {
     set top {manifest.tcldata load.tcl shared.tcldata views}

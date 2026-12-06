@@ -259,6 +259,18 @@ if {[catch {
     atomselect macro existingtestmacro protein
     material delete BundleOnlyMaterial
     check {"BundleOnlyMaterial" ni [material list]}
+    # Reindex during native reconstruction, keeping the final frame count unchanged.
+    proc shift_loaded_frames {label done total} {
+        if {$label eq "Restoring ViewMaster views" && $done == 0} {
+            set ::portable_common::observer {}
+            set m [molinfo top]
+            animate dup $m
+            animate delete beg 0 end 0 $m
+        }
+    }
+    set ::portable_common::observer shift_loaded_frames
+    check {[catch {portable_load $root/scene -viewmaster on} why] && [string match {*frames changed during loading*} $why]}
+    check {![llength [molinfo list]] && ![llength $::ViewMaster::viewlist] && $::ViewMaster::autosave}
     # Force a standalone load to fail after shared appearance and colors are applied.
     rename ::portable_load::apply_view ::portable_load::actual_apply_view
     # Modify appearance after applying the loaded view, then simulate a late failure.
@@ -353,16 +365,14 @@ if {[catch {
     set ::portable_common::observer change_during_load
     set standalone [file normalize $root/scene]
     try {
-        set loaded [portable_load $standalone -result dict]
-        check {[dict size [dict get $loaded molecules]] == 1}
-        check {[dict get [lindex [dict get $loaded diagnostics] end] code] eq "ASSOCIATION"}
-        check {[string match {*changed during loading*} [dict get [lindex [dict get $loaded diagnostics] end] message]]}
-        check {[llength [portable_load -list -result dict]] > 0}
+        set previous [molinfo list]
+        set active [::portable_session::current]
+        check {[catch {portable_load $standalone} why] && [string match {*changed during loading*} $why]}
+        check {[molinfo list] eq $previous && [::portable_session::current] eq $active}
         check {[::portable_snapshot::association $standalone] eq ""}
     } finally {
         set ::portable_common::observer {}
     }
-    dict for {bundleID molid} [dict get $loaded molecules] {mol delete $molid}
     portable_save $root/scene -views all -overwrite on -description "Editable scene\nSecond line"
     set protein [molinfo top]
     set ligand [mol new tests/fixtures/three-atom.psf waitfor all]

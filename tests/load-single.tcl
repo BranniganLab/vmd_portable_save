@@ -34,7 +34,25 @@ proc write_fixture_styles {directory styles} {
     close $channel
 }
 
-# Stage, move and load a snapshot containing PSF-backed and native molecules.
+# Replace a bundle after preflight, before its first trajectory is opened.
+proc replace_loading_bundle {root label done total} {
+    if {[string match {Loading molecule *} $label]} {
+        set ::portable_common::observer {}
+        file rename $root $root.old
+        file rename $root.copy $root
+    }
+}
+
+# Shift loaded indices without changing the frame count while only standalone tracking runs.
+proc reindex_loading_bundle {label done total} {
+    if {$label eq "Restoring appearance"} {
+        set m [lindex [molinfo list] end]
+        animate dup $m
+        animate delete beg 0 end 0 $m
+    }
+}
+
+# Stage, move and load a scene containing PSF-backed and native molecules.
 proc run_load_check {temp} {
     set psf [file join $temp original.psf]
     file copy -- [file join tests fixtures three-atom.psf] $psf
@@ -135,6 +153,24 @@ proc run_load_check {temp} {
     axes location LowerLeft
     display resize 640 640
     set portable_load_result dict
+    # Exercise the generated loader without the integration's association hook.
+    file copy $relocated $relocated.copy
+    rename ::portable_snapshot::loaded ::portable_snapshot::saved_load_hook
+    trace remove execution ::animate {enter leave} ::portable_snapshot::invalidate_deleted_frames
+    set traces [trace info execution ::animate]
+    set ::portable_common::observer [list replace_loading_bundle $relocated]
+    try {
+        assert {[catch {source $relocated/load.tcl} why] && [string match {*changed during loading*} $why]}
+        assert {[molinfo list] eq [list $existing]}
+        set ::portable_common::observer reindex_loading_bundle
+        assert {[catch {source $relocated/load.tcl} why] && [string match {*frames changed during loading*} $why]}
+        assert {[molinfo list] eq [list $existing]}
+        assert {[trace info execution ::animate] eq $traces}
+    } finally {
+        set ::portable_common::observer {}
+        ::portable_snapshot::watch_frame_deletions
+        rename ::portable_snapshot::saved_load_hook ::portable_snapshot::loaded
+    }
     set loaded [source $relocated/load.tcl]
     assert {[occupied_state $existing] eq $before}
     assert {[dict get [lindex [dict get $loaded diagnostics] end] code] eq "OCCUPIED_WORKSPACE"}

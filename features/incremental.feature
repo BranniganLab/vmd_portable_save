@@ -20,3 +20,7 @@ Feature: incremental
     Given an associated bundle and a new ligand
     When a required frame is missing
     Then rewriting requires my decision
+
+  Scenario: A reused trajectory is reindexed while saving
+    When frames are deleted and replaced before publication
+    Then saving aborts and the old frame mapping remains invalid for reuse
