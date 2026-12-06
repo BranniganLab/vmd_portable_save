@@ -135,7 +135,10 @@ previously saved data for an associated molecule, including its original
 coordinates. **Retain** and **Remove** apply to molecules present only in the
 bundle. Removal lists affected views before confirmation. If a view needs a
 frame unavailable for reuse, the dialog offers to switch that molecule to Save.
-Use another destination to make an independent copy.
+Use another destination to make an independent copy. The size summary below the
+molecule table updates as you change the destination and save options. When
+trajectory validation is enabled, its temporary space estimate appears beside
+the validation checkbox.
 
 Use **File → Load Bundle…** in an empty VMD session. The preview lists the
 scene metadata, molecules, views and available thumbnails. Loading restores

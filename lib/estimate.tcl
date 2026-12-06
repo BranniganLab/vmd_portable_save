@@ -44,6 +44,7 @@ proc ::portable_snapshot::estimate {path options seen} {
     foreach f [concat [::portable_load::library_sources [file dirname $loadSource]] $loadSource] {incr write [file size $f]}
     set shared 0
     set extra 0
+    set validationBytes 0
     set rows {}
     dict for {id e} [dict get $s molecules] {
         set m [dict get $e sourceMolid]
@@ -55,7 +56,8 @@ proc ::portable_snapshot::estimate {path options seen} {
         set stride [expr {$format eq "dcd" ? 12 : 48}]
         set n [expr {512+160*$atoms+$count*(129+$stride*$atoms)}]
         if {[dict exists $topology $id]} {incr n [file size [dict get $topology $id]]}
-        incr extra [expr {(16+12*[dict get $options -validate])*$atoms*$count}]
+        incr extra [expr {16*$atoms*$count}]
+        if {[dict get $options -validate]} {incr validationBytes [expr {12*$atoms*$count}]}
         if {[llength [frame_runs $frames]] > 1} {incr extra [expr {12*$atoms*$count}]}
         incr write $n
         dict set rows $id [dict create live $m write $n frames $count]
@@ -68,19 +70,32 @@ proc ::portable_snapshot::estimate {path options seen} {
             dict set rows $id [dict create live [dict get $s inherited $id live] write $n frames [dict get $e frameCount]]
         }
     }
-    set peak [expr {$write+$extra}]
+    set peak [expr {$write+$extra+$validationBytes}]
     set warnings {}
     foreach d [dict get $s diagnostics] {lappend warnings [dict get $d message]}
-    if {$free ne "" && $peak > $free} {lappend warnings "Available disk space may be insufficient."}
-    return [dict create write $write existing $existing final [expr {$write+$shared}] free $free peak $peak molecules $rows warnings $warnings]
+    set spaceWarning {}
+    if {$free ne "" && $peak > $free} {
+        set spaceWarning "Available disk space may be insufficient."
+        lappend warnings $spaceWarning
+    }
+    return [dict create write $write existing $existing final [expr {$write+$shared}] free $free peak $peak \
+        validationBytes $validationBytes molecules $rows diagnostics [dict get $s diagnostics] \
+        spaceWarning $spaceWarning warnings $warnings]
 }
 
-# Return the four requested summary lines followed by temporary space and caveats.
-proc ::portable_snapshot::size_summary {estimate} {
+# Format the four size estimates shown together by both interfaces.
+proc ::portable_snapshot::size_overview {estimate} {
     set lines {}
-    foreach key {write existing final free peak} label {{Estimated data to write} {Existing bundle size} {Estimated bundle size after save} {Available disk space} {Estimated extra space including temporary files}} {
+    foreach key {write existing final free} label {{Estimated data to write} {Existing bundle size} {Estimated bundle size after save} {Available disk space}} {
         lappend lines "$label    [human [dict get $estimate $key]]"
     }
+    return [join $lines \n]
+}
+
+# Extend the size overview with peak temporary space and console diagnostics.
+proc ::portable_snapshot::size_summary {estimate} {
+    set lines [list [size_overview $estimate]]
+    lappend lines "Estimated extra space including temporary files    [human [dict get $estimate peak]]"
     lappend lines "Approximate. Atom records, user values and filesystem copying can change these sizes."
     return [join [concat $lines [dict get $estimate warnings]] \n]
 }

@@ -80,10 +80,21 @@ if {[catch {
     check {[string match {Reused (* frames)} [$table.size$m cget -text]]}
     set ::portable_ui::form(path) $root/independent
     ::portable_ui::refresh
+    check {[.portableBundle.destination cget -text] eq "Create a new bundle"}
     check {[regexp {^[0-9].* frames\)$} [$table.size$m cget -text]]}
     set ::portable_ui::form(path) $root/scene
     ::portable_ui::refresh
-    check {[string match {*Estimated data to write*} $::portable_ui::summary]}
+    check {[.portableBundle.destination cget -text] eq "Update existing bundle"}
+    check {[lsearch -exact [pack slaves $body] $body.sizes] < [lsearch -exact [pack slaves $body] $body.meta]}
+    check {[string match {Estimated data to write*Existing bundle size*Estimated bundle size after save*Available disk space*} [$body.sizes.overview cget -text]]}
+    check {[string match {ViewMaster does not record clipping planes*} [$body.views.clipping cget -text]]}
+    check {[winfo manager $body.advanced.validationSpace] eq ""}
+    $body.advanced.validate invoke
+    ::portable_ui::refresh
+    check {[winfo manager $body.advanced.validationSpace] eq "pack"}
+    $body.advanced.validate invoke
+    ::portable_ui::refresh
+    check {[winfo manager $body.advanced.validationSpace] eq ""}
     rename tk_messageBox nativeMessage
     # Record modal outcomes and approve replacement only in this private test directory.
     proc tk_messageBox {args} {

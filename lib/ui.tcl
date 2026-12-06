@@ -149,11 +149,15 @@ proc ::portable_ui::open {mode} {
     pack [ttk::button $top.b -text Browse… -command ::portable_ui::browse] -side right
     pack [ttk::entry $top.path -textvariable ::portable_ui::form(path)] -side left -fill x -expand 1 -padx 8
     bind $top.path <KeyRelease> ::portable_ui::schedule
+    if {$mode eq "save"} {
+        pack [ttk::label $w.destination -padding {10 0 10 4}] -fill x
+    }
     set foot [ttk::frame $w.foot -padding 10]
     pack $foot -side bottom -fill x
     pack [ttk::button $foot.go -text [string totitle $mode] -command ::portable_ui::submit] -side right
     pack [ttk::button $foot.cancel -text Cancel -command ::portable_ui::close_dialog] -side right -padx 8
-    pack [ttk::label $w.summary -textvariable ::portable_ui::summary -wraplength 840 -padding 8] -side bottom -fill x
+    ttk::label $w.summary -textvariable ::portable_ui::summary -wraplength 840 -padding 8
+    pack $w.summary -side bottom -fill x
     pack [ttk::frame $w.middle] -expand 1 -fill both
     set body [scroll $w.middle]
     if {$mode eq "save"} {
@@ -225,7 +229,10 @@ proc ::portable_ui::save_form {reset} {
         dict set rows $m [list [lindex [molinfo $m get name] 0] $actions]
     }
     foreach child [winfo children $body] {destroy $child}
-    flag $body.current current "Include current view"
+    set views [group $body.views Views]
+    pack [ttk::label $views.saved -text "All saved ViewMaster views are included."] -anchor w
+    flag $views.current current "Also include current view"
+    ttk::label $views.clipping -wraplength 800
     pack [ttk::label $body.label -text Molecules] -anchor w -pady 6
     set liveIDs [molinfo list]
     if {[llength $liveIDs] > 1} {
@@ -290,6 +297,8 @@ proc ::portable_ui::save_form {reset} {
         grid [ttk::label $t.detail$m -wraplength 640] -row $r -column 2 -columnspan 3 -sticky w -padx 5
     }
     pack [ttk::label $body.notice -wraplength 800] -anchor w
+    set sizes [group $body.sizes "Bundle size"]
+    pack [ttk::label $sizes.overview -justify left] -anchor w
     set meta [group $body.meta "Scene metadata (optional)"]
     pack [ttk::label $meta.title -text Title] -anchor w
     pack [ttk::entry $meta.e -textvariable ::portable_ui::form(title)] -fill x
@@ -299,6 +308,7 @@ proc ::portable_ui::save_form {reset} {
     foreach w [list $meta.e $meta.d] {bind $w <KeyRelease> ::portable_ui::schedule}
     set adv [group $body.advanced "Advanced options"]
     flag $adv.validate validate "Validate exported trajectories"
+    ttk::label $adv.validationSpace -wraplength 800
     flag $adv.timing timing "Report timings"
     schedule
 }
@@ -448,6 +458,30 @@ proc ::portable_ui::offer_save {m message} {
     }
 }
 
+# Place each estimate and diagnostic beside its related Save Bundle controls.
+proc ::portable_ui::show_save_estimate {estimate} {
+    variable body
+    variable form
+    variable summary
+    $body.sizes.overview configure -text [::portable_snapshot::size_overview $estimate]
+    set messages {}
+    foreach diagnostic [dict get $estimate diagnostics] {
+        set message [dict get $diagnostic message]
+        if {[dict get $diagnostic code] eq "CLIPPING_UNAVAILABLE"} {
+            $body.views.clipping configure -text $message
+            pack $body.views.clipping -anchor w -pady {3 0}
+        } else {
+            lappend messages $message
+        }
+    }
+    if {$form(validate)} {
+        set bytes [::portable_snapshot::human [dict get $estimate validationBytes]]
+        $body.advanced.validationSpace configure -text "Estimated temporary space for validation: $bytes"
+        pack $body.advanced.validationSpace -after $body.advanced.validate -anchor w -padx 24
+    }
+    set summary [join [concat $messages [dict get $estimate spaceWarning]] \n]
+}
+
 # Recalculate estimates or preview contents and disable publication for invalid selections.
 proc ::portable_ui::refresh {} {
     variable form
@@ -460,6 +494,16 @@ proc ::portable_ui::refresh {} {
     set go .portableBundle.foot.go
     $go configure -state disabled
     catch {destroy .portableBundle.foot.fix}
+    set summary {}
+    if {$form(mode) eq "save"} {
+        set destination "Choose a bundle directory"
+        if {$form(path) ne ""} {
+            set destination [expr {[file exists $form(path)/manifest.tcldata] ? "Update existing bundle" : "Create a new bundle"}]
+        }
+        .portableBundle.destination configure -text $destination
+        $body.sizes.overview configure -text {}
+        pack forget $body.views.clipping $body.advanced.validationSpace
+    }
     if {[catch {
         if {$form(mode) eq "load"} {
             preview
@@ -480,15 +524,23 @@ proc ::portable_ui::refresh {} {
                 }
                 $body.table.size$m configure -text "$label ([dict get $row frames] frames)"
             }
-            set summary [::portable_snapshot::size_summary $sizes]
+            show_save_estimate $sizes
         }
     } message opts]} {
         set summary $message
+        if {[winfo manager .portableBundle.summary] eq ""} {
+            pack .portableBundle.summary -before .portableBundle.middle -side bottom -fill x
+        }
         set code [dict get $opts -errorcode]
         if {[lindex $code 1] eq "MISSING_FRAME"} {
             pack [ttk::button .portableBundle.foot.fix -text "Review missing frame…" -command [list ::portable_ui::offer_save [lindex $code 2] $message]] -side left
         }
         return
+    }
+    if {$form(mode) eq "save" && $summary eq ""} {
+        pack forget .portableBundle.summary
+    } elseif {[winfo manager .portableBundle.summary] eq ""} {
+        pack .portableBundle.summary -before .portableBundle.middle -side bottom -fill x
     }
     if {$form(path) ne ""} {$go configure -state normal}
 }
