@@ -43,9 +43,19 @@ try {
     puts $f {set original 42}
     close $f
     portable_install
-    portable_install
     source $rc
+    set first $::portable_snapshot::scriptDir
+    # Make the installer see a running VMD without loading VMD in this test.
+    proc molinfo {args} {error "Unexpected live VMD call"}
+    try {
+        set message [portable_install]
+        check {[string match {*next VMD launch*} $message]}
+        check {$::portable_snapshot::scriptDir eq $first}
+    } finally {rename molinfo {}}
+    source $rc
+    set second $::portable_snapshot::scriptDir
     check {$original == 42 && [llength [info commands portable_save]]}
+    check {$first ne $second && [file readable $first/lib/validation.tcl]}
     check {[llength [glob $rc.backup.*]] == 2}
     check {[string match *standard* [portable_install -status]]}
     set copy "$home/developer checkout"
@@ -63,13 +73,18 @@ try {
     check {$later == 99}
     portable_install -uninstall
     check {[file exists $home/moved/portable_save.tcl]}
+    check {[file readable $second/lib/validation.tcl]}
     set f [open $rc]
     check {[read $f] eq "set original 42\nset later 99\n"}
     close $f
     file delete $rc
     source $repo/installer.tcl
     portable_install -standard
+    source $rc
+    set active $::portable_snapshot::scriptDir
     portable_install -uninstall
+    check {[llength [info commands portable_save]] && [file readable $active/lib/validation.tcl] &&
+        [file readable $active/lib/load.tcl]}
     check {[file exists $rc] && [::portable_install::bytes $rc] eq ""}
     set f [open $rc w]
     puts -nonewline $f {set original 42}

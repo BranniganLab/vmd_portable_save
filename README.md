@@ -58,7 +58,8 @@ Load a scene in best-effort mode when your version of VMD can’t restore every 
 
 Download and extract the repository, or clone it. In the **VMD Tk Console**,
 source `install.tcl` to open the installer. **Standard** installs a per-user copy.
-**Developer** uses the current checkout. Restart VMD after uninstalling.
+**Developer** uses the current checkout. Install, update, and uninstall take
+effect the next time VMD starts.
 
 In the **system terminal**, run from the repository root.
 
@@ -74,6 +75,13 @@ For noninteractive installation in the **VMD Tk Console**, source
 either installation mode again updates the registration. The installer keeps
 backups of the startup file. VMD reads a working-directory startup file before
 the user startup file (`.vmdrc` on macOS and Unix, `vmd.rc` on Windows).
+
+Standard runtime copies stay on disk so open VMD sessions can keep using them.
+To reclaim space, close all VMD sessions, then use `tclsh install.tcl -status`
+from the repository root in the **system terminal** to identify the registered
+copy. Remove unused `runtime-*` directories from `~/.vmd/vmd_portable_save`.
+Keep the directory reported for a standard installation and any copies with
+local changes you want to preserve.
 
 For use without installation, source `portable_save.tcl` in the **VMD Tk Console**.
 

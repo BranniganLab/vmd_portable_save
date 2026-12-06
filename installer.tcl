@@ -70,25 +70,6 @@ proc ::portable_install::publish {text expected} {
     } finally {file delete -- $tmp}
 }
 
-# Remove only unchanged managed files in an installer-created release directory.
-# Leave user additions, modified copies and developer checkouts intact.
-proc ::portable_install::retire {old} {
-    variable base
-    variable files
-    if {$old eq "" || [dict get $old mode] ne "standard"} return
-    set dir [dict get $old directory]
-    if {[file dirname $dir] ne $base || ![regexp {^runtime-[0-9]+$} [file tail $dir]]} return
-    if {![file isdirectory $dir] || [file type $dir] eq "link"} return
-    if {[file exists $dir/lib] && [file type $dir/lib] eq "link"} return
-    foreach name $files {
-        set path $dir/$name
-        if {[dict exists $old checks $name] && [file isfile $path] && [file type $path] eq "file" &&
-            [zlib crc32 [bytes $path]] eq [dict get $old checks $name]} {file delete -- $path}
-    }
-    catch {file delete $dir/lib}
-    catch {file delete $dir}
-}
-
 # Serialize startup changes by installer processes. Status inspection is read-only.
 proc ::portable_install::manage {action} {
     variable rc
@@ -103,7 +84,8 @@ proc ::portable_install::manage {action} {
     } finally {file delete -- $lock}
 }
 
-# Install or remove under the installer lock, using a checked startup file snapshot.
+# Inspect or change startup registration. Changes apply on the next VMD launch.
+# Keep previous runtime files available to sessions that may still use them.
 proc ::portable_install::manage_registration {action} {
     variable repo
     variable rc
@@ -123,13 +105,11 @@ proc ::portable_install::manage_registration {action} {
     if {$action eq "-uninstall"} {
         if {$old eq ""} {return "No registration in $rc"}
         publish $text $expected
-        retire $old
-        return "Registration removed. Restart VMD to unload the integration."
+        return "Registration removed. The change takes effect the next time VMD starts."
     }
     set mode [expr {$action eq "-developer" ? "developer" : "standard"}]
     set dir $repo
     set sep [expr {$text ne "" && [string index $text end] ne "\n"}]
-    set checks {}
     set staged {}
     try {
         if {$mode eq "standard"} {
@@ -140,11 +120,10 @@ proc ::portable_install::manage_registration {action} {
             file mkdir $dir/lib
             foreach name $files {
                 file copy -- $repo/$name $dir/$name
-                dict set checks $name [zlib crc32 [bytes $dir/$name]]
             }
         }
         if {![file readable $dir/portable_save.tcl]} {error "Missing runtime at $dir"}
-        set info [dict create directory $dir mode $mode separator $sep checks $checks]
+        set info [dict create directory $dir mode $mode separator $sep]
         set hex [binary encode hex [encoding convertto utf-8 $info]]
         if {$sep} {append text "\n"}
         set script [list source $dir/portable_save.tcl]
@@ -154,9 +133,7 @@ proc ::portable_install::manage_registration {action} {
         if {$staged ne ""} {file delete -force -- $staged}
         return -options $options $message
     }
-    if {[llength [info commands molinfo]]} {uplevel #0 $script}
-    if {$old ne "" && [dict get $old directory] ne $dir} {retire $old}
-    return [manage -status]
+    return "Registered $mode installation for the next VMD launch.\n$dir\nStartup file $rc"
 }
 
 # Public noninteractive entry point. Return a readable status or propagate installation errors.

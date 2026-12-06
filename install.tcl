@@ -8,7 +8,7 @@ proc ::portable_install::confirm {action} {
     variable base
     variable repo
     set details [dict get [dict create -standard "Copy runtime files under $base and register them." \
-        -developer "Register the checkout at $repo." -uninstall "Remove registration and unchanged installed copies."] $action]
+        -developer "Register the checkout at $repo." -uninstall "Remove the startup registration. Installed copies remain available to open VMD sessions."] $action]
     if {[tk_messageBox -parent .portableInstall -type yesno -default no -message "$details\nUpdate $rc and back it up if present?"] ne "yes"} return
     if {[catch {portable_install $action} result]} {
         tk_messageBox -parent .portableInstall -icon error -message $result
@@ -17,12 +17,17 @@ proc ::portable_install::confirm {action} {
 
 # Present mode, installation status and install/update/removal controls.
 proc ::portable_install::dialog {} {
-    variable mode -standard
+    variable mode
     set w .portableInstall
     if {[winfo exists $w]} {raise $w; return}
+    if {[catch {portable_install -status} status]} {
+        tk_messageBox -icon error -title "Install VMD Portable Save" -message $status
+        return
+    }
+    set mode -standard
     toplevel $w
     wm title $w "Install VMD Portable Save"
-    pack [ttk::label $w.status -text [portable_install -status] -wraplength 480] -padx 16 -pady 12
+    pack [ttk::label $w.status -text $status -wraplength 480] -padx 16 -pady 12
     foreach {key label} {standard {Standard — install a copy} developer {Developer — use this checkout}} {
         pack [ttk::radiobutton $w.$key -text $label -variable ::portable_install::mode -value -$key] -anchor w -padx 16
     }
