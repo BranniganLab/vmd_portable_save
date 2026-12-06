@@ -4,7 +4,8 @@ Feature: estimates
   Scenario: I change actions
     Given a destination and selected frames
     When I change actions
-    Then write size, existing size, resulting size and free space update in that order with temporary space warnings
+    Then the GUI describes what the save will write and its estimated size below the molecule table
+    And insufficient space warnings include temporary files
 
   Scenario: I estimate in the console
     Given a destination and selected frames

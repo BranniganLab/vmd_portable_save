@@ -292,11 +292,7 @@ proc ::portable_ui::save_form {reset} {
         incr r
         grid [ttk::label $t.detail$m -wraplength 640] -row $r -column 2 -columnspan 3 -sticky w -padx 5
     }
-    # Share the molecule grid so the total stays under Update size on resize.
-    incr r
-    foreach key {existing final free write} col {0 1 3 4} span {1 2 1 1} {
-        grid [ttk::label $t.$key] -row $r -column $col -columnspan $span -sticky w -padx 5 -pady {8 2}
-    }
+    pack [ttk::label $body.saveEstimate -wraplength 760] -fill x -padx 5 -pady {0 8}
     pack [ttk::separator $body.afterSizes] -fill x
     set meta [ttk::frame $body.meta]
     pack $meta -fill x -padx 5 -pady 10
@@ -518,20 +514,45 @@ proc ::portable_ui::offer_save {m message} {
 }
 
 # Place each estimate and diagnostic beside its related Save Bundle controls.
-proc ::portable_ui::show_save_estimate {estimate} {
+proc ::portable_ui::show_save_estimate {estimate options} {
     variable body
     variable form
     variable summary
-    foreach key {existing final free write} label {{Current bundle size} {New bundle size} {Free disk space} {Total update size}} {
-        $body.table.$key configure -text "$label  [::portable_snapshot::human [dict get $estimate $key]]"
+    set written 0
+    set reused 0
+    dict for {id row} [dict get $estimate molecules] {
+        set m [dict get $row live]
+        if {$m eq ""} {set m $id}
+        switch $form(action,$m) {
+            {Data + views} {incr written}
+            {Views only} {incr reused}
+        }
     }
+    set bytes [::portable_snapshot::human [dict get $estimate write]]
+    if {![file isfile $form(path)/manifest.tcldata]} {
+        set final [::portable_snapshot::human [dict get $estimate final]]
+        set text "This save will create a new bundle (estimated size $final)."
+    } elseif {$written == 0 && ![llength [dict get $options -remove]]} {
+        set text "This save will update the stored views (estimated update size $bytes)."
+    } elseif {$written && $reused && ![llength [dict get $options -remove]]} {
+        set noun [expr {$written == 1 ? "molecule" : "molecules"}]
+        set text "This save will update the stored views and write data for $written $noun (estimated write size $bytes)."
+    } else {
+        set text "This save will update the bundle’s molecular data and views (estimated write size $bytes)."
+    }
+    if {[dict get $estimate spaceWarning] ne ""} {
+        set peak [::portable_snapshot::human [dict get $estimate peak]]
+        set free [::portable_snapshot::human [dict get $estimate free]]
+        append text "\nThis save may need $peak including temporary files. $free is available."
+    }
+    $body.saveEstimate configure -text $text
     set messages [lmap diagnostic [dict get $estimate diagnostics] {dict get $diagnostic message}]
     if {$form(validate)} {
         set bytes [::portable_snapshot::human [dict get $estimate validationBytes]]
         $body.advanced.validationSpace configure -text "Estimated temporary space for validation: $bytes"
         pack $body.advanced.validationSpace -after $body.advanced.timing -side left
     }
-    set summary [join [concat $messages [dict get $estimate spaceWarning]] \n]
+    set summary [join $messages \n]
 }
 
 # Recalculate estimates or preview contents and disable publication for invalid selections.
@@ -548,7 +569,7 @@ proc ::portable_ui::refresh {} {
     catch {destroy .portableBundle.foot.fix}
     set summary {}
     if {$form(mode) eq "save"} {
-        foreach key {write existing final free} {$body.table.$key configure -text {}}
+        $body.saveEstimate configure -text {}
         pack forget $body.advanced.validationSpace
     }
     if {[catch {
@@ -572,7 +593,7 @@ proc ::portable_ui::refresh {} {
                 }
                 $body.table.size$m configure -text "$label ([dict get $row frames] frames)"
             }
-            show_save_estimate $sizes
+            show_save_estimate $sizes $args
         }
     } message opts]} {
         set summary $message

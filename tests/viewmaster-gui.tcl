@@ -120,6 +120,7 @@ if {[catch {
     check {![winfo exists .portableBundle.destination]}
     check {[$table.action$m cget -values] eq {{Data + views}}}
     check {[$table.action$m instate disabled]}
+    check {[string match {This save will create a new bundle (estimated size *).*} [$body.saveEstimate cget -text]]}
     ::portable_ui::bulk reuse
     check {$::portable_ui::form(action,$m) eq "Data + views"}
     check {[regexp {^[0-9].* frames\)$} [$table.size$m cget -text]]}
@@ -130,17 +131,14 @@ if {[catch {
     check {$::portable_ui::form(action,$m) eq "Views only"}
     check {[lsearch -exact [pack slaves $body] $table] < [lsearch -exact [pack slaves $body] $body.meta]}
     update idletasks
-    set right 0
-    foreach key {existing final free write} label {{Current bundle size} {New bundle size} {Free disk space} {Total update size}} {
-        set cell $table.$key
-        check {[string match "$label  *" [$cell cget -text]]}
-        check {[winfo y $cell] == [winfo y $table.write]}
-        check {[winfo x $cell] >= $right && [winfo width $cell] >= [winfo reqwidth $cell]}
-        set right [expr {[winfo x $cell] + [winfo width $cell]}]
-    }
-    check {$right <= [winfo width $table]}
-    check {[winfo x $table.write] == [winfo x $table.size$m]}
-    check {[winfo y $table.write] > [winfo y $table.size$m]}
+    check {[string match {This save will update the stored views (estimated update size *).*} [$body.saveEstimate cget -text]]}
+    check {[winfo y $body.saveEstimate] > [winfo y $table]}
+    check {[winfo y $body.saveEstimate] < [winfo y $body.meta]}
+    $table.action$m set "Data + views"
+    ::portable_ui::refresh
+    check {[string match {This save will update the bundle’s molecular data and views (estimated write size *).*} [$body.saveEstimate cget -text]]}
+    $table.action$m set "Views only"
+    ::portable_ui::refresh
     check {[winfo manager $body.advanced.validationSpace] eq ""}
     $body.advanced.validate invoke
     ::portable_ui::refresh
@@ -210,6 +208,13 @@ if {[catch {
     set both $::ViewMaster::current_view
     set ::ViewMaster::states($both,note) Both
     portable_save $root/scene -views all -overwrite on -reuse $protein
+    $menu invoke "Save Bundle…"
+    set body $::portable_ui::body
+    $body.table.action$protein set "Views only"
+    $body.table.action$ligand set "Data + views"
+    ::portable_ui::refresh
+    check {[string match {This save will update the stored views and write data for 1 molecule (estimated write size *).*} [$body.saveEstimate cget -text]]}
+    ::portable_ui::close_dialog
     mol delete $ligand
     update
     ::ViewMaster::do_save
