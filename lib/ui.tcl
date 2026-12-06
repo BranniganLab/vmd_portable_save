@@ -292,7 +292,6 @@ proc ::portable_ui::save_form {reset} {
         grid [ttk::label $t.detail$m -wraplength 640] -row $r -column 2 -columnspan 3 -sticky w -padx 5
     }
     pack [ttk::label $body.notice -wraplength 800] -anchor w
-    pack [ttk::separator $body.rule] -fill x -pady 5
     set sizes [ttk::frame $body.sizes]
     pack $sizes -fill x -pady {0 8}
     foreach key {write existing final free} {
