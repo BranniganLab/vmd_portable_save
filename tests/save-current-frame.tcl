@@ -209,6 +209,15 @@ proc check_current_frame {folder} {
     }
     $values delete
     molinfo $result set frame 0
+    assert {[::portable_snapshot::drawing_frames {-1 99} 3] eq {}}
+    assert {[::portable_snapshot::drawing_frames {} 3] eq {}}
+    assert {[::portable_snapshot::drawing_frames {-3:2:4 -1 99} 5] eq {1 3}}
+    mol drawframes $result 0 {-1 99}
+    portable_save $folder/no-drawn-frames
+    set emptyDraw [::portable_format::validate_configuration_records $folder/no-drawn-frames]
+    assert {[dict get $emptyDraw manifest molecules m0 sourceFrames] eq {0}}
+    set rep [lindex [dict get $emptyDraw views current molecules m0 reps] 0]
+    assert {[dict get $rep drawFrames] eq ""}
     mol drawframes $result 0 {0:2:}
     portable_save $folder/drawn
     set drawn [::portable_format::validate_configuration_records $folder/drawn]

@@ -55,7 +55,11 @@ proc ::portable_snapshot::drawing_frames {selection count} {
             ![string is integer -strict $last] || ![string is integer -strict $step] || $step < 1} {
             error "Unsupported representation frame selection '$token'."
         }
-        if {$first < 0} {set first [expr {$first % $step}]}
+        if {$first < 0} {
+            if {[llength $fields] == 1} continue
+            # Advance a range to its first nonnegative index without changing its stride.
+            set first [expr {$first % $step}]
+        }
         for {set f [expr {$first+0}]} {$f <= $last && $f < $count} {incr f $step} {
             lappend result $f
         }
