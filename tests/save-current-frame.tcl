@@ -213,6 +213,11 @@ proc check_current_frame {folder} {
     animate dup $result
     molinfo $result set frame 1
     portable_save $shifted -overwrite on -reuse $result
+    # Simulate a rejected deletion targeting the associated molecule.
+    set rejected [list animate delete beg 0 end 0 $result]
+    ::portable_snapshot::invalidate_deleted_frames $rejected enter
+    ::portable_snapshot::invalidate_deleted_frames $rejected 1 rejected leave
+    portable_save $shifted -overwrite on -reuse $result
     animate delete beg 0 end 0 $result
     molinfo $result set frame 1
     assert {[catch {portable_save $shifted -overwrite on -reuse $result} why] && [string match {*Frames were removed*} $why]}

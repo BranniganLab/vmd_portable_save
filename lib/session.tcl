@@ -28,34 +28,43 @@ proc ::portable_snapshot::signature {root} {
     return $result
 }
 
-# Invalidate stored frame indices before VMD deletes frames from a live molecule.
-# An omitted molecule ID targets the top molecule. Abbreviated animate subcommands are accepted.
-proc ::portable_snapshot::invalidate_deleted_frames {command operation} {
+# Compare live frame counts around animate delete, including abbreviated calls.
+# Tcl supplies the result code and result on leave. Even a failed command can
+# partially change a molecule, so invalidate only mappings that lost frames.
+proc ::portable_snapshot::invalidate_deleted_frames {command args} {
     variable sessions
+    variable deletionCounts
     set subcommand [lindex $command 1]
-    if {$subcommand eq "" || ![string match ${subcommand}* delete]} return
-    set target top
-    foreach {key value} [lrange $command 2 end] {
-        if {$key in {beg end skip}} continue
-        set target $key
-        break
+    if {$subcommand eq "" || [string first [string tolower $subcommand] delete] != 0} return
+    set live [molinfo list]
+    if {[lindex $args end] eq "enter"} {
+        set counts {}
+        foreach m $live {dict set counts $m [molinfo $m get numframes]}
+        lappend deletionCounts $counts
+        return
     }
-    if {$target eq "top"} {set target [molinfo top]}
+    if {![info exists deletionCounts] || ![llength $deletionCounts]} return
+    set counts [lindex $deletionCounts end]
+    set deletionCounts [lrange $deletionCounts 0 end-1]
     dict for {root a} $sessions {
         dict for {id row} [dict get $a rows] {
-            if {[dict get $row live] eq $target} {
+            set m [dict get $row live]
+            if {$m in $live && [dict exists $counts $m] && [molinfo $m get numframes] < [dict get $counts $m]} {
                 dict set sessions $root rows $id frameMapInvalid 1
             }
         }
     }
 }
 
-# Install the frame deletion observer once when running in VMD.
+# Replace the earlier entry-only observer when re-sourcing in an active session.
 proc ::portable_snapshot::watch_frame_deletions {} {
+    if {![llength [info commands ::animate]]} return
     set hook ::portable_snapshot::invalidate_deleted_frames
-    if {[llength [info commands ::animate]] && [list enter $hook] ni [trace info execution ::animate]} {
-        trace add execution ::animate enter $hook
+    foreach trace [trace info execution ::animate] {
+        lassign $trace operations callback
+        if {$callback eq $hook} {trace remove execution ::animate $operations $hook}
     }
+    trace add execution ::animate {enter leave} $hook
 }
 
 # Remember successful save/load identities, including the live frame at each stored index.
