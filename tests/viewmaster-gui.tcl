@@ -5,6 +5,17 @@ set log [open $::env(VMD_PORTABLE_TEST_LOG) w]
 proc check {expression} {
     if {![uplevel 1 [list expr $expression]]} {error "Failed $expression"}
 }
+# Require the affected view to survive removal without its obsolete thumbnail.
+proc check_removed_thumbnail {bundle id} {
+    set catalog {}
+    foreach entry [dict get $bundle catalog] {
+        dict set catalog [dict get $entry id] $entry
+    }
+    check {[dict exists $bundle views $id]}
+    check {[dict exists $catalog $id]}
+    check {![dict exists $catalog $id thumbnail]}
+}
+
 # Pump Tk events until the caller's dialog condition is true, or fail with a timeout.
 proc wait_for_bundle_dialog {condition} {
     set deadline [expr {[clock milliseconds] + 5000}]
@@ -288,6 +299,13 @@ if {[catch {
     $table.range$m.first insert 0 999
     wait_for_bundle_dialog {[.portableBundle.foot.go instate disabled]}
     check {[.portableBundle.foot.go instate disabled]}
+    foreach invalid {all now required -1 1.5 {}} {
+        $table.range$m.first delete 0 end
+        $table.range$m.first insert 0 $invalid
+        ::portable_ui::refresh
+        check {[.portableBundle.foot.go instate disabled]}
+        check {[string match "*nonnegative integer*molecule $m*" $::portable_ui::summary]}
+    }
     $table.range$m.first delete 0 end
     $table.range$m.first insert 0 0
     wait_for_bundle_dialog {[.portableBundle.foot.go instate !disabled]}
@@ -800,14 +818,11 @@ if {[catch {
     set copy [::portable_format::validate_configuration_records $root/copy]
     check {[llength [dict get $copy shared labels]] == 1}
     check {![dict exists $copy molecules m1]}
+    check_removed_thumbnail $copy viewmaster:$both
     check {![dict exists $copy views viewmaster:$both molecules m1]}
     portable_save $root/copy -overwrite on -views all -reuse $protein
     set copy [::portable_format::validate_configuration_records $root/copy]
-    foreach entry [dict get $copy catalog] {
-        if {[dict get $entry id] eq "viewmaster:$both"} {
-            check {![dict exists $entry thumbnail]}
-        }
-    }
+    check_removed_thumbnail $copy viewmaster:$both
     check {[file exists $root/scene/molecules/m1/trajectory.dcd]}
     $menu invoke "Save Bundle…"
     check {$::portable_ui::source eq [file normalize $root/copy]}
@@ -885,6 +900,7 @@ if {[catch {
     portable_save $root/rewritten -from $root/scene -views all -reuse $protein -retain m1
     set rewritten [::portable_format::validate_configuration_records $root/rewritten]
     check {[dict exists $rewritten molecules m1]}
+    check {[dict exists $rewritten views viewmaster:$both]}
     check {![dict exists $rewritten views viewmaster:$both molecules m1]}
     # Restore the retained representation and rebuild its missing nested macros.
     mol delete all

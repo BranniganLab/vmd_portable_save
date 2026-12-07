@@ -576,7 +576,13 @@ proc ::portable_ui::refresh_save_controls_and_get_args {{capture {}}} {
         switch $mode {
             Required {dict set frames $m {}}
             All {dict set frames $m {-all}}
-            Single {dict set frames $m [list -frame $form(first,$m)]}
+            Single {
+                set index $form(first,$m)
+                if {![string is integer -strict $index] || $index < 0} {
+                    error "Enter a nonnegative integer for the frame index of molecule $m."
+                }
+                dict set frames $m [list -frame $index]
+            }
             Range {dict set frames $m [list -beg $form(first,$m) -end $form(last,$m) -skip $form(skip,$m)]}
         }
         set paths [::portable_snapshot::topologies $m {psf parm7 tpr}]
