@@ -24,10 +24,12 @@ proc ::portable_install::inspect {text} {
     variable rc
     variable start
     variable end
-    set a [string first $start $text]
-    set b [string first $end $text]
-    if {$a < 0 && $b < 0} {return [list $text {} {}]}
-    if {$a < 0 || $b < $a || $a != [string last $start $text] || $b != [string last $end $text]} {
+    set starts [regexp -all -inline -indices -line [format {^%s\r?$} $start] $text]
+    set ends [regexp -all -inline -indices -line [format {^%s\r?$} $end] $text]
+    if {![llength $starts] && ![llength $ends]} {return [list $text {} {}]}
+    set a [lindex $starts 0 0]
+    set b [lindex $ends 0 0]
+    if {[llength $starts] != 1 || [llength $ends] != 1 || $b < $a} {
         error "Ambiguous installation markers in $rc. Repair the managed section first."
     }
     set block [string range $text $a [expr {$b-1}]]

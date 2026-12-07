@@ -86,10 +86,16 @@ try {
     check {$first ne $second && [file readable $first/lib/validation.tcl]}
     check {[llength [glob $rc.backup.*]] == 2}
     check {[string match *standard* [portable_install -status]]}
-    set copy "$home/developer checkout"
+    set copy "$home/# BEGIN vmd_portable_save checkout # END vmd_portable_save"
     file mkdir $copy
     foreach name {installer.tcl install.tcl portable_save.tcl load.tcl lib} {file copy $repo/$name $copy}
     source $copy/installer.tcl
+    portable_install -developer
+    check {[string match *developer* [portable_install -status]]}
+    set startup [::portable_install::bytes $rc]
+    set crlf [string map [list "\n" "\r\n"] $startup]
+    check {[lindex [::portable_install::inspect $crlf] 0] eq "set original 42\r\n"}
+    check {[catch {::portable_install::inspect "$startup\n# BEGIN vmd_portable_save\n"}]}
     portable_install -developer
     source $rc
     check {$::portable_snapshot::scriptDir eq $copy}
