@@ -216,6 +216,17 @@ proc ::portable_ui::default_field {key value} {
     if {![info exists form($key)]} {set form($key) $value}
 }
 
+# Return the bundle-only molecule IDs that still have an explicit save action.
+proc ::portable_ui::bundle_only_choices {} {
+    variable rows
+    variable form
+    set affected {}
+    foreach id [dict keys $rows] {
+        if {[info exists form(action,$id)] && $form(action,$id) in {Retain Remove}} {lappend affected $id}
+    }
+    return $affected
+}
+
 # Populate controls from live molecules, previous preferences and unloaded bundle entries.
 # Reset defaults for the selected source. Preserve in-progress edits when
 # rebuilding rows for a changed live scene.
@@ -227,16 +238,26 @@ proc ::portable_ui::save_form {reset {preserve 0}} {
     variable rows
     variable suspended
     variable drafts
+    set path $form(path)
+    set previousSource [expr {[info exists source] ? $source : ""}]
+    if {!$reset && !$preserve} {
+        set source $::portable_snapshot::latest
+        if {[dict exists $::portable_snapshot::sessions [file normalize $path]]} {set source [file normalize $path]}
+    }
+    set a {}
+    if {$source ne "" && ![catch {::portable_snapshot::association $source} found]} {set a $found}
+    if {$a eq "" && $source ne "" && $source eq $previousSource &&
+        [dict exists $::portable_snapshot::stale $source] && [llength [bundle_only_choices]]} {
+        # Preserve the blocked source and its visible choices across Reset and row rebuilds.
+        if {$reset} {schedule}
+        return
+    }
     set draft {}
+    if {$reset} {dict unset prefs $source; dict unset drafts $source}
     if {$preserve} {
         set draft [dict replace [array get form] note [$body.meta.note get 1.0 end-1c]]
     } else {
         set suspended {}
-    }
-    set path $form(path)
-    if {!$reset && !$preserve} {
-        set source $::portable_snapshot::latest
-        if {[dict exists $::portable_snapshot::sessions [file normalize $path]]} {set source [file normalize $path]}
     }
     if {!$reset && !$preserve && [dict exists $drafts $source]} {
         set draft [dict get $drafts $source]
@@ -250,8 +271,6 @@ proc ::portable_ui::save_form {reset {preserve 0}} {
     if {$draft ne ""} {array set form [dict remove $draft path]}
     set form(mode) save
     foreach {k v} {validate 0 note {}} {default_field $k $v}
-    set a {}
-    if {$source ne "" && ![catch {::portable_snapshot::association $source} found]} {set a $found}
     if {$a eq ""} {set source {}}
     set linked {}
     set rows {}
@@ -375,9 +394,9 @@ proc ::portable_ui::frame_inputs {frame mode} {
 proc ::portable_ui::pick {m} {
     variable form
     variable body
-    set path [tk_getOpenFile -parent .portableBundle -filetypes {{{Topology files} {.psf .parm7 .prmtop .tpr}}}]
-    if {$path eq ""} return
     set menu $body.table.top$m.menu
+    set path [tk_getOpenFile -parent .portableBundle -filetypes {{{Topology files} {.psf .parm7 .prmtop .tpr}}}]
+    if {$path eq "" || ![winfo exists $menu] || $m ni [molinfo list]} return
     set index [$menu index end]
     if {$index > 0 && [$menu type [expr {$index-1}]] eq "radiobutton" &&
         [$menu entrycget [expr {$index-1}] -value] eq "File"} {
@@ -504,7 +523,7 @@ proc ::portable_ui::refresh_save_controls_and_get_args {{capture {}}} {
     update_controls 0
     set views all
     set form(note) [$body.meta.note get 1.0 end-1c]
-    set args [list -views $views -title {} -description $form(note) -validate $form(validate)]
+    set args [list -views $views -validate $form(validate)]
     if {$source ne ""} {lappend args -from $source}
     set frames {}
     set topology {}
@@ -665,6 +684,14 @@ proc ::portable_ui::refresh_molecule_rows {} {
     }
 }
 
+# Drop a stale source only after the user chooses to start a fresh save.
+proc ::portable_ui::start_fresh_save {} {
+    variable source
+    set source {}
+    save_form 0 1
+    refresh
+}
+
 # Recalculate estimates or preview contents and disable publication for invalid selections.
 # Return the save arguments used for a successful estimate, or an empty result.
 proc ::portable_ui::refresh {} {
@@ -693,6 +720,9 @@ proc ::portable_ui::refresh {} {
         set capture [::portable_snapshot::capture_views all]
         set args [refresh_save_controls_and_get_args $capture]
         lassign [::portable_snapshot::parse_save_options $args] ignored opts seen
+        dict set opts -title {}
+        dict set opts -description $form(note)
+        lappend seen -title -description
         set sizes [::portable_snapshot::estimate $form(path) $opts $seen $capture]
         dict for {id row} [dict get $sizes molecules] {
             set m [dict get $row live]
@@ -723,9 +753,11 @@ proc ::portable_ui::refresh {} {
         if {$form(mode) eq "save" && $source ne "" &&
             [dict exists $::portable_snapshot::stale $source] &&
             ![dict exists $::portable_snapshot::sessions $source]} {
-            set source {}
-            save_form 0 1
-            return [refresh]
+            set affected [bundle_only_choices]
+            if {![llength $affected]} {return [start_fresh_save]}
+            set message "Source bundle $source changed. Choices for [join $affected {, }] cannot be applied. Reload the source, choose another associated bundle, or start a fresh save."
+            pack [ttk::button .portableBundle.foot.fix -text "Start Fresh…" \
+                -command ::portable_ui::start_fresh_save] -side left
         }
         set summary $message
         if {[winfo manager .portableBundle.summary] eq ""} {
@@ -783,6 +815,7 @@ proc ::portable_ui::submit {} {
     set running 1
     try {
         if {$form(mode) eq "save"} {
+            set metadata [dict create -title {} -description $form(note)]
             set notices {}
             set approval {}
             if {[file exists $path/manifest.tcldata]} {
@@ -798,7 +831,7 @@ proc ::portable_ui::submit {} {
             if {[llength $remove]} {lappend notices "Remove molecules [join $remove {, }]?\n$summary"}
             if {[llength $notices] && [tk_messageBox -parent .portableBundle -type yesno -default no -message [join $notices \n]] ne "yes"} {return}
             set result [run .portableBundle [list ::portable_common::run_command portable_save {} \
-                [list ::portable_snapshot::run_approved_save $approval] [list $path {*}$args -timing on -overwrite [expr {$approval ne ""}]]]]
+                [list ::portable_snapshot::run_approved_save $approval $metadata] [list $path {*}$args -timing on -overwrite [expr {$approval ne ""}]]]]
             dict set prefs $path [array get form]
         } else {
             set policy [expr {$form(best) ? "best-effort" : "strict"}]

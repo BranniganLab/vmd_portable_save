@@ -808,6 +808,26 @@ if {[catch {
     check {[.portableBundle.foot.go instate !disabled]}
     check {[string match {*Draft during external edit} [$::portable_ui::body.meta.note get 1.0 end-1c]]}
     ::portable_ui::close_dialog
+    # A stale independent source must keep bundle-only choices visible until
+    # the user explicitly starts fresh. A note equal to a flag is literal text.
+    portable_save $root/stale-source -from $root/scene -views all -retain m1
+    $menu invoke "Save Bundle…"
+    set ::portable_ui::form(path) $root/stale-destination
+    set channel [open $root/stale-source/load.tcl a]
+    try {puts $channel "# External source edit"} finally {close $channel}
+    ::portable_ui::refresh
+    check {[.portableBundle.foot.go instate disabled]}
+    check {[string match {*stale-source*m1*} $::portable_ui::summary]}
+    check {[winfo exists $::portable_ui::body.table.actionm1]}
+    .portableBundle.foot.go invoke
+    check {![file exists $root/stale-destination]}
+    .portableBundle.foot.fix invoke
+    set note $::portable_ui::body.meta.note
+    $note delete 1.0 end
+    $note insert end -all
+    .portableBundle.foot.go invoke
+    set literal [::portable_format::read_manifest $root/stale-destination]
+    check {[dict get $literal metadata description] eq "-all"}
     # Replace the view explicitly after automatic slot reconciliation retained m1.
     ::ViewMaster::do_save $both
     portable_save $root/rewritten -from $root/scene -views all -reuse $protein -retain m1

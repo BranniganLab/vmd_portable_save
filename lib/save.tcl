@@ -181,7 +181,8 @@ proc ::portable_snapshot::topologies {m allowed} {
 # options. Explicit assignments take priority. Append ambiguity diagnostics to
 # the caller's scene and return a dict of bundle molecule IDs to paths.
 # Raise PORTABLE_SNAPSHOT ARGUMENT for conflicting, repeated or out-of-scope assignments.
-proc ::portable_snapshot::plan_topology {sceneVar options} {
+# Skip PSF content checks during interactive estimates only.
+proc ::portable_snapshot::plan_topology {sceneVar options {preview 0}} {
     upvar 1 $sceneVar scene
     set psfs [dict get $options -psf]
     set choices [dict get $options -topology]
@@ -198,7 +199,7 @@ proc ::portable_snapshot::plan_topology {sceneVar options} {
             set paths [topologies $m {psf parm7 tpr}]
             if {[llength $paths] == 1} {
                 set path [lindex $paths 0]
-                if {[topology_file_type $path] eq "psf"} {
+                if {!$preview && [topology_file_type $path] eq "psf"} {
                     set selection [atomselect $m all]
                     try {set identities [$selection get {name resname resid segname}]} finally {$selection delete}
                     if {[catch {::portable_format::validate_psf_identities $path $identities [dict get $e atomCount]} reason]} {

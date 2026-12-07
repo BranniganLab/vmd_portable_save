@@ -329,7 +329,7 @@ proc ::portable_snapshot::plan_save {destination options seen {capture {}} {prev
     if {$capture eq ""} {set capture [capture_views [dict get $options -views]]}
     set scene [plan_incremental $capture $destination $options $seen $preview]
     set scene [select_export_frames $scene $options $seen]
-    set paths [plan_topology scene $options]
+    set paths [plan_topology scene $options $preview]
     dict set scene partialSmoothing [partial_smoothing $scene]
     return [list $scene $paths]
 }

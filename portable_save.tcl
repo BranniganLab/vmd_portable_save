@@ -105,15 +105,17 @@ proc ::portable_snapshot::run_save {args} {
     tailcall run_save_with_approval $args {}
 }
 
-# Forward confirmed GUI saves through the same command guard as console saves.
-proc ::portable_snapshot::run_approved_save {approval args} {
-    tailcall run_save_with_approval $args $approval
+# Forward confirmed GUI saves with literal metadata through the console command guard.
+proc ::portable_snapshot::run_approved_save {approval metadata args} {
+    tailcall run_save_with_approval $args $approval $metadata
 }
 
-# Run a save with an optional GUI-approved destination signature.
-proc ::portable_snapshot::run_save_with_approval {argsList approval} {
+# Run a save with optional GUI-approved destination signature and literal metadata.
+proc ::portable_snapshot::run_save_with_approval {argsList approval {metadata {}}} {
     set args $argsList
     lassign [::portable_snapshot::parse_save_options $args] directory options seen
+    set options [dict merge $options $metadata]
+    lappend seen {*}[dict keys $metadata]
     if {[dict get $options -estimate]} {
         set sizes [estimate $directory $options $seen]
         if {[dict get $options -result] eq "dict"} {return $sizes}
