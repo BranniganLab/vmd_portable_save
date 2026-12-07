@@ -81,8 +81,8 @@ Options
                               accept Tcl booleans.
   -title text                 Optional scene title.
   -description text           Optional scene description.
-  -validate on|off            Read back and verify exported trajectories before
-                              publication (default off).
+  -validate on|off            Read back newly exported trajectories before publication.
+                              Report reused trajectories skipped by readback (default off).
   -timing on|off              Report save stage timings (default off).
   -result message|dict        Return readable text or structured data (default message).
   -help                       Show this help. Use alone.

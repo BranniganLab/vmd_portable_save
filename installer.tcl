@@ -64,7 +64,8 @@ proc ::portable_install::startup_state {} {
 # Atomically replace the startup file with text. expected is the {exists bytes}
 # pair returned by startup_state. Back up an existing file and preserve its
 # permissions on Unix. If the file differs from expected, raise
-# "Startup file changed during installation. Try again."
+# "Startup file changed during installation. Try again." An external edit
+# between the final check and rename can still be overwritten.
 proc ::portable_install::publish {text expected} {
     variable rc
     if {[startup_state] ne $expected} {error "Startup file changed during installation. Try again."}

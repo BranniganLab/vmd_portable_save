@@ -46,5 +46,8 @@ with the same VMD executable.
 VMD_PORTABLE_TEST_LOG=/tmp/viewmaster-gui.log /path/to/vmd -startup "$PWD/tests/viewmaster-gui.tcl"
 ```
 
+After the run, check `/tmp/viewmaster-gui.log`. The last line must be `PASS`.
+A failed assertion is reported in the log before VMD exits.
+
 For a second run against patched ViewMaster 2.6, set `VMD_TEST_VIEWMASTER` to
 the patched plugin's Tcl file.

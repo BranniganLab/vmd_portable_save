@@ -17,5 +17,5 @@ Feature: estimates
     Given an associated bundle
     When I change the update choice or bundle directory
     Then frame and topology controls respond before the estimate runs
-    And each estimate captures views once without validating molecular files
-    And saving still validates the source bundle
+    And each estimate captures views once without full bundle or automatic PSF validation
+    And saving validates the source bundle and automatic PSF compatibility

@@ -386,7 +386,7 @@ find a match and you're using the GUI, it may ask you to choose the file.
 | `-from` | Bundle directory | Inferred from the session | Choose an associated source when saving an independent copy. |
 | `-estimate` | Flag | — | Estimate disk use without writing. The destination is optional. |
 | `-timing` | `on` or `off` | `off` | Reports [save stage timings](docs/verification.md#save-and-load-timings). |
-| `-validate` | `on` or `off` | `off` | With `on`, reads back the staged trajectories and checks atom counts, frame counts, and coordinates before publication. |
+| `-validate` | `on` or `off` | `off` | With `on`, reads back newly exported trajectories and checks atom counts, frame counts, and coordinates before publication. The save report lists reused trajectories skipped by coordinate readback. |
 | `-psf` | Dictionary mapping live VMD molecule IDs to `auto` or absolute PSF paths | Empty dictionary | Includes PSF files as topology bases. |
 | `-topology` | Dictionary mapping live VMD molecule IDs to `auto` or absolute topology paths | Empty dictionary | Includes PSF, AMBER `.prmtop` or `.parm7`, or GROMACS `.tpr` files as topology bases. |
 
