@@ -610,7 +610,8 @@ if {[catch {
     check {[.portableBundle.foot.go instate !disabled]}
     set previewImage [$preview.views.state cget -image]
     set blockingMolecule [mol new]
-    wait_for_bundle_dialog {[.portableBundle.foot.go instate disabled]}
+    wait_for_bundle_dialog {[.portableBundle.foot.go instate disabled] &&
+        [winfo ismapped .portableBundle.foot.status]}
     check {[.portableBundle.foot.go instate disabled]}
     check {[winfo ismapped .portableBundle.foot.status]}
     check {[winfo rooty .portableBundle.foot.status] >=
