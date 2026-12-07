@@ -675,11 +675,11 @@ if {[catch {
         set active [::portable_session::current]
         check {[catch {portable_load $standalone} why] && [string match {*changed during loading*} $why]}
         check {[molinfo list] eq $previous && [::portable_session::current] eq $active}
-        check {[::portable_snapshot::association $standalone] eq ""}
+        check {[catch {::portable_snapshot::association $standalone} why] && [string match {*stale*} $why]}
     } finally {
         set ::portable_common::observer {}
     }
-    portable_save $root/scene -views all -overwrite on -description "Editable scene\nSecond line"
+    portable_save $root/scene -views all -overwrite on -fresh -description "Editable scene\nSecond line"
     set protein [molinfo top]
     set ligand [mol new tests/fixtures/three-atom.psf waitfor all]
     mol addfile tests/fixtures/three-atom.dcd waitfor all molid $ligand
@@ -696,6 +696,17 @@ if {[catch {
         .portableBundle.foot.go invoke
         check {[string match {Replace the existing bundle*} $::messageBox]}
         check {[$detail cget -text] eq "Previously saved molecular data will be kept"}
+        # The hidden live ligand depends on stored data without a Retain row.
+        set channel [open $root/preview-retention/load.tcl a]
+        try {puts $channel "# External edit"} finally {close $channel}
+        ::portable_ui::refresh
+        check {[.portableBundle.foot.go instate disabled]}
+        .portableBundle.foot.reset invoke
+        ::portable_ui::refresh
+        check {[.portableBundle.foot.go instate disabled]}
+        .portableBundle.foot.fix invoke
+        check {[.portableBundle.foot.go instate !disabled]}
+        check {[$detail cget -text] eq "Molecular data will not be included"}
     } finally {
         unset -nocomplain ::declineReplacement
         ::portable_ui::close_dialog
@@ -804,6 +815,8 @@ if {[catch {
     close $channel
     set unchanged [::portable_snapshot::signature $root/copy]
     ::portable_ui::refresh
+    check {[.portableBundle.foot.go instate disabled]}
+    .portableBundle.foot.fix invoke
     check {[string match {*can discard stored molecules*} $::portable_ui::summary]}
     .portableBundle.foot.go invoke
     check {[string match {*can discard stored molecules*} $::messageBox]}
@@ -818,8 +831,15 @@ if {[catch {
     portable_save $root/stale-source -from $root/scene -views all -retain m1
     $menu invoke "Save Bundle…"
     set ::portable_ui::form(path) $root/stale-destination
+    set ::portable_ui::form(path) $root/scene
     set channel [open $root/stale-source/load.tcl a]
     try {puts $channel "# External source edit"} finally {close $channel}
+    set ::portable_ui::form(path) $root/stale-source
+    ::portable_ui::refresh
+    check {[.portableBundle.foot.go instate disabled]}
+    set ::portable_ui::form(path) $root/scene
+    set ::portable_ui::form(path) $root/stale-source
+    set ::portable_ui::form(path) $root/stale-destination
     ::portable_ui::refresh
     check {[.portableBundle.foot.go instate disabled]}
     check {[string match {*stale-source*m1*} $::portable_ui::summary]}

@@ -210,6 +210,20 @@ proc check_current_frame {folder} {
     mol delete $added
     portable_save $full -overwrite on -reuse $source -retain m1
     assert {[file exists $full/molecules/m1/trajectory.dcd]}
+    portable_save $folder/retry -from $full -retain m1
+    set channel [open $folder/retry/load.tcl a]
+    try {puts $channel "# External edit"} finally {close $channel}
+    set unchanged [::portable_snapshot::signature $folder/retry]
+    foreach attempt {first retry} {
+        assert {[catch {portable_save $folder/retry -overwrite on} why] && [string match {*stale*} $why]}
+        assert {[::portable_snapshot::signature $folder/retry] eq $unchanged}
+        assert {[file exists $folder/retry/molecules/m1/trajectory.dcd]}
+    }
+    assert {[catch {portable_save $folder/retry -fresh -retain m1 -overwrite on}]}
+    assert {[catch {portable_save $folder/retry -fresh}]}
+    portable_save $folder/retry -fresh -overwrite on
+    assert {![file exists $folder/retry/molecules/m1]}
+    portable_save $folder/retry -overwrite on
     portable_save $full -overwrite on -reuse $source -remove m1
     assert {![file exists $full/molecules/m1]}
     rename ::portable_snapshot::saved ::portable_snapshot::actual_saved
@@ -224,7 +238,7 @@ proc check_current_frame {folder} {
         assert {[file isfile $full/manifest.tcldata]}
         assert {![file exists $folder/.full.portable-save.lock]}
         assert {[dict get [lindex [dict get $result diagnostics] end] code] eq "ASSOCIATION"}
-        assert {[::portable_snapshot::association $full] eq ""}
+        assert {[catch {::portable_snapshot::association $full} why] && [string match {*stale*} $why]}
     } finally {
         rename ::portable_snapshot::saved {}
         rename ::portable_snapshot::actual_saved ::portable_snapshot::saved

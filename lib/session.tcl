@@ -128,15 +128,19 @@ proc ::portable_snapshot::association {destination {copy 0}} {
     variable sessions
     variable latest
     set root [file normalize $destination]
-    if {![dict exists $sessions $root] && $copy} {set root $latest}
-    if {![dict exists $sessions $root]} {return {}}
-    set a [dict get $sessions $root]
-    if {[catch {signature $root} sig] || $sig ne [dict get $a signature]} {
-        variable stale
-        dict set stale $root 1
-        dict unset sessions $root
-        error "Bundle changed outside this session. Reload before reusing molecular data."
+    variable stale
+    if {![dict exists $sessions $root] && ![dict exists $stale $root] && $copy} {set root $latest}
+    if {[dict exists $sessions $root]} {
+        set a [dict get $sessions $root]
+        if {[catch {signature $root} sig] || $sig ne [dict get $a signature]} {
+            dict set stale $root 1
+            dict unset sessions $root
+        }
     }
+    if {[dict exists $stale $root]} {
+        error "Bundle association is stale: $root. Reload the bundle or use -fresh to save without its stored data."
+    }
+    if {![dict exists $sessions $root]} {return {}}
     set live [molinfo list]
     dict for {id row} [dict get $a rows] {
         set m [dict get $row live]

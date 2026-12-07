@@ -227,6 +227,12 @@ proc ::portable_ui::bundle_only_choices {} {
     return $affected
 }
 
+# Return whether a normalized path identifies a current or invalidated session source.
+proc ::portable_ui::known_source {path} {
+    return [expr {[dict exists $::portable_snapshot::sessions $path] ||
+        [dict exists $::portable_snapshot::stale $path]}]
+}
+
 # Populate controls from live molecules, previous preferences and unloaded bundle entries.
 # Reset defaults for the selected source. Preserve in-progress edits when
 # rebuilding rows for a changed live scene.
@@ -242,12 +248,13 @@ proc ::portable_ui::save_form {reset {preserve 0}} {
     set previousSource [expr {[info exists source] ? $source : ""}]
     if {!$reset && !$preserve} {
         set source $::portable_snapshot::latest
-        if {[dict exists $::portable_snapshot::sessions [file normalize $path]]} {set source [file normalize $path]}
+        set destination [file normalize $path]
+        if {[known_source $destination]} {set source $destination}
     }
     set a {}
     if {$source ne "" && ![catch {::portable_snapshot::association $source} found]} {set a $found}
-    if {$a eq "" && $source ne "" && $source eq $previousSource &&
-        [dict exists $::portable_snapshot::stale $source] && [llength [bundle_only_choices]]} {
+    set blocked [expr {$source ne "" && [dict exists $::portable_snapshot::stale $source]}]
+    if {$blocked && $source eq $previousSource && ($reset || $preserve)} {
         # Preserve the blocked source and its visible choices across Reset and row rebuilds.
         if {$reset} {schedule}
         return
@@ -268,10 +275,10 @@ proc ::portable_ui::save_form {reset {preserve 0}} {
     if {!$reset && [dict exists $prefs $source]} {
         array set form [dict remove [dict get $prefs $source] path]
     }
-    if {$draft ne ""} {array set form [dict remove $draft path]}
+    if {$draft ne ""} {array set form [dict remove $draft path storedRows]}
     set form(mode) save
     foreach {k v} {validate 0 note {}} {default_field $k $v}
-    if {$a eq ""} {set source {}}
+    if {$a eq "" && !$blocked} {set source {}}
     set linked {}
     set rows {}
     if {$a ne ""} {
@@ -282,6 +289,11 @@ proc ::portable_ui::save_form {reset {preserve 0}} {
             if {$m eq ""} {
                 dict set rows $id [list [dict get $manifest molecules $id name] {Retain Remove}]
             } else {dict set linked $m $id}
+        }
+    }
+    if {$blocked && [dict exists $draft storedRows]} {
+        dict for {id row} [dict get $draft storedRows] {
+            if {![string is integer -strict $id]} {dict set rows $id $row}
         }
     }
     foreach m [molinfo list] {
@@ -417,13 +429,14 @@ proc ::portable_ui::destination_changed {name index operation} {
     variable form
     variable source
     set destination [file normalize $form(path)]
-    if {$destination ne $source && [dict exists $::portable_snapshot::sessions $destination]} {
+    if {$destination ne $source && [known_source $destination]} {
         variable body
         variable drafts
         variable suspended
         set draft [dict replace [array get form] note [$body.meta.note get 1.0 end-1c]]
         dict for {m ignored} $suspended {dict set draft action,$m "Views only"}
-        dict set drafts $source $draft
+        variable rows
+        dict set drafts $source [dict replace $draft storedRows $rows]
         save_form 0
         return
     }
@@ -524,7 +537,11 @@ proc ::portable_ui::refresh_save_controls_and_get_args {{capture {}}} {
     set views all
     set form(note) [$body.meta.note get 1.0 end-1c]
     set args [list -views $views -validate $form(validate)]
-    if {$source ne ""} {lappend args -from $source}
+    if {$source ne ""} {
+        lappend args -from $source
+    } elseif {[info exists form(freshPath)] && $form(freshPath) eq [file normalize $form(path)]} {
+        lappend args -fresh
+    }
     set frames {}
     set topology {}
     set reuse {}
@@ -687,6 +704,8 @@ proc ::portable_ui::refresh_molecule_rows {} {
 # Drop a stale source only after the user chooses to start a fresh save.
 proc ::portable_ui::start_fresh_save {} {
     variable source
+    variable form
+    set form(freshPath) [file normalize $form(path)]
     set source {}
     save_form 0 1
     refresh
@@ -716,6 +735,7 @@ proc ::portable_ui::refresh {} {
     $body.saveEstimate configure -text {}
     pack forget $body.advanced.validationSpace
     if {[catch {
+        if {$source ne "" && [dict exists $::portable_snapshot::stale $source]} {error "Stale source"}
         refresh_molecule_rows
         set capture [::portable_snapshot::capture_views all]
         set args [refresh_save_controls_and_get_args $capture]
@@ -754,8 +774,9 @@ proc ::portable_ui::refresh {} {
             [dict exists $::portable_snapshot::stale $source] &&
             ![dict exists $::portable_snapshot::sessions $source]} {
             set affected [bundle_only_choices]
-            if {![llength $affected]} {return [start_fresh_save]}
-            set message "Source bundle $source changed. Choices for [join $affected {, }] cannot be applied. Reload the source, choose another associated bundle, or start a fresh save."
+            set message "Source bundle $source changed or its association failed."
+            if {[llength $affected]} {append message " Choices for [join $affected {, }] cannot be applied."}
+            append message " Starting fresh can discard stored molecules and views. Reload the source, choose another associated bundle, or start a fresh save."
             pack [ttk::button .portableBundle.foot.fix -text "Start Fresh…" \
                 -command ::portable_ui::start_fresh_save] -side left
         }
@@ -827,7 +848,8 @@ proc ::portable_ui::submit {} {
                 lappend notices "Replace the existing bundle at $path?"
                 if {[dict get $old version] < 4} {lappend notices "This will upgrade the bundle to version 4."}
             }
-            set remove [dict get $args -remove]
+            lassign [::portable_snapshot::parse_save_options $args] ignored options
+            set remove [dict get $options -remove]
             if {[llength $remove]} {lappend notices "Remove molecules [join $remove {, }]?\n$summary"}
             if {[llength $notices] && [tk_messageBox -parent .portableBundle -type yesno -default no -message [join $notices \n]] ne "yes"} {return}
             set result [run .portableBundle [list ::portable_common::run_command portable_save {} \
