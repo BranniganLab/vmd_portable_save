@@ -280,6 +280,10 @@ proc check_current_frame {folder} {
     assert {[dict get $data molecules m0 sourceFrames] eq {0 1 3}}
     set failedRun $folder/failed-run
     file mkdir $failedRun
+    set empty [::portable_snapshot::write_selected_trajectory $failedRun \
+        [dict create sourceMolid $source sourceFrames {}]]
+    assert {[dict get $empty frameCount] == 0 && [dict get $empty file] eq ""}
+    assert {[glob -nocomplain -directory $failedRun *] eq ""}
     trace add execution ::animate leave fail_second_dcd_run
     try {
         set failed [catch {::portable_snapshot::write_selected_trajectory $failedRun \

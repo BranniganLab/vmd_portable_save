@@ -183,6 +183,7 @@ proc ::portable_snapshot::frame_runs {frames} {
     return $runs
 }
 
+# Return a zero-frame record without a file for an empty selection.
 # Join native VMD DCD runs, preserving one checked header and streaming frame records.
 # Only native-endian, unfixed-atom DCDs emitted here are accepted. On failure,
 # remove partial output and report a TRAJECTORY error.
@@ -190,7 +191,10 @@ proc ::portable_snapshot::write_selected_trajectory {folder entry} {
     set m [dict get $entry sourceMolid]
     set frames [frame_indices $entry]
     set runs [frame_runs $frames]
-    if {[llength $runs] <= 1} {return [export_trajectory $folder $m {*}[lindex $runs 0]]}
+    if {![llength $runs]} {
+        return [dict merge [select_trajectory_export_format $m] {frameCount 0 file {}}]
+    }
+    if {[llength $runs] == 1} {return [export_trajectory $folder $m {*}[lindex $runs 0]]}
     set path $folder/trajectory.dcd
     set part $folder/run.dcd
     foreach output [list $path $part] {
