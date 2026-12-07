@@ -343,6 +343,15 @@ proc check_current_frame {folder} {
     } finally {set ::portable_common::observer {}}
     assert {[::portable_snapshot::signature $shifted] eq $previous}
     assert {[catch {portable_save $shifted -overwrite on -reuse $result} why] && [string match {*Frames were removed*} $why]}
+    portable_save $shifted -overwrite on -all
+    set published [::portable_snapshot::signature $shifted]
+    lassign [::portable_common::frame_state $result] count generation
+    # Deliver the native deletion event without entering the Tcl animate trace.
+    set ::vmd_logfile "animate delete  beg 0 end 0 skip 0 $result"
+    assert {[::portable_common::frame_state $result] eq [list $count [expr {$generation + 1}]]}
+    assert {[catch {portable_save $shifted -overwrite on -reuse $result} why] &&
+        [string match {*Frames were removed*} $why]}
+    assert {[::portable_snapshot::signature $shifted] eq $published}
     mol delete $result
     set loaded [portable_load $single -result dict]
     set molid [dict get $loaded molecules m0]

@@ -14,8 +14,12 @@ proc ::portable_snapshot::signature {root} {
 
 # Observe animate deletion and invalidate session mappings for affected molecules.
 proc ::portable_snapshot::invalidate_deleted_frames {command args} {
+    invalidate_frame_mappings [::portable_common::deleted_frames $command {*}$args]
+}
+
+# Invalidate reusable frame maps for molecules whose trajectory was reindexed.
+proc ::portable_snapshot::invalidate_frame_mappings {changed} {
     variable sessions
-    set changed [::portable_common::deleted_frames $command {*}$args]
     if {![llength $changed]} return
     dict for {root a} $sessions {
         dict for {id row} [dict get $a rows] {
@@ -55,6 +59,10 @@ proc ::portable_snapshot::watch_frame_deletions {} {
         if {$callback eq $hook || $callback eq "::portable_common::deleted_frames"} {trace remove execution ::animate $operations $callback}
     }
     trace add execution ::animate {enter leave} $hook
+    set logTrace {write ::portable_common::logged_frame_deletion}
+    if {$logTrace ni [trace info variable ::vmd_logfile]} {
+        trace add variable ::vmd_logfile {*}$logTrace
+    }
 }
 
 # Remember successful save/load identities, including the live frame at each stored index.

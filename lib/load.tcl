@@ -791,12 +791,15 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}} {native 0}} {
     set traces [trace info execution ::animate]
     set addTrace [expr {[list {enter leave} ::portable_snapshot::invalidate_deleted_frames] ni $traces &&
         [list {enter leave} ::portable_common::deleted_frames] ni $traces}]
+    set logTrace {write ::portable_common::logged_frame_deletion}
+    set addLogTrace [expr {$logTrace ni [trace info variable ::vmd_logfile]}]
     set createdMaterials {}
     set createdMacros {}
     set failure {}
     set warnings {}
     try {
         if {$addTrace} {trace add execution ::animate {enter leave} ::portable_common::deleted_frames}
+        if {$addLogTrace} {trace add variable ::vmd_logfile {*}$logTrace}
         dict for {id data} [dict get $bundle molecules] {
             ::portable_common::progress "Loading molecule $id" [dict size $mapping] [dict size [dict get $bundle molecules]]
             timed $timingTarget metadata {
@@ -871,6 +874,7 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}} {native 0}} {
         set failure $options
     } finally {
         if {$addTrace && $failure ne ""} {trace remove execution ::animate {enter leave} ::portable_common::deleted_frames}
+        if {$addLogTrace && $failure ne ""} {trace remove variable ::vmd_logfile {*}$logTrace}
         if {$deferDashboard} {
             trace add variable ::vmd_initialize_structure {*}$dashboardTrace
         }

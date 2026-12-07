@@ -261,6 +261,20 @@ proc ::portable_common::deleted_frames {command args} {
     return $changed
 }
 
+# Observe VMD's native deletion notification. Tcl animate deletes are already
+# tracked by the execution trace, which is active while VMD logs the command.
+proc ::portable_common::logged_frame_deletion {args} {
+    variable deletionCounts
+    variable frameDeletions
+    if {[info exists deletionCounts] && [llength $deletionCounts]} return
+    if {![regexp {^animate[ 	]+delete[ 	]+.*[ 	]([0-9]+)[ 	]*$}         $::vmd_logfile -> molid]} return
+    if {$molid ni [molinfo list]} return
+    dict incr frameDeletions $molid
+    if {[llength [info commands ::portable_snapshot::invalidate_frame_mappings]]} {
+        ::portable_snapshot::invalidate_frame_mappings [list $molid]
+    }
+}
+
 # Return the live frame count and deletion generation, including same-count reindexing.
 proc ::portable_common::frame_state {m} {
     variable frameDeletions
