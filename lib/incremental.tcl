@@ -242,7 +242,6 @@ proc ::portable_snapshot::plan_incremental {s destination options seen {preview 
             dict for {v original} [dict get $a views] {
                 if {![dict exists $s views $v] || ![dict exists $old views $original molecules $id]} continue
                 if {$id in $remove} {
-                    dict set s invalidThumb $v 1
                     dict lappend s diagnostics [dict create code REMOVED subject $v action warn message "Removed $id from $v."]
                 } else {
                     dict set s views $v molecules $id [dict get $old views $original molecules $id]

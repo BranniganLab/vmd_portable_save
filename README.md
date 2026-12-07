@@ -168,7 +168,9 @@ The new scene will omit data available only in the changed bundle.
 
 Replacing an editable view in ViewMaster uses the replacement’s molecule
 membership on the next save. Unloaded molecules can still be retained as
-molecular data in the bundle.
+molecular data in the bundle. If adding or deleting molecules changes which
+molecules a saved view displays, Portable Save omits its outdated thumbnail.
+Retaining a deleted molecule can preserve the original view and thumbnail.
 
 Retained views keep the materials and selection macros they use, including
 nested macros. Retained graphics also keep their materials. If a required name

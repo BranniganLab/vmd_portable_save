@@ -778,7 +778,7 @@ proc ::portable_snapshot::write_stage {stage snapshot topologyPaths scratch {tim
         with_record_file [file join $stage $relative] channel {
             puts $channel $view
         }
-        if {![dict exists $snapshot invalidThumb $id]} {
+        if {[::portable_viewmaster::thumbnail_matches $snapshot $id]} {
             set entry [::portable_viewmaster::store_thumbnail $stage $index $entry $openingPhoto]
         }
         dict set entry file $relative
@@ -881,9 +881,6 @@ proc ::portable_snapshot::save_configuration {directory options seen {approval {
         set exists [::portable_snapshot::check_destination $destination $overwrite]
         set diagnostics [concat $diagnostics \
             [::portable_snapshot::publish $stage $destination $exists]]
-        if {[dict exists $snapshot invalidThumb]} {
-            ::portable_viewmaster::invalidate_thumbnails [dict keys [dict get $snapshot invalidThumb]]
-        }
         if {[catch {saved $destination $snapshot} reason]} {
             forget_bundle $destination
             lappend diagnostics [dict create code ASSOCIATION action warn \

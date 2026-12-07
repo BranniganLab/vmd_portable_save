@@ -5,15 +5,15 @@ set log [open $::env(VMD_PORTABLE_TEST_LOG) w]
 proc check {expression} {
     if {![uplevel 1 [list expr $expression]]} {error "Failed $expression"}
 }
-# Require the affected view to survive removal without its obsolete thumbnail.
-proc check_removed_thumbnail {bundle id} {
+# Require the exported view and check whether its catalog entry includes a photo.
+proc check_view_thumbnail {bundle id expected} {
     set catalog {}
     foreach entry [dict get $bundle catalog] {
         dict set catalog [dict get $entry id] $entry
     }
     check {[dict exists $bundle views $id]}
     check {[dict exists $catalog $id]}
-    check {![dict exists $catalog $id thumbnail]}
+    check {[dict exists $catalog $id thumbnail] == $expected}
 }
 
 # Pump Tk events until the caller's dialog condition is true, or fail with a timeout.
@@ -761,6 +761,10 @@ if {[catch {
     label add Bonds $protein/0 $ligand/1
     label add Atoms $protein/0
     portable_save $root/scene -views all -overwrite on -reuse $protein
+    # The original photo predates the newly visible ligand.
+    set expanded [::portable_format::validate_configuration_records $root/scene]
+    check {[dict get $expanded views viewmaster:$id molecules m1 displayed]}
+    check_view_thumbnail $expanded viewmaster:$id 0
     $menu invoke "Save Bundle…"
     set body $::portable_ui::body
     $body.table.action$protein set "Views only"
@@ -795,6 +799,12 @@ if {[catch {
     material add LigandOnly
     check {[catch {portable_save $root/scene -overwrite on -views all -reuse $protein} why] && [string match {*LigandOnly*} $why]}
     material delete LigandOnly
+    # The same native photo is stale in an independent export but accurate
+    # when the associated source restores the deleted ligand into the view.
+    portable_save $root/without-ligand -views all
+    set independent [::portable_format::validate_configuration_records $root/without-ligand]
+    check_view_thumbnail $independent viewmaster:$both 0
+    check_view_thumbnail $independent viewmaster:$id 1
     portable_save $root/copy -from $root/scene -views all -reuse $protein -retain m1
     set copy [::portable_format::validate_configuration_records $root/copy]
     check {[dict exists $copy shared materials LigandOnly]}
@@ -803,6 +813,7 @@ if {[catch {
     check {[dict exists $copy shared selectionMacros ligand_inner]}
     file copy $root/copy $root/retained
     check {[llength [dict get $copy shared labels]] == 2}
+    check_view_thumbnail $copy viewmaster:$both 1
     check {[dict get $copy views viewmaster:$both molecules m1 displayed]}
     check {![dict exists $copy views viewmaster:$newest molecules m1]}
     check {![dict exists $copy views current molecules m1]}
@@ -829,11 +840,11 @@ if {[catch {
     set copy [::portable_format::validate_configuration_records $root/copy]
     check {[llength [dict get $copy shared labels]] == 1}
     check {![dict exists $copy molecules m1]}
-    check_removed_thumbnail $copy viewmaster:$both
+    check_view_thumbnail $copy viewmaster:$both 0
     check {![dict exists $copy views viewmaster:$both molecules m1]}
     portable_save $root/copy -overwrite on -views all -reuse $protein
     set copy [::portable_format::validate_configuration_records $root/copy]
-    check_removed_thumbnail $copy viewmaster:$both
+    check_view_thumbnail $copy viewmaster:$both 0
     check {[file exists $root/scene/molecules/m1/trajectory.dcd]}
     $menu invoke "Save Bundle…"
     check {$::portable_ui::source eq [file normalize $root/copy]}
@@ -911,7 +922,7 @@ if {[catch {
     portable_save $root/rewritten -from $root/scene -views all -reuse $protein -retain m1
     set rewritten [::portable_format::validate_configuration_records $root/rewritten]
     check {[dict exists $rewritten molecules m1]}
-    check {[dict exists $rewritten views viewmaster:$both]}
+    check_view_thumbnail $rewritten viewmaster:$both 1
     check {![dict exists $rewritten views viewmaster:$both molecules m1]}
     # Restore the retained representation and rebuild its missing nested macros.
     mol delete all

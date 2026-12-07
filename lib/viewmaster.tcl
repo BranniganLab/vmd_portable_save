@@ -6,11 +6,11 @@ namespace eval ::portable_viewmaster {}
 # new slot identities and replace bundle links. Reconciliation also writes
 # these fields, but must preserve links to unloaded molecules.
 proc ::portable_viewmaster::invalidate_view_slots {arrayName key operation} {
-    variable invalidThumbnails
+    variable thumbnailMolecules
     if {$key eq ""} {
-        set invalidThumbnails {}
+        set thumbnailMolecules {}
     } elseif {[regexp {^([0-9]+),thumb$} $key -> id]} {
-        dict unset invalidThumbnails $id
+        dict unset thumbnailMolecules $id
     }
     variable viewSlots
     if {$operation eq "unset" && [llength [info commands ::portable_snapshot::forget_view]]} {::portable_snapshot::forget_view $key}
@@ -38,6 +38,7 @@ proc ::portable_viewmaster::invalidate_view_slots {arrayName key operation} {
 proc ::portable_viewmaster::update_viewmaster_slots {command operation} {
     set live [molinfo list]
     variable viewSlots
+    variable thumbnailMolecules
     set previous $::ViewMaster::oldlist
     if {$live eq $previous} {
         return
@@ -74,6 +75,20 @@ proc ::portable_viewmaster::update_viewmaster_slots {command operation} {
                 set verified 1
             }
         }
+        # Remember the photo's displayed molecules before the first slot edit.
+        # A later export may restore deleted molecules from an associated bundle.
+        if {![dict exists $thumbnailMolecules $id]} {
+            set displayed {}
+            foreach m $oldOrder record $states($id,mols) {
+                if {[catch {dict get [decode_record_pairs $record] displayed} visible] ||
+                    ![string is boolean -strict $visible]} {
+                    set displayed unknown
+                    break
+                }
+                if {$visible} {lappend displayed $m}
+            }
+            dict set thumbnailMolecules $id $displayed
+        }
         foreach field {mols reps frames graphics} {
             if {![info exists states($id,$field)]} {
                 continue
@@ -99,6 +114,8 @@ proc ::portable_viewmaster::update_viewmaster_slots {command operation} {
 
 # Observe saves and keep ViewMaster 2.6 positional records aligned on molecule changes.
 proc ::portable_viewmaster::install {} {
+    variable thumbnailMolecules
+    if {![info exists thumbnailMolecules]} {set thumbnailMolecules {}}
     variable viewSlots
     if {![info exists viewSlots]} {
         set viewSlots {}
@@ -534,14 +551,30 @@ proc ::portable_viewmaster::decode_thumbnail {path} {
     return $img
 }
 
-# Suppress obsolete native thumbnails until ViewMaster replaces their photos.
-proc ::portable_viewmaster::invalidate_thumbnails {views} {
-    variable invalidThumbnails
-    foreach view $views {
-        if {[regexp {^viewmaster:([0-9]+)$} $view -> id]} {
-            dict set invalidThumbnails $id 1
+# Compare the original photo membership with the final exported view, including
+# retained molecules. Unknown identities cannot establish a matching photo.
+proc ::portable_viewmaster::thumbnail_matches {snapshot view} {
+    variable thumbnailMolecules
+    if {![regexp {^viewmaster:([0-9]+)$} $view -> n] ||
+        ![info exists thumbnailMolecules] || ![dict exists $thumbnailMolecules $n]} {return 1}
+    set original [dict get $thumbnailMolecules $n]
+    if {$original eq "unknown"} {return 0}
+    set displayed {}
+    dict for {id state} [dict get $snapshot views $view molecules] {
+        if {![dict get $state displayed]} continue
+        if {[dict exists $snapshot molecules $id]} {
+            set m [dict get $snapshot molecules $id sourceMolid]
+        } else {
+            set row [dict get $snapshot inherited $id]
+            set m [dict get $row live]
+            if {$m eq ""} {
+                if {![dict exists $row formerLive]} {return 0}
+                set m [dict get $row formerLive]
+            }
         }
+        lappend displayed $m
     }
+    return [expr {[lsort -integer $original] eq [lsort -integer $displayed]}]
 }
 
 # Return a live screenshot owned by the caller, or empty if capture is unavailable.
@@ -559,8 +592,6 @@ proc ::portable_viewmaster::store_thumbnail {root index entry {openingPhoto {}}}
     if {$id eq "current"} {
         set img $openingPhoto
     } elseif {[regexp {^viewmaster:([0-9]+)$} $id -> n]} {
-        variable invalidThumbnails
-        if {[info exists invalidThumbnails] && [dict exists $invalidThumbnails $n]} {return $entry}
         if {![info exists ::ViewMaster::states($n,thumb)]} {return $entry}
         set img $::ViewMaster::states($n,thumb)
     } else {

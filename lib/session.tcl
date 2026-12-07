@@ -145,6 +145,8 @@ proc ::portable_snapshot::association {destination {copy 0}} {
     dict for {id row} [dict get $a rows] {
         set m [dict get $row live]
         if {$m ni $live} {
+            # Preserve the original identity only for matching thumbnail membership.
+            if {$m ne ""} {dict set a rows $id formerLive $m}
             dict set a rows $id live {}
         } elseif {[dict exists $row liveFrameCount] && [molinfo $m get numframes] < [dict get $row liveFrameCount]} {
             dict set a rows $id frameMapInvalid 1
