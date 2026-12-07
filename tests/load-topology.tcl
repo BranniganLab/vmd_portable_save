@@ -96,6 +96,7 @@ proc check_topology {temp input} {
         assert {[string match {*tpr topology reader*} $message]}
         assert {[molinfo list] eq $before}
     }
+    mol delete $imported
 }
 
 # Skip automatic PSF inclusion after a live atom edit, while validating explicit PSFs.

@@ -5,12 +5,16 @@ set log [open $::env(VMD_PORTABLE_TEST_LOG) w]
 proc check {expression} {
     if {![uplevel 1 [list expr $expression]]} {error "Failed $expression"}
 }
-# Let the active bundle dialog process both path and session refresh timers.
-proc wait_for_bundle_dialog {} {
-    set timer [after 450 {set ::bundleDialogReady 1}]
-    try {vwait ::bundleDialogReady} finally {
-        after cancel $timer
-        unset -nocomplain ::bundleDialogReady
+# Pump Tk events until the caller's dialog condition is true, or fail with a timeout.
+proc wait_for_bundle_dialog {condition} {
+    set deadline [expr {[clock milliseconds] + 5000}]
+    while {![uplevel 1 [list expr $condition]]} {
+        if {[clock milliseconds] >= $deadline} {error "Timed out waiting for $condition"}
+        set timer [after 20 {set ::bundleDialogReady 1}]
+        try {vwait ::bundleDialogReady} finally {
+            after cancel $timer
+            unset -nocomplain ::bundleDialogReady
+        }
     }
 }
 # Compare the requested viewport height with the content and screen-based cap.
@@ -237,24 +241,24 @@ if {[catch {
     check {[dict get [::portable_ui::refresh_save_controls_and_get_args] -views] eq "all"}
     $body.meta.note insert end "\nUnsaved edit"
     set extra [mol new tests/fixtures/three-atom.psf waitfor all]
-    wait_for_bundle_dialog
+    wait_for_bundle_dialog {[winfo exists $body.table.size$extra]}
     check {[winfo exists $body.table.size$extra]}
     mol addfile tests/fixtures/three-atom.dcd waitfor all molid $extra
-    wait_for_bundle_dialog
+    wait_for_bundle_dialog {[lindex [$body.table.frames$extra cget -values] 1] eq "All [molinfo $extra get numframes] frames"}
     $body.table.frames$extra current 1
     event generate $body.table.frames$extra <<ComboboxSelected>>
-    wait_for_bundle_dialog
+    wait_for_bundle_dialog {[string match "*([molinfo $extra get numframes] frames)" [$body.table.size$extra cget -text]]}
     set previousSize [$body.table.size$extra cget -text]
     set count [molinfo $extra get numframes]
     animate dup $extra
-    wait_for_bundle_dialog
+    wait_for_bundle_dialog {[$body.table.frames$extra get] eq "All [molinfo $extra get numframes] frames"}
     incr count
     check {[$body.table.frames$extra get] eq "All $count frames"}
     check {[$body.table.size$extra cget -text] ne $previousSize &&
         [string match "*($count frames)" [$body.table.size$extra cget -text]]}
     check {[.portableBundle.foot.go instate !disabled]}
     mol delete $extra
-    wait_for_bundle_dialog
+    wait_for_bundle_dialog {![winfo exists $body.table.size$extra]}
     check {![winfo exists $body.table.size$extra]}
     check {[$body.meta.note get 1.0 end-1c] eq "Previous title\n\nPrevious description\nUnsaved edit"}
     set table $body.table
@@ -282,11 +286,11 @@ if {[catch {
     check {[winfo manager $table.range$m.last] eq ""}
     $table.range$m.first delete 0 end
     $table.range$m.first insert 0 999
-    wait_for_bundle_dialog
+    wait_for_bundle_dialog {[.portableBundle.foot.go instate disabled]}
     check {[.portableBundle.foot.go instate disabled]}
     $table.range$m.first delete 0 end
     $table.range$m.first insert 0 0
-    wait_for_bundle_dialog
+    wait_for_bundle_dialog {[.portableBundle.foot.go instate !disabled]}
     check {[.portableBundle.foot.go instate !disabled]}
     $table.frames$m current 3
     event generate $table.frames$m <<ComboboxSelected>>
@@ -565,12 +569,12 @@ if {[catch {
     check {[dict get [grid info $preview.views.description2] -column] == 0}
     check {[dict get [grid info $preview.views.thumbnail2] -column] == 1}
     set ::portable_ui::form(path) $root/only-editable
-    wait_for_bundle_dialog
+    wait_for_bundle_dialog {[$preview.views.stateLabel cget -text] eq "Opening view: First"}
     check {[$preview.views.stateLabel cget -text] eq "Opening view: First"}
     check {[image width [$preview.views.state cget -image]] > 0}
     check {![winfo exists $preview.views.description2]}
     set ::portable_ui::form(path) $root/scene
-    wait_for_bundle_dialog
+    wait_for_bundle_dialog {[$preview.views.stateLabel cget -text] eq "State at save time:"}
     set savedThumbnail $root/scene/views/v0.png
     file rename $savedThumbnail $savedThumbnail.hidden
     try {
@@ -599,14 +603,14 @@ if {[catch {
     destroy $preview.extraRows
 
     .portableBundle.top.path delete 0 end
-    wait_for_bundle_dialog
+    wait_for_bundle_dialog {[.portableBundle.foot.go instate disabled]}
     check {[.portableBundle.foot.go instate disabled]}
     .portableBundle.top.path insert 0 $root/scene
-    wait_for_bundle_dialog
+    wait_for_bundle_dialog {[.portableBundle.foot.go instate !disabled]}
     check {[.portableBundle.foot.go instate !disabled]}
     set previewImage [$preview.views.state cget -image]
     set blockingMolecule [mol new]
-    wait_for_bundle_dialog
+    wait_for_bundle_dialog {[.portableBundle.foot.go instate disabled]}
     check {[.portableBundle.foot.go instate disabled]}
     check {[winfo ismapped .portableBundle.foot.status]}
     check {[winfo rooty .portableBundle.foot.status] >=
@@ -614,7 +618,7 @@ if {[catch {
     check {$::portable_ui::summary eq "Loading this bundle into ViewMaster requires an empty VMD session. Clear the current molecules and views or restart VMD."}
     check {[winfo ismapped $preview.note]}
     mol delete $blockingMolecule
-    wait_for_bundle_dialog
+    wait_for_bundle_dialog {[.portableBundle.foot.go instate !disabled]}
     check {[$preview.views.state cget -image] eq $previewImage}
     check {[winfo manager .portableBundle.foot.status] eq ""}
     check {![llength [molinfo list]]}

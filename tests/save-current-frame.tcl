@@ -183,7 +183,12 @@ proc check_current_frame {folder} {
     set channel [open $traj rb]
     try {set originalBytes [read $channel]} finally {close $channel}
     file stat $traj before
-    portable_save $full -overwrite on -reuse $source -validate on
+    set reused [portable_save $full -overwrite on -reuse $source -validate on -result dict]
+    set reports [lmap diagnostic [dict get $reused diagnostics] {
+        if {[dict get $diagnostic code] ne "REUSED_TRAJECTORIES_UNVERIFIED"} continue
+        dict get $diagnostic subject
+    }]
+    assert {$reports eq {m0}}
     file stat $traj after
     if {$hardLinks} {assert {$before(ino) == $after(ino)}}
     set channel [open $traj rb]

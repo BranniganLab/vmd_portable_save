@@ -747,8 +747,13 @@ proc ::portable_snapshot::write_stage {stage snapshot topologyPaths scratch {tim
         dict set molecules $id topology [dict create type $type file $relative]
     }
     set kept [stage_preserved $stage $snapshot]
+    set skippedValidation {}
     if {$scratch ne ""} {
-        foreach id [dict keys $kept] {close [open $scratch/$id.reused w]}
+        dict for {id entry} $kept {
+            if {![dict get $entry frameCount]} continue
+            close [open $scratch/$id.reused w]
+            lappend skippedValidation $id
+        }
     }
     set molecules [dict merge $molecules $kept]
     file mkdir [file join $stage views]
@@ -784,6 +789,10 @@ proc ::portable_snapshot::write_stage {stage snapshot topologyPaths scratch {tim
         puts $channel [dict get $snapshot shared]
     }
     set diagnostics [dict get $snapshot diagnostics]
+    if {[llength $skippedValidation]} {
+        lappend diagnostics [dict create code REUSED_TRAJECTORIES_UNVERIFIED subject $skippedValidation action warn \
+            message "Coordinate readback skipped for reused trajectories: [join $skippedValidation {, }]."]
+    }
     if {$reportViewMasterClipping} {
         lappend diagnostics [dict create code CLIPPING_UNAVAILABLE subject ViewMaster action omit \
             message "ViewMaster does not record clipping planes in saved views. Clipping settings are preserved for the current display when included."]
