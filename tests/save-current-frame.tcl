@@ -349,9 +349,14 @@ proc check_current_frame {folder} {
     assert {[::portable_snapshot::signature $shifted] eq $previous}
     assert {[catch {portable_save $shifted -overwrite on -reuse $result} why] && [string match {*Frames were removed*} $why]}
     portable_save $shifted -overwrite on -all
-    set published [::portable_snapshot::signature $shifted]
     lassign [::portable_common::frame_state $result] count generation
-    # Deliver the native deletion event without entering the Tcl animate trace.
+    # Deliver native deletion events without entering the Tcl animate trace.
+    foreach request {{beg 0 end 2 skip 1} {beg 0 end 0 skip 2}} {
+        set ::vmd_logfile "animate delete  $request $result"
+        assert {[::portable_common::frame_state $result] eq [list $count $generation]}
+    }
+    portable_save $shifted -overwrite on -reuse $result
+    set published [::portable_snapshot::signature $shifted]
     set ::vmd_logfile "animate delete  beg 0 end 0 skip 0 $result"
     assert {[::portable_common::frame_state $result] eq [list $count [expr {$generation + 1}]]}
     assert {[catch {portable_save $shifted -overwrite on -reuse $result} why] &&

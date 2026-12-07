@@ -267,7 +267,14 @@ proc ::portable_common::logged_frame_deletion {args} {
     variable deletionCounts
     variable frameDeletions
     if {[info exists deletionCounts] && [llength $deletionCounts]} return
-    if {![regexp {^animate[ 	]+delete[ 	]+.*[ 	]([0-9]+)[ 	]*$}         $::vmd_logfile -> molid]} return
+    if {[regexp {^animate\s+delete\s+beg\s+(-?[0-9]+)\s+end\s+(-?[0-9]+)\s+skip\s+(-?[0-9]+)\s+([0-9]+)\s*$} \
+        $::vmd_logfile -> first last stride molid]} {
+        # VMD keeps offsets divisible by a positive stride. Stride 1 keeps
+        # every frame, and a single-frame range keeps its only frame at offset 0.
+        if {$last < $first || $stride == 1 || ($stride > 0 && $first == $last)} return
+    } elseif {![regexp {^animate\s+delete\s+all\s+([0-9]+)\s*$} $::vmd_logfile -> molid]} {
+        return
+    }
     if {$molid ni [molinfo list]} return
     dict incr frameDeletions $molid
     if {[llength [info commands ::portable_snapshot::invalidate_frame_mappings]]} {
