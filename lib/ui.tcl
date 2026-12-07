@@ -141,6 +141,22 @@ proc ::portable_ui::fit_scroll_content {canvas width height} {
     $canvas configure -scrollregion [list 0 0 $width $height] -height [expr {min($height, $limit)}]
 }
 
+# Reveal a focused descendant of the save form, moving only as far as needed.
+# Ignore focus changes outside the canvas and controls that are already visible.
+proc ::portable_ui::reveal_focus {body widget} {
+    if {![string match "$body.*" $widget] || ![winfo ismapped $widget]} return
+    set canvas [winfo parent $body]
+    set height [winfo height $body]
+    set top [expr {[winfo rooty $widget] - [winfo rooty $body]}]
+    set bottom [expr {$top + [winfo height $widget]}]
+    lassign [$canvas yview] first last
+    if {$top < $first * $height} {
+        $canvas yview moveto [expr {double($top) / $height}]
+    } elseif {$bottom > $last * $height} {
+        $canvas yview moveto [expr {double($bottom) / $height - ($last - $first)}]
+    }
+}
+
 # Create a reusable scrollable interior, keeping action buttons visible.
 proc ::portable_ui::scroll {w} {
     canvas $w.c -width 890 -height [expr {min(480,[winfo screenheight $w]-350)}] -highlightthickness 0
@@ -182,6 +198,7 @@ proc ::portable_ui::open {mode} {
         ttk::label $w.summary -textvariable ::portable_ui::summary -wraplength 840 -padding 8
         pack $w.summary -before $w.middle -side bottom -fill x
         set body [scroll $w.middle]
+        bind $w <FocusIn> [list ::portable_ui::reveal_focus $body %W]
         bind $body <Configure> [list ::portable_ui::fit_scroll_content $w.middle.c %w %h]
         $w.middle.c configure -width [expr {min(990, [winfo screenwidth $w] - 60)}]
         pack [ttk::button $foot.reset -text "Reset" -command {::portable_ui::save_form 1}] -side left

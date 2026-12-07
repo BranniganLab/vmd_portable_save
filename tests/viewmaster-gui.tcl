@@ -243,6 +243,17 @@ if {[catch {
     check {[winfo height $canvas] < [winfo height $body]}
     check {[lindex [$canvas yview] 1] < 1.0}
     check {[winfo viewable .portableBundle.foot.go]}
+    pack [ttk::entry $body.lastField]
+    update idletasks
+    focus -force $body.lastField
+    update
+    check {[lindex [$canvas yview] 0] > 0}
+    check {[winfo rooty $body.lastField] + [winfo height $body.lastField] <=
+        [winfo rooty $canvas] + [winfo height $canvas]}
+    focus $body.table.frames$m
+    update
+    check {[winfo rooty $body.table.frames$m] >= [winfo rooty $canvas]}
+    destroy $body.lastField
     destroy $body.extraRows
     update idletasks
     check_bundle_viewport_height $canvas $body
