@@ -219,11 +219,11 @@ proc check_current_frame {folder} {
         assert {[::portable_snapshot::signature $folder/retry] eq $unchanged}
         assert {[file exists $folder/retry/molecules/m1/trajectory.dcd]}
     }
-    assert {[catch {portable_save $folder/retry -fresh -retain m1 -overwrite on}]}
-    assert {[catch {portable_save $folder/retry -fresh}]}
-    portable_save $folder/retry -fresh -overwrite on
-    assert {![file exists $folder/retry/molecules/m1]}
-    portable_save $folder/retry -overwrite on
+    assert {[catch {portable_save $folder/retry -from $full -overwrite on}]}
+    assert {[::portable_snapshot::signature $folder/retry] eq $unchanged}
+    portable_save $folder/recovered
+    assert {![file exists $folder/recovered/molecules/m1]}
+    assert {[file exists $folder/retry/molecules/m1/trajectory.dcd]}
     portable_save $full -overwrite on -reuse $source -remove m1
     assert {![file exists $full/molecules/m1]}
     rename ::portable_snapshot::saved ::portable_snapshot::actual_saved

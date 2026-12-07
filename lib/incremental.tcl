@@ -198,10 +198,9 @@ proc ::portable_snapshot::plan_incremental {s destination options seen {preview 
     set requested [concat $reuse $retain $remove]
     set source [dict get $options -from]
     if {$source eq ""} {set source $destination}
-    set a {}
-    if {![dict get $options -fresh]} {
-        set a [association $source [expr {[llength $requested] && [dict get $options -from] eq ""}]]
-    }
+    # An explicit copy source must not bypass a detected change at the destination.
+    if {[file normalize $source] ne [file normalize $destination]} {association $destination}
+    set a [association $source [expr {[llength $requested] && [dict get $options -from] eq ""}]]
     if {$a eq "" && ([llength $requested] || [dict get $options -from] ne "")} {
         error "Save or load the source bundle in this session before reusing its data."
     }

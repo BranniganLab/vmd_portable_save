@@ -233,6 +233,13 @@ proc ::portable_ui::known_source {path} {
         [dict exists $::portable_snapshot::stale $path]}]
 }
 
+# Allow recovery from a stale source in a new or empty directory.
+proc ::portable_ui::new_destination {path} {
+    return [expr {$path ne "" && ![known_source [file normalize $path]] &&
+        (![file exists $path] || ([file isdirectory $path] &&
+        ![catch {::portable_format::directory_entries $path} entries] && ![llength $entries]))}]
+}
+
 # Populate controls from live molecules, previous preferences and unloaded bundle entries.
 # Reset defaults for the selected source. Preserve in-progress edits when
 # rebuilding rows for a changed live scene.
@@ -537,11 +544,7 @@ proc ::portable_ui::refresh_save_controls_and_get_args {{capture {}}} {
     set views all
     set form(note) [$body.meta.note get 1.0 end-1c]
     set args [list -views $views -validate $form(validate)]
-    if {$source ne ""} {
-        lappend args -from $source
-    } elseif {[info exists form(freshPath)] && $form(freshPath) eq [file normalize $form(path)]} {
-        lappend args -fresh
-    }
+    if {$source ne ""} {lappend args -from $source}
     set frames {}
     set topology {}
     set reuse {}
@@ -605,12 +608,6 @@ proc ::portable_ui::offer_save {m message} {
         set form(action,$m) "Data + views"
         schedule
     }
-}
-
-# Explain why replacing a previously associated destination can discard saved data.
-proc ::portable_ui::replacement_warning {path} {
-    if {$path eq "" || ![dict exists $::portable_snapshot::stale [file normalize $path]]} {return {}}
-    return "The bundle changed or its session association failed. Replacing it can discard stored molecules and views. Reload it to review the saved data."
 }
 
 # Place each estimate and diagnostic beside its related Save Bundle controls.
@@ -701,16 +698,6 @@ proc ::portable_ui::refresh_molecule_rows {} {
     }
 }
 
-# Drop a stale source only after the user chooses to start a fresh save.
-proc ::portable_ui::start_fresh_save {} {
-    variable source
-    variable form
-    set form(freshPath) [file normalize $form(path)]
-    set source {}
-    save_form 0 1
-    refresh
-}
-
 # Recalculate estimates or preview contents and disable publication for invalid selections.
 # Return the save arguments used for a successful estimate, or an empty result.
 proc ::portable_ui::refresh {} {
@@ -767,8 +754,9 @@ proc ::portable_ui::refresh {} {
         if {[dict get $sizes partialSmoothing]} {
             set summary [string trim "$summary\nTrajectory smoothing is enabled. Save the full trajectory to preserve the smoothed appearance."]
         }
-        set warning [replacement_warning $form(path)]
-        if {$warning ne ""} {set summary [string trim "$warning\n$summary"]}
+        if {[info exists form(liveOnly)]} {
+            set summary [string trim "Only the live scene will be saved. Stored data from the previous bundle will be omitted.\n$summary"]
+        }
     } message opts]} {
         if {$form(mode) eq "save" && $source ne "" &&
             [dict exists $::portable_snapshot::stale $source] &&
@@ -776,9 +764,16 @@ proc ::portable_ui::refresh {} {
             set affected [bundle_only_choices]
             set message "Source bundle $source changed or its association failed."
             if {[llength $affected]} {append message " Choices for [join $affected {, }] cannot be applied."}
-            append message " Starting fresh can discard stored molecules and views. Reload the source, choose another associated bundle, or start a fresh save."
-            pack [ttk::button .portableBundle.foot.fix -text "Start Fresh…" \
-                -command ::portable_ui::start_fresh_save] -side left
+            append message " Reload the bundle or choose a new directory to save only the live scene."
+            if {[new_destination $form(path)]} {
+                # Rebuild for a separate save. If Submit discovered the change,
+                # require another click after the user sees the revised rows.
+                set source {}
+                set form(liveOnly) 1
+                save_form 0 1
+                refresh
+                return {}
+            }
         }
         set summary $message
         if {[winfo manager .portableBundle.summary] eq ""} {
@@ -831,7 +826,7 @@ proc ::portable_ui::submit {} {
     variable summary
     if {$running} return
     set args [refresh]
-    if {[.portableBundle.foot.go instate disabled]} return
+    if {[.portableBundle.foot.go instate disabled] || ($form(mode) eq "save" && $args eq "")} return
     set path [file normalize $form(path)]
     set running 1
     try {
@@ -843,18 +838,15 @@ proc ::portable_ui::submit {} {
                 set signature [::portable_snapshot::signature $path]
                 set approval [dict create signature $signature]
                 set old [dict get $signature manifest.tcldata]
-                set warning [replacement_warning $path]
-                if {$warning ne ""} {lappend notices $warning}
                 lappend notices "Replace the existing bundle at $path?"
                 if {[dict get $old version] < 4} {lappend notices "This will upgrade the bundle to version 4."}
             }
-            lassign [::portable_snapshot::parse_save_options $args] ignored options
-            set remove [dict get $options -remove]
+            set remove [dict get $args -remove]
             if {[llength $remove]} {lappend notices "Remove molecules [join $remove {, }]?\n$summary"}
             if {[llength $notices] && [tk_messageBox -parent .portableBundle -type yesno -default no -message [join $notices \n]] ne "yes"} {return}
             set result [run .portableBundle [list ::portable_common::run_command portable_save {} \
                 [list ::portable_snapshot::run_approved_save $approval $metadata] [list $path {*}$args -timing on -overwrite [expr {$approval ne ""}]]]]
-            dict set prefs $path [array get form]
+            dict set prefs $path [dict remove [array get form] liveOnly]
         } else {
             set policy [expr {$form(best) ? "best-effort" : "strict"}]
             set result [run .portableBundle [list portable_load $path -viewmaster on -compatibility $policy -timing on]]

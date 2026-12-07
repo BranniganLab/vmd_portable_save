@@ -138,7 +138,7 @@ proc ::portable_snapshot::association {destination {copy 0}} {
         }
     }
     if {[dict exists $stale $root]} {
-        error "Bundle association is stale: $root. Reload the bundle or use -fresh to save without its stored data."
+        error "Bundle association is stale: $root. Reload it before updating it, or save the live scene to a new directory."
     }
     if {![dict exists $sessions $root]} {return {}}
     set live [molinfo list]

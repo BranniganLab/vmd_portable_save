@@ -24,16 +24,11 @@ source $::portable_snapshot::scriptDir/lib/ui.tcl
 # Normalize Tcl booleans for -overwrite, -validate, and -timing to 0 or 1.
 proc ::portable_snapshot::parse_save_options {arguments} {
     set parsed [::portable_common::parse_options $arguments \
-        [dict create -list 0 -views current -estimate 0 -fresh 0 -from {} -reuse {} -retain {} -remove {} -molecules 0 -autotopology 1 -frames {} -title {} -description {} -overwrite 0 -validate 0 -timing 0 -all 0 -frame now -beg 0 -end last -skip 1 -psf {} -topology {} -result message] {-title -description}]
+        [dict create -list 0 -views current -estimate 0 -from {} -reuse {} -retain {} -remove {} -molecules 0 -autotopology 1 -frames {} -title {} -description {} -overwrite 0 -validate 0 -timing 0 -all 0 -frame now -beg 0 -end last -skip 1 -psf {} -topology {} -result message] {-title -description}]
     lassign $parsed directory options seen
     if {("-all" in $seen && ("-frame" in $seen || "-beg" in $seen || "-end" in $seen)) ||
         ("-frame" in $seen && ("-beg" in $seen || "-end" in $seen))} {
         ::portable_common::fail ARGUMENT "Use -all, -frame now|index, or -beg first -end last."
-    }
-    if {[dict get $options -fresh]} {
-        foreach option {-from -reuse -retain -remove -molecules} {
-            if {$option in $seen && [dict get $options $option] ne ""} {::portable_common::fail ARGUMENT "Cannot combine -fresh with $option."}
-        }
     }
     foreach option {-autotopology -overwrite -validate -timing} {
         set value [dict get $options $option]
@@ -57,8 +52,6 @@ the figure_4 directory.
 
 Options
   -estimate                   Estimate sizes without writing a bundle. Destination optional.
-  -fresh                      Save from the live session without using an associated bundle.
-                              Replacing an existing bundle still requires -overwrite on.
   -from directory             Associated source for an independent copy.
   -molecules                  List associated bundle IDs and live molecule IDs.
   -reuse ids                  Keep molecular data for listed live IDs.

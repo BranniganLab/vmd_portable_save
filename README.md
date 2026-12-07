@@ -160,6 +160,12 @@ its previously saved data will be kept or whether its data will be left out.
 To remove stored data for that molecule, unload it and choose **Remove** on its
 bundle row.
 
+Keep bundle files unchanged outside the current VMD session. External edits
+and concurrent updates from multiple sessions are unsupported. Portable Save
+checks for changes but cannot detect every edit. If it detects a change,
+reload the bundle before updating it, or save the live scene to a new directory.
+The new scene will omit data available only in the changed bundle.
+
 Replacing an editable view in ViewMaster uses the replacement’s molecule
 membership on the next save. Unloaded molecules can still be retained as
 molecular data in the bundle.
@@ -376,7 +382,6 @@ find a match and you're using the GUI, it may ask you to choose the file.
 | `-list` | — | — | Lists available view IDs and notes. Use without an output directory. Add `-result dict` for structured output. Creates no files. |
 | `-result` | `message` or `dict` | `message` | Returns a readable confirmation, or structured data for scripts. |
 | `-views` | `current`, `all`, or an ordered list of saved ViewMaster IDs | `current` | Selects views. `all` includes the current view first. |
-| `-fresh` | flag | off | Save only from the live session. If an associated bundle changes externally, reload it or explicitly choose **Start Fresh** (Tk Console `-fresh`). This can discard stored molecules and views. Replacement still requires `-overwrite on`. Incompatible with `-from`, `-reuse`, `-retain`, and `-remove`. |
 | `-overwrite` | `on` or `off` | `off` | Accepts new or empty directories. `on` also permits replacing a version 2, 3 or 4 bundle directory containing exactly the expected files. |
 | `-all`, `-frame`, `-beg`, `-end`, `-skip` | [Frame selection](#frame-selection) | Required view frames | Adds requested frames to those required by included views. Coordinates, user channels and periodic cells stay aligned. |
 | `-frames` | Dictionary from live molecule IDs to frame option lists | Empty | Override global frame options. Use an empty list for required view frames only. |

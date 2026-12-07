@@ -388,7 +388,7 @@ if {[catch {
             close $channel
             unset ::swapManifest
         }
-        if {[info exists ::declineReplacement] || [string match {*can discard stored molecules*} $::messageBox]} {return no}
+        if {[info exists ::declineReplacement]} {return no}
         return yes
     }
     set manifestPath $root/scene/manifest.tcldata
@@ -660,16 +660,17 @@ if {[catch {
     check {$::ViewMaster::states($id,note) eq "First"}
     ::ViewMaster::do_restore $id
     portable_save $root/scene -views all -overwrite on -reuse [molinfo list]
+    portable_save $root/changed-during-load -views all
     # Simulate an external bundle edit after preflight but before registration.
     proc change_during_load {label done total} {
         if {$label eq "Restoring appearance"} {
-            set channel [open $::root/scene/load.tcl a]
+            set channel [open $::root/changed-during-load/load.tcl a]
             puts $channel "# Concurrent edit"
             close $channel
         }
     }
     set ::portable_common::observer change_during_load
-    set standalone [file normalize $root/scene]
+    set standalone [file normalize $root/changed-during-load]
     try {
         set previous [molinfo list]
         set active [::portable_session::current]
@@ -679,7 +680,7 @@ if {[catch {
     } finally {
         set ::portable_common::observer {}
     }
-    portable_save $root/scene -views all -overwrite on -fresh -description "Editable scene\nSecond line"
+    portable_save $root/scene -views all -overwrite on -description "Editable scene\nSecond line"
     set protein [molinfo top]
     set ligand [mol new tests/fixtures/three-atom.psf waitfor all]
     mol addfile tests/fixtures/three-atom.dcd waitfor all molid $ligand
@@ -704,7 +705,8 @@ if {[catch {
         .portableBundle.foot.reset invoke
         ::portable_ui::refresh
         check {[.portableBundle.foot.go instate disabled]}
-        .portableBundle.foot.fix invoke
+        set ::portable_ui::form(path) $root/live-only
+        ::portable_ui::refresh
         check {[.portableBundle.foot.go instate !disabled]}
         check {[$detail cget -text] eq "Molecular data will not be included"}
     } finally {
@@ -816,18 +818,16 @@ if {[catch {
     set unchanged [::portable_snapshot::signature $root/copy]
     ::portable_ui::refresh
     check {[.portableBundle.foot.go instate disabled]}
-    .portableBundle.foot.fix invoke
-    check {[string match {*can discard stored molecules*} $::portable_ui::summary]}
-    .portableBundle.foot.go invoke
-    check {[string match {*can discard stored molecules*} $::messageBox]}
+    check {[string match {*Reload*new directory*} $::portable_ui::summary]}
+    check {![winfo exists .portableBundle.foot.fix]}
     check {[::portable_snapshot::signature $root/copy] eq $unchanged}
     set ::portable_ui::form(path) $root/fresh
     ::portable_ui::refresh
     check {[.portableBundle.foot.go instate !disabled]}
     check {[string match {*Draft during external edit} [$::portable_ui::body.meta.note get 1.0 end-1c]]}
     ::portable_ui::close_dialog
-    # A stale independent source must keep bundle-only choices visible until
-    # the user explicitly starts fresh. A note equal to a flag is literal text.
+    # Keep stale choices visible at the original path. A new directory saves
+    # only the live scene. A note equal to a flag is literal text.
     portable_save $root/stale-source -from $root/scene -views all -retain m1
     $menu invoke "Save Bundle…"
     set ::portable_ui::form(path) $root/stale-destination
@@ -839,14 +839,17 @@ if {[catch {
     check {[.portableBundle.foot.go instate disabled]}
     set ::portable_ui::form(path) $root/scene
     set ::portable_ui::form(path) $root/stale-source
-    set ::portable_ui::form(path) $root/stale-destination
     ::portable_ui::refresh
     check {[.portableBundle.foot.go instate disabled]}
     check {[string match {*stale-source*m1*} $::portable_ui::summary]}
     check {[winfo exists $::portable_ui::body.table.actionm1]}
     .portableBundle.foot.go invoke
     check {![file exists $root/stale-destination]}
-    .portableBundle.foot.fix invoke
+    set ::portable_ui::form(path) $root/stale-destination
+    ::portable_ui::submit
+    check {![file exists $root/stale-destination]}
+    check {[string match {*Only the live scene*} $::portable_ui::summary]}
+    check {![winfo exists $::portable_ui::body.table.actionm1]}
     set note $::portable_ui::body.meta.note
     $note delete 1.0 end
     $note insert end -all
