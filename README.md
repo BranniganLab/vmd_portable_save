@@ -56,54 +56,84 @@ Load a scene in best-effort mode when your version of VMD can’t restore every 
 
 ## Installation
 
-Download and extract the repository, or clone it. In the **VMD Tk Console**,
-source `install.tcl` to open the installer. **Standard** installs a per-user copy.
-**Developer** uses the current checkout. Install, update, and uninstall take
-effect the next time VMD starts.
-
-In the **system terminal**, run from the repository root.
+Paste into the **system terminal** to download and install Portable Save.
 
 ```sh
+git clone https://github.com/BranniganLab/vmd_portable_save.git &&
+cd vmd_portable_save &&
 tclsh install.tcl
-tclsh install.tcl -developer
-tclsh install.tcl -status
-tclsh install.tcl -uninstall
 ```
 
-For noninteractive installation in the **VMD Tk Console**, source
-`installer.tcl` and use `portable_install` with the same options. Running
-either installation mode again updates the registration. The installer keeps
-backups of the startup file. VMD reads a working-directory startup file before
-the user startup file (`.vmdrc` on macOS and Unix, `vmd.rc` on Windows).
+Restart VMD. To update an existing checkout, run this from its root in the
+**system terminal**, then restart VMD.
 
-The installer requires a regular startup file. If yours is a symbolic link
-and you want to keep it, add a `source` command for the checkout's
-`portable_save.tcl` to the linked file to load Portable Save at startup.
+```sh
+git pull && tclsh install.tcl
+```
 
-If install or uninstall reports an existing lock, make sure no other
-Portable Save installer is running. Then remove the lock file named in the
-error and retry.
+**Graphical installer · VMD Tk Console**
 
-Standard runtime copies stay on disk so open VMD sessions can keep using them.
-To reclaim space, close all VMD sessions, then use `tclsh install.tcl -status`
-from the repository root in the **system terminal** to identify the registered
-copy. Remove unused `runtime-*` directories from `~/.vmd/vmd_portable_save`.
-Keep the directory reported for a standard installation and any copies with
-local changes you want to preserve.
+```tcl
+source {/path/to/vmd_portable_save/install.tcl}
+```
 
-For use without installation, source `portable_save.tcl` in the **VMD Tk Console**.
+Select **Standard**, click **Install / Update**, and restart VMD.
+
+<details>
+<summary>Other installer commands</summary>
+
+Run each command from the checkout root in the **system terminal**.
+
+| Action | Command |
+| --- | --- |
+| Check installation status | `tclsh install.tcl -status` |
+| Use the current checkout for development | `tclsh install.tcl -developer` |
+| Uninstall | `tclsh install.tcl -uninstall` |
+
+Restart VMD after changing modes or uninstalling. In the **VMD Tk Console**,
+you can also run the installer without opening the dialog.
+
+```tcl
+source {/path/to/vmd_portable_save/installer.tcl}
+portable_install
+```
+
+`portable_install` accepts the same options as the terminal installer.
+
+</details>
+
+<details>
+<summary>Startup files and cleanup</summary>
+
+- The installer backs up the user startup file (`.vmdrc` on macOS and Unix,
+  `vmd.rc` on Windows). VMD gives a startup file in its working directory
+  precedence.
+- If your startup file is a symbolic link, add the `source` command below to
+  the linked file.
+- If the installer reports a lock, check that no other installer is running
+  before removing the lock file named in the error.
+- To reclaim disk space, close all VMD sessions and check the installation
+  status. You can remove unused `runtime-*` directories from
+  `~/.vmd/vmd_portable_save`. Keep the registered copy and any local changes
+  you want to preserve.
+
+</details>
+
+**Use without installing · VMD Tk Console**
+
+```tcl
+source {/path/to/vmd_portable_save/portable_save.tcl}
+```
 
 ## Quick start
 
 Run these commands in the VMD Tk Console.
 
-1. Source the tool, then run `portable_save` to generate a directory containing
-   all files needed for the current frame of the current view. In this example,
-   the `results` directory must already exist. `portable_save` creates a new
-   `figure_4` directory inside it.
+1. Run `portable_save` to save the current frame of the current view. The
+   `results` directory must already exist. `portable_save` creates
+   `figure_4` inside it.
 
    ```tcl
-   source {/path/to/vmd_portable_save/portable_save.tcl}
    portable_save {/path/to/results/figure_4}
    ```
 
