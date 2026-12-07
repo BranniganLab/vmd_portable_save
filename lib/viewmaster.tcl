@@ -2,24 +2,9 @@
 # Definitions have no installation side effects; entrypoint setup/discovery calls install.
 namespace eval ::portable_viewmaster {}
 
-# Remember the live molecule IDs after a native save and unlink explicit replacements
-# from stored bundle views. Automatic molecule slot updates use a separate hook.
-proc ::portable_viewmaster::remember_view_slots {command code result operation} {
-    variable viewSlots
-    if {$code == 0 && [info exists ::ViewMaster::current_view]} {
-        set id $::ViewMaster::current_view
-        if {[info exists ::ViewMaster::states($id,frames)]} {
-            set live [molinfo list]
-            if {![llength $live]} return
-            dict set viewSlots $id $live
-            if {[llength $command] > 1 && [llength [info commands ::portable_snapshot::forget_view]]} {
-                ::portable_snapshot::forget_view $id,mols
-            }
-        }
-    }
-}
-
-# Drop identity evidence when positional records are replaced or removed.
+# Observe ViewMaster state writes and deletions. Only native saves establish
+# new slot identities and replace bundle links. Reconciliation also writes
+# these fields, but must preserve links to unloaded molecules.
 proc ::portable_viewmaster::invalidate_view_slots {arrayName key operation} {
     variable invalidThumbnails
     if {$key eq ""} {
@@ -31,8 +16,19 @@ proc ::portable_viewmaster::invalidate_view_slots {arrayName key operation} {
     if {$operation eq "unset" && [llength [info commands ::portable_snapshot::forget_view]]} {::portable_snapshot::forget_view $key}
     if {$key eq ""} {
         set viewSlots {}
-    } elseif {[regexp {^([^,]+),(mols|reps|frames)$} $key -> id]} {
+    } elseif {[regexp {^([^,]+),(mols|reps|frames)$} $key -> id field]} {
         dict unset viewSlots $id
+        if {$operation ne "write"} return
+        # ViewMaster 2.6 writes mols, reps and frames in order. By the time
+        # it tries to autosave the session file, those changes have taken effect.
+        # Check the writer so automatic slot updates keep their bundle links.
+        set writer [info frame -1]
+        if {![dict exists $writer proc] || [dict get $writer proc] ne "::ViewMaster::do_save"} return
+        if {$field eq "mols" && [llength [info commands ::portable_snapshot::forget_view]]} {
+            ::portable_snapshot::forget_view $key
+        } elseif {$field eq "frames"} {
+            dict set viewSlots $id [molinfo list]
+        }
     }
 }
 
@@ -111,9 +107,10 @@ proc ::portable_viewmaster::install {} {
         ![llength [info commands ::ViewMaster::do_save]]} {
         return
     }
+    # Retire the previous completion hook when re-sourcing in a live session.
     set saveHook ::portable_snapshot::remember_view_slots
-    if {[list leave $saveHook] ni [trace info execution ::ViewMaster::do_save]} {
-        trace add execution ::ViewMaster::do_save leave $saveHook
+    if {[list leave $saveHook] in [trace info execution ::ViewMaster::do_save]} {
+        trace remove execution ::ViewMaster::do_save leave $saveHook
     }
     set invalidationHook ::portable_snapshot::invalidate_view_slots
     if {[list {write unset} $invalidationHook] ni [trace info variable ::ViewMaster::states]} {
@@ -447,14 +444,7 @@ proc ::portable_viewmaster::uninstall {} {
     set viewSlots {}
 }
 
-# Remember the exact VMD IDs for a view saved while this adapter is watching.
-# Compatibility forwarding entrypoint; implementation and state belong to the adapter.
-proc ::portable_snapshot::remember_view_slots {command code result operation} {
-    tailcall ::portable_viewmaster::remember_view_slots $command $code $result $operation
-}
-
-# Drop identity evidence when positional records are replaced or removed.
-# Compatibility forwarding entrypoint; implementation and state belong to the adapter.
+# Forward state changes without adding a frame between the writer and the trace.
 proc ::portable_snapshot::invalidate_view_slots {arrayName key operation} {
     tailcall ::portable_viewmaster::invalidate_view_slots $arrayName $key $operation
 }

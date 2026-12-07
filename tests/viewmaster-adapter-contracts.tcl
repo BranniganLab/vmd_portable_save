@@ -29,13 +29,15 @@ proc check_viewmaster_lifecycle {} {
             assert_source_contract {[dict get $options -errorcode] eq {PORTABLE_SNAPSHOT CAPABILITY}}
             package forget ViewMaster
             package provide ViewMaster 2.6
+            # Re-sourcing retires the old completion hook and preserves foreign traces.
+            trace add execution ::ViewMaster::do_save leave ::portable_snapshot::remember_view_slots
             trace add execution ::ViewMaster::do_save leave foreign_viewmaster_trace
             trace add variable ::ViewMaster::states {write unset} foreign_viewmaster_trace
             ::portable_viewmaster::install
             set savedTraces [trace info execution ::ViewMaster::do_save]
             set stateTraces [trace info variable ::ViewMaster::states]
             set updateTraces [trace info execution ::ViewMaster::update_molecules]
-            assert_source_contract {[llength $savedTraces] == 2 && [llength $stateTraces] == 2}
+            assert_source_contract {$savedTraces eq {{leave foreign_viewmaster_trace}} && [llength $stateTraces] == 2}
             assert_source_contract {[llength $updateTraces] == 1}
             ::portable_viewmaster::install
             assert_source_contract {[trace info execution ::ViewMaster::do_save] eq $savedTraces}

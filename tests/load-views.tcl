@@ -324,7 +324,7 @@ if {[catch {
     prepare_viewmaster
     source portable_save.tcl
     # Detach the adapter temporarily to model a view created before setup.
-    trace remove execution ::ViewMaster::do_save leave ::portable_snapshot::remember_view_slots
+    ::portable_viewmaster::uninstall
     set channel [file tempfile temp]
     close $channel
     file delete -- $temp

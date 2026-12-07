@@ -856,8 +856,32 @@ if {[catch {
     .portableBundle.foot.go invoke
     set literal [::portable_format::read_manifest $root/stale-destination]
     check {[dict get $literal metadata description] eq "-all"}
-    # Replace the view explicitly after automatic slot reconciliation retained m1.
-    ::ViewMaster::do_save $both
+    # Failure before the first positional write must preserve the original link.
+    set scenePath [file normalize $root/scene]
+    rename ::ViewMaster::save_molecules ::ViewMaster::actual_save_molecules
+    # Simulate failure before ViewMaster changes the saved molecule membership.
+    proc ::ViewMaster::save_molecules {} {error "Fixture capture failure"}
+    try {
+        check {[catch {::ViewMaster::do_save $both} why] && $why eq "Fixture capture failure"}
+        check {[dict exists $::portable_snapshot::sessions $scenePath views viewmaster:$both]}
+    } finally {
+        rename ::ViewMaster::save_molecules {}
+        rename ::ViewMaster::actual_save_molecules ::ViewMaster::save_molecules
+    }
+    # Native autosave fails after replacement when its target is a directory.
+    # The replacement must still exclude m1 while keeping the live slot mapping.
+    set sessionFile $::ViewMaster::sessionfile
+    set auto $::ViewMaster::autosave
+    try {
+        set ::ViewMaster::sessionfile $root
+        set ::ViewMaster::autosave 1
+        check {[catch {::ViewMaster::do_save $both} why] && [string match "*$root*" $why]}
+        check {![dict exists $::portable_snapshot::sessions $scenePath views viewmaster:$both]}
+        check {[dict get $::portable_viewmaster::viewSlots $both] eq [molinfo list]}
+    } finally {
+        set ::ViewMaster::sessionfile $sessionFile
+        set ::ViewMaster::autosave $auto
+    }
     portable_save $root/rewritten -from $root/scene -views all -reuse $protein -retain m1
     set rewritten [::portable_format::validate_configuration_records $root/rewritten]
     check {[dict exists $rewritten molecules m1]}
