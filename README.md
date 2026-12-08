@@ -41,24 +41,22 @@ by volume.
 
 ## Features
 
-Save and load scenes from [ViewMaster](#gui) or the [VMD Tk Console](#vmd-tk-console).
-ViewMaster adds graphical controls for these tasks.
-
-- Choose which trajectory frames to save for each molecule and see an estimate
-  of how much data will be written.
-- Update views while reusing previously saved molecular data.
-- Preview a saved scene before restoring it in an empty VMD session.
-
-Save a complete VMD scene, including:
+Save a complete VMD scene from [ViewMaster](#gui) or the
+[VMD Tk Console](#vmd-tk-console). A saved scene can include the following.
 
 - All atoms in visible molecules, with their current coordinates, user values, and other atom properties
-- Multiple trajectory frames, when selected
+- Multiple trajectory frames. In ViewMaster, choose frames per molecule and see
+  an estimate of how much data will be written.
 - Periodic cell information
 - The current view and any selected ViewMaster views, including their molecular representations and camera settings
 - Display preferences, including custom colors and materials
 - Custom graphics, labels, and measurements
 
-Reload a saved VMD scene without editing file paths, locating the original input files, or reapplying coordinate transformations.
+Update views in ViewMaster while reusing previously saved molecular data.
+
+Reload a saved VMD scene without editing file paths, locating the original
+input files, or reapplying coordinate transformations. In an empty VMD session,
+use ViewMaster to preview the scene before restoring it.
 
 Switch between saved views without reloading the molecules.
 
