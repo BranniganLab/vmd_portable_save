@@ -7,7 +7,7 @@ computer, or share it with a collaborator. In VMD’s Tk Console, source the
 included `load.tcl` to restore the scene without editing file paths or
 locating the original input files.
 
-**This is an alpha release.** It works well in our lab, and we’d love to know
+**This is an alpha version.** It works well in our lab, and we’d love to know
 how it works with your VMD scenes. Your testing and bug reports will help us
 improve it. If something doesn’t work as described, please
 [open a GitHub issue](https://github.com/BranniganLab/vmd_portable_save/issues/new)
