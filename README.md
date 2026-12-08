@@ -168,13 +168,6 @@ molecule deletion.
 
 ## GUI
 
-ViewMaster is a VMD plugin for saving and recalling different views of the
-molecules in a session. A *view* records how those molecules appear: their
-orientation and zoom, which molecules are visible, which representations and
-colors are used, and which trajectory frame each molecule displays. For
-example, two views of the same frame might show the entire protein as a
-cartoon and a close-up of its binding site as licorice.
-
 ### Save a bundle
 
 With ViewMaster 2.6 open, choose **File → Save Bundle…** to save its views in
@@ -277,6 +270,9 @@ Run these commands in the VMD Tk Console.
 Keep the files together in their directory when moving or sharing a saved scene.
 
 ### Save views from ViewMaster
+
+A ViewMaster view records molecule visibility, orientation, zoom,
+representations, colors, and the displayed trajectory frames.
 
 1. In the VMD session containing your saved ViewMaster views, run these commands
    in the **VMD Tk Console** to list the available view IDs.
