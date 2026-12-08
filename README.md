@@ -168,6 +168,9 @@ molecule deletion.
 
 ## GUI
 
+The GUI is available through the ViewMaster plugin. In VMD, choose
+**Extensions → Visualization → ViewMaster** to open it.
+
 ### Save a bundle
 
 With ViewMaster 2.6 open, choose **File → Save Bundle…** to save its views in
