@@ -25,14 +25,16 @@ by volume.
 
 - [Features](#features)
 - [Installation](#installation)
-- [Quick start](#quick-start)
-- [ViewMaster integration](#viewmaster-integration)
+  - [Recommended ViewMaster patch](#recommended-viewmaster-patch)
+- [GUI](#gui)
+  - [Save a bundle](#save-a-bundle)
+  - [Load a bundle](#load-a-bundle)
+- [VMD Tk Console](#vmd-tk-console)
+  - [Quick start](#quick-start)
   - [Save views from ViewMaster](#save-views-from-viewmaster)
   - [Load and switch between exported views](#load-and-switch-between-exported-views)
-  - [Recommended ViewMaster patch](#recommended-viewmaster-patch)
-- [Command reference](#command-reference)
-  - [Saving](#saving)
-  - [Loading](#loading)
+  - [Save command reference](#save-command-reference)
+  - [Load command reference](#load-command-reference)
 - [Known display limitations](#known-display-limitations)
 - [Technical references](#technical-references)
 - [License](#license)
@@ -125,43 +127,46 @@ portable_install
 source {/path/to/vmd_portable_save/portable_save.tcl}
 ```
 
-## Quick start
+### Recommended ViewMaster patch
 
-Run these commands in the VMD Tk Console.
+Applying [viewmaster-vmd2.patch](viewmaster-vmd2.patch) is recommended for
+ViewMaster users. It prevents a failed thumbnail capture from leaving an
+incomplete view and fixes molecule tracking around incomplete entries and
+molecule deletion.
 
-1. Run `portable_save` to save the current frame of the current view. The
-   `results` directory must already exist. `portable_save` creates
-   `figure_4` inside it.
-
-   ```tcl
-   portable_save {/path/to/results/figure_4}
-   ```
-
-   To save the whole trajectory (all loaded frames), use `-all`.
+1. In the **VMD Tk Console**, load ViewMaster.
 
    ```tcl
-   portable_save {/path/to/results/figure_4_all} -all
+   package require ViewMaster
    ```
 
-2. Load the saved scene from the same directory. A fresh VMD session is
-   recommended. In most cases, you can also load into the current session.
+2. In the same console, save the ViewMaster directory in a variable.
 
    ```tcl
-   source {/path/to/vmd_portable_save/portable_save.tcl}
-   portable_load {/path/to/results/figure_4}
+   set viewmasterDir "$env(VMDDIR)/plugins/noarch/tcl/viewmaster[package present ViewMaster]"
    ```
 
-   **Alternative loading method:** You can use the `load.tcl`
-   included in `figure_4`, even without `portable_save` installed. Run this
-   command in the VMD Tk Console:
+3. Set the path to your copy of the patch.
 
    ```tcl
-   source {/path/to/results/figure_4/load.tcl}
+   set patchFile {/path/to/vmd_portable_save/viewmaster-vmd2.patch}
    ```
 
-Keep the files together in their directory when moving or sharing a saved scene.
+4. Check that the patch applies cleanly to the installed script.
 
-## ViewMaster integration
+   ```tcl
+   exec patch -d $viewmasterDir --dry-run viewmaster.tcl < $patchFile
+   ```
+
+5. If the check succeeds, apply the patch.
+
+   ```tcl
+   exec patch -d $viewmasterDir viewmaster.tcl < $patchFile
+   ```
+
+6. Restart VMD to use the patched ViewMaster.
+
+## GUI
 
 ViewMaster is a VMD plugin for saving and recalling different views of the
 molecules in a session. A *view* records how those molecules appear: their
@@ -170,10 +175,11 @@ colors are used, and which trajectory frame each molecule displays. For
 example, two views of the same frame might show the entire protein as a
 cartoon and a close-up of its binding site as licorice.
 
+### Save a bundle
+
 With ViewMaster 2.6 open, choose **File → Save Bundle…** to save its views in
 display order. The bundle opens as the scene appeared when you saved it.
-When available, a thumbnail of the opening display appears in the bundle preview. It adds no editable ViewMaster entry. Use `portable_save -views`
-in the VMD Tk Console to export a subset of views.
+When available, a thumbnail of the opening display appears in the bundle preview. The opening display adds no editable ViewMaster entry. To export a subset of views, see [Save views from the Tk Console](#save-views-from-viewmaster).
 ViewMaster autosave continues to manage its native session file separately.
 
 The molecule table controls the molecular data included in the bundle.
@@ -215,6 +221,8 @@ the validation checkbox.
 The optional **Note** field applies to the whole scene. If an older bundle has
 a title and description, the dialog combines them into the note.
 
+### Load a bundle
+
 Use **File → Load Bundle…** in an empty VMD session. The preview shows the
 note, molecules, views and available thumbnails. Loading restores
 all saved ViewMaster entries for editing. The live opening view has no separate
@@ -226,16 +234,47 @@ a **Views only** save, the save stops. Use **Data + views** to establish a new
 frame mapping. If loading detects a replaced bundle or reindexed frames, it
 rolls back the load. Retry once the source is stable.
 
-Appending frames preserves cached view indices. After deleting frames or
-unloading a mapped molecule, reload the bundle before using
-`portable_load -view` or `portable_view show`. You can still list saved views.
-
-Existing bundles keep their embedded loader until you save them again. Use
-the updated `portable_load` command for these checks when opening older bundles.
-
 We recommend patching ViewMaster to prevent failed thumbnail captures from
 leaving incomplete views and to fix molecule tracking after deletions.
 See the [ViewMaster patch instructions](#recommended-viewmaster-patch).
+
+## VMD Tk Console
+
+### Quick start
+
+Run these commands in the VMD Tk Console.
+
+1. Run `portable_save` to save the current frame of the current view. The
+   `results` directory must already exist. `portable_save` creates
+   `figure_4` inside it.
+
+   ```tcl
+   portable_save {/path/to/results/figure_4}
+   ```
+
+   To save the whole trajectory (all loaded frames), use `-all`.
+
+   ```tcl
+   portable_save {/path/to/results/figure_4_all} -all
+   ```
+
+2. Load the saved scene from the same directory. A fresh VMD session is
+   recommended. In most cases, you can also load into the current session.
+
+   ```tcl
+   source {/path/to/vmd_portable_save/portable_save.tcl}
+   portable_load {/path/to/results/figure_4}
+   ```
+
+   **Alternative loading method:** You can use the `load.tcl`
+   included in `figure_4`, even without `portable_save` installed. Run this
+   command in the VMD Tk Console:
+
+   ```tcl
+   source {/path/to/results/figure_4/load.tcl}
+   ```
+
+Keep the files together in their directory when moving or sharing a saved scene.
 
 ### Save views from ViewMaster
 
@@ -286,50 +325,14 @@ See the [ViewMaster patch instructions](#recommended-viewmaster-patch).
    portable_load -view viewmaster:1
    ```
 
-### Recommended ViewMaster patch
+Appending frames preserves cached view indices. After deleting frames or
+unloading a mapped molecule, reload the bundle before using
+`portable_load -view` or `portable_view show`. You can still list saved views.
 
-Applying [viewmaster-vmd2.patch](viewmaster-vmd2.patch) is recommended for
-ViewMaster users. It prevents a failed thumbnail capture from leaving an
-incomplete view and fixes molecule tracking around incomplete entries and
-molecule deletion.
+Existing bundles keep their embedded loader until you save them again. Use
+the updated `portable_load` command for these checks when opening older bundles.
 
-1. In the **VMD Tk Console**, load ViewMaster.
-
-   ```tcl
-   package require ViewMaster
-   ```
-
-2. In the same console, save the ViewMaster directory in a variable.
-
-   ```tcl
-   set viewmasterDir "$env(VMDDIR)/plugins/noarch/tcl/viewmaster[package present ViewMaster]"
-   ```
-
-3. Set the path to your copy of the patch.
-
-   ```tcl
-   set patchFile {/path/to/vmd_portable_save/viewmaster-vmd2.patch}
-   ```
-
-4. Check that the patch applies cleanly to the installed script.
-
-   ```tcl
-   exec patch -d $viewmasterDir --dry-run viewmaster.tcl < $patchFile
-   ```
-
-5. If the check succeeds, apply the patch.
-
-   ```tcl
-   exec patch -d $viewmasterDir viewmaster.tcl < $patchFile
-   ```
-
-6. Restart VMD to use the patched ViewMaster.
-
-## Command reference
-
-All commands should be run in the **VMD Tk Console**.
-
-### Saving
+### Save command reference
 
 **Examples**
 
@@ -354,7 +357,7 @@ notes without writing files.
 portable_save -list
 ```
 
-##### Frame selection
+#### Frame selection
 
 XTC and TRR trajectories are saved as DCD files, including any coordinate
 edits you made in VMD.
@@ -383,7 +386,7 @@ Add every fifth frame from 10 through 100 to the required frames.
 portable_save results/figure_4 -beg 10 -end 100 -skip 5
 ```
 
-##### Save with a topology file
+#### Save with a topology file
 
 A regular save includes the atoms, bonds, and coordinates needed to reopen
 your figure. A unique supported topology recorded by VMD is included by default. You can also set the topology explicitly for later
@@ -437,7 +440,7 @@ portable_save results/figure_4 -views all -estimate -reuse {0}
 portable_save results/figure_4 -views all -overwrite on -reuse {0}
 ```
 
-### Loading
+### Load command reference
 
 **Examples**
 
