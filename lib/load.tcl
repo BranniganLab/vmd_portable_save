@@ -10,37 +10,47 @@ if {![llength [info commands ::portable_format::validate_configuration_records]]
     source $::portable_load::scriptDir/format.tcl
 }
 
-# Single active configuration registry; sourcing definitions preserves existing state.
+# Single active scene registry; sourcing definitions preserves existing state.
 namespace eval ::portable_session {}
 
-# Register a successful load's catalog, normalized views, VMD mapping, policy, and directory.
-# Replace only the cached configuration; never delete or alter any molecules.
-proc ::portable_session::register {catalog views mapping policy directory} {
+# Register a successful load and its verified frame counts and deletion generations.
+# Empty registries used for library initialization need no frame state.
+proc ::portable_session::register {catalog views mapping policy directory {frames {}}} {
     variable active
-    set active [dict create catalog $catalog views $views mapping $mapping policy $policy directory $directory]
+    set active [dict create catalog $catalog views $views mapping $mapping policy $policy directory $directory frames $frames]
 }
 
-# Return the active configuration record, or the existing no-configuration argument error.
+# Return the active scene record, or the existing no-configuration argument error.
 # No molecule-liveness or schema checks are added at this boundary.
 proc ::portable_session::current {} {
     variable active
     if {![info exists active]} {
-        ::portable_common::fail ARGUMENT "No full configuration has been loaded."
+        ::portable_common::fail ARGUMENT "No scene has been loaded."
     }
     return $active
 }
 
-# Return the active configuration's catalog in its original order without querying VMD.
+# Return the active scene's catalog in its original order without querying VMD.
 proc ::portable_session::catalog {} {
     return [dict get [current] catalog]
 }
 
 # Apply a cached view by ID using the registered mapping and compatibility policy.
-# Return the existing structured switch result; propagate errors without rolling back
-# appearance or replacing the registry. Stale mappings retain their existing behavior.
+# Check every mapping before changing colors or representations. Appended frames
+# preserve indices, but deletion or a missing molecule requires a fresh load.
 proc ::portable_session::show {id} {
     set active [current]
     if {[dict exists $active views $id]} {
+        foreach m [dict values [dict get $active mapping]] {
+            if {![dict exists $active frames $m] || $m ni [molinfo list]} {
+                ::portable_common::fail DATA "Cannot verify molecule $m. Reload the bundle before switching views."
+            }
+            lassign [dict get $active frames $m] count generation
+            lassign [::portable_common::frame_state $m] now currentGeneration
+            if {$now < $count || $generation != $currentGeneration} {
+                ::portable_common::fail DATA "Frame indices for molecule $m may have changed. Reload the bundle before switching views."
+            }
+        }
         set diagnostics {}
         ::portable_load::apply_view [dict get $active views $id] [dict get $active mapping] \
             [dict get $active policy] diagnostics
@@ -84,6 +94,23 @@ proc ::portable_load::validate_topology_and_clear_frames {molid data} {
     if {$count > 0} {
         animate delete beg 0 end [expr {$count - 1}] $molid
     }
+}
+
+# Set and return a supported representation style for preflight and reconstruction.
+# Retry known three-parameter styles on older VMD when both extra fields are zero.
+# Propagate VMD's rejection when the style has no supported equivalent.
+proc ::portable_load::check_rep_style {style} {
+    if {![catch {mol default style $style} message options]} {
+        return $style
+    }
+    if {[string tolower [lindex $style 0]] in {licorice newcartoon} &&
+        [llength $style] == 6 && [lindex $style 4] == 0 && [lindex $style 5] == 0} {
+        set shorterStyle [lrange $style 0 3]
+        if {![catch {mol default style $shorterStyle}]} {
+            return $shorterStyle
+        }
+    }
+    return -options $options $message
 }
 
 # Check VMD's queryable visual capabilities before creating any molecules.
@@ -155,9 +182,8 @@ proc ::portable_load::check_and_filter_visual_settings {bundle policy diagnostic
                     set subject "$viewID $id representation $index"
                     set before [llength $diagnostics]
                     apply_visual_with_policy $policy diagnostics $subject {
-                        foreach property {style color} {
-                            mol default $property [dict get $rep $property]
-                        }
+                        dict set rep style [check_rep_style [dict get $rep style]]
+                        mol default color [dict get $rep color]
                         set name [dict get $rep material]
                         if {$name ni [material list] && ![dict exists $bundle shared materials $name]} {
                             error "Material '$name' is unavailable."
@@ -360,6 +386,7 @@ proc ::portable_load::restore_user_channels_and_cells {molid selection data {tim
         set cells [open [dict get $data cells] rb]
         try {
             for {set frame 0} {$frame < $frames} {incr frame} {
+                ::portable_common::progress "Restoring frame data" $frame $frames
                 timed $timingTarget userChannels {
                     if {$channels ne ""} {
                         set subject "molecule $molid user channels, frame $frame"
@@ -419,12 +446,16 @@ proc ::portable_load::apply_visual_with_policy {policy diagnosticsVar subject sc
 
 # Load shared appearance; unsupported material properties fail in strict mode or
 # produce individual omission diagnostics in best-effort mode.
-proc ::portable_load::apply_shared {shared policy diagnosticsVar} {
+# Optionally record newly created materials and macros in caller rollback lists.
+proc ::portable_load::apply_shared {shared policy diagnosticsVar {createdVar {}} {macrosVar {}}} {
+    if {$macrosVar ne ""} {upvar 1 $macrosVar createdMacros}
+    if {$createdVar ne ""} {upvar 1 $createdVar created}
     upvar 1 $diagnosticsVar diagnostics
     dict for {name properties} [dict get $shared materials] {
         apply_visual_with_policy $policy diagnostics "material $name" {
             if {$name ni [material list]} {
                 material add $name
+                if {$createdVar ne ""} {lappend created $name}
             }
         }
         dict for {property value} $properties {
@@ -458,8 +489,12 @@ proc ::portable_load::apply_shared {shared policy diagnosticsVar} {
             apply_visual_with_policy $policy diagnostics "display $setting" {display $setting $value}
         }
     }
+    if {$macrosVar ne ""} {set originalMacros [atomselect macro]}
     dict for {name selection} [dict get $shared selectionMacros] {
-        apply_visual_with_policy $policy diagnostics "selection macro $name" {atomselect macro $name $selection}
+        apply_visual_with_policy $policy diagnostics "selection macro $name" {
+            atomselect macro $name $selection
+            if {$macrosVar ne "" && $name ni $originalMacros} {lappend createdMacros $name}
+        }
     }
 }
 
@@ -651,9 +686,51 @@ proc ::portable_load::apply_graphics {graphics mapping policy diagnosticsVar} {
 # Load application workflow: preflight, reconstruct, restore appearance, register active state.
 namespace eval ::portable_load {}
 
-# Load a full configuration; remove newly created molecules on reconstruction failure.
+# Reject changes to the source or imported trajectories while rollback is possible.
+# Editable ViewMaster restoration also requires the imported molecules to be the entire scene.
+proc ::portable_load::verify_reconstruction {root signature frames {native 0}} {
+    if {[catch {::portable_format::signature $root} current] || $current ne $signature} {
+        if {[llength [info commands ::portable_snapshot::forget_bundle]]} {
+            ::portable_snapshot::forget_bundle $root
+        }
+        fail DATA "The bundle changed during loading. Load it again."
+    }
+    dict for {m expected} $frames {
+        if {$m ni [molinfo list] || [::portable_common::frame_state $m] ne $expected} {
+            fail DATA "Molecule $m frames changed during loading. Load the bundle again."
+        }
+    }
+    if {$native && [lsort -integer [molinfo list]] ne [lsort -integer [dict keys $frames]]} {
+        fail DATA "The molecule list changed during ViewMaster restoration. Load the bundle again."
+    }
+}
+
+# Accept reconstruction and register reuse before either rollback scope closes.
+# Report unrelated registration errors as warnings after checking the bundle again.
+proc ::portable_load::accept_reconstruction {root signature frames native trackReuse manifest mapping diagnosticsVar links} {
+    upvar 1 $diagnosticsVar diagnostics
+    verify_reconstruction $root $signature $frames $native
+    if {!$trackReuse} return
+    try {
+        ::portable_snapshot::loaded $root $manifest $mapping $links $signature
+    } trap {PORTABLE_SNAPSHOT DATA} {reason options} {
+        ::portable_snapshot::forget_bundle $root
+        return -options $options $reason
+    } on error {reason} {
+        verify_reconstruction $root $signature $frames $native
+        ::portable_snapshot::forget_bundle $root
+        lappend diagnostics [dict create code ASSOCIATION action warn \
+            message "Bundle loaded, but reuse could not be registered for this session: $reason"]
+    }
+}
+
+# Load a scene and roll back imported molecules and appearance on failure.
+# Report session restoration warnings alongside the original error or in result diagnostics.
 # Optional timingVar accumulates stage microseconds in the caller's dictionary.
-proc ::portable_load::load {root policy {viewID {}} {timingVar {}}} {
+# When native is true, require and call ::portable_viewmaster::prepare before
+# import, then accept the reconstructed scene inside ::portable_viewmaster::restore.
+# Raise an error if ViewMaster integration was requested but prepare is unavailable.
+proc ::portable_load::load {root policy {viewID {}} {timingVar {}} {native 0}} {
     set timingTarget {}
     if {$timingVar ne ""} {
         upvar 1 $timingVar timings
@@ -662,13 +739,16 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}}} {
     if {$policy ni {strict best-effort}} {
         fail ARGUMENT "Unknown load policy '$policy'."
     }
+    set trackReuse [llength [info commands ::portable_snapshot::loaded]]
     try {
+        ::portable_format::resolve_configuration_file $root manifest.tcldata manifest.tcldata
+        set initialSignature [::portable_format::signature $root]
         set bundle [timed $timingTarget preflight { validate_configuration_records $root }]
     } on error {message options} {
         if {[lindex [dict get $options -errorcode] 0] eq "PORTABLE_SNAPSHOT"} {
             return -options $options $message
         }
-        fail DATA "Cannot read full configuration at $root: $message"
+        fail DATA "Cannot read bundle at $root: $message"
     }
     set manifest [dict get $bundle manifest]
     if {$viewID eq ""} {
@@ -679,6 +759,11 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}}} {
     }
     set diagnostics [dict get $manifest diagnostics]
     set bundle [timed $timingTarget preflight { check_and_filter_visual_settings $bundle $policy diagnostics }]
+    set undo {}
+    if {$native} {
+        if {![llength [info commands ::portable_viewmaster::prepare]]} {error "Source portable_save.tcl for ViewMaster integration or use -viewmaster off."}
+        ::portable_viewmaster::prepare
+    }
     set existing [molinfo list]
     set transforms {rotate_matrix center_matrix scale_matrix global_matrix}
     set previous {}
@@ -688,7 +773,7 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}}} {
     set previousTop [molinfo top]
     if {[llength $existing]} {
         set message "Existing molecules are retained. Global appearance may change."
-        puts stderr "Portable configuration warning: $message"
+        puts stderr "Portable Save warning: $message"
         lappend diagnostics [dict create code OCCUPIED_WORKSPACE subject workspace action warn message $message]
     }
     # The Colvars Dashboard auto-attaches on structure creation, before
@@ -700,29 +785,49 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}}} {
         trace remove variable ::vmd_initialize_structure {*}$dashboardTrace
     }
     set mapping {}
+    set frames {}
+    # Keep a standalone observer for subsequent switches. A failed load removes
+    # only the observer it installed, preserving any previously active scene.
+    set traces [trace info execution ::animate]
+    set addTrace [expr {[list {enter leave} ::portable_snapshot::invalidate_deleted_frames] ni $traces &&
+        [list {enter leave} ::portable_common::deleted_frames] ni $traces}]
+    set logTrace {write ::portable_common::logged_frame_deletion}
+    set addLogTrace [expr {$logTrace ni [trace info variable ::vmd_logfile]}]
+    set createdMaterials {}
+    set createdMacros {}
+    set failure {}
+    set warnings {}
     try {
+        if {$addTrace} {trace add execution ::animate {enter leave} ::portable_common::deleted_frames}
+        if {$addLogTrace} {trace add variable ::vmd_logfile {*}$logTrace}
         dict for {id data} [dict get $bundle molecules] {
+            ::portable_common::progress "Loading molecule $id" [dict size $mapping] [dict size [dict get $bundle molecules]]
             timed $timingTarget metadata {
                 if {[dict get $data entry atomCount] == 0} {
                     set molid [mol new]
                 } elseif {[dict exists $data topology]} {
                     set topology [dict get $data topology]
                     set molid [mol new [dict get $topology file] type [dict get $topology type] waitfor all]
-                    validate_topology_and_clear_frames $molid $data
                 } else {
                     set molid [mol new atoms [dict get $data entry atomCount]]
                 }
                 dict set mapping $id $molid
+                if {[dict exists $data topology]} {validate_topology_and_clear_frames $molid $data}
                 mol rename $molid [dict get $data entry name]
             }
+            # Topology cleanup may legitimately delete frames. Start tracking immediately afterward.
+            set state [::portable_common::frame_state $molid]
+            dict set frames $molid [list [dict get $data entry frameCount] [lindex $state 1]]
             if {[dict get $data entry atomCount] == 0} {
                 continue
             }
             timed $timingTarget trajectory { load_trajectory $molid $id $data }
             restore_molecular_records $molid $data $timingTarget
         }
+        ::portable_common::progress "Restoring appearance"
+        set undo [list [::portable_common::capture_shared 1] [::portable_common::capture_colors]]
         timed $timingTarget appearance {
-            apply_shared [dict get $bundle shared] $policy diagnostics
+            apply_shared [dict get $bundle shared] $policy diagnostics createdMaterials createdMacros
             apply_view [dict get $bundle views $viewID] $mapping $policy diagnostics
             if {[dict exists $bundle shared graphics]} {
                 apply_graphics [dict get $bundle shared graphics] $mapping $policy diagnostics
@@ -730,26 +835,71 @@ proc ::portable_load::load {root policy {viewID {}} {timingVar {}}} {
             if {[dict exists $bundle shared labels]} {
                 apply_labels [dict get $bundle shared labels] $mapping $policy diagnostics
             }
-        }
-    } on error {message options} {
-        foreach molid [molinfo list] {
-            if {$molid ni $existing} {
-                mol delete $molid
+            set accept [list ::portable_load::accept_reconstruction $root $initialSignature \
+                $frames $native $trackReuse $manifest $mapping diagnostics]
+            if {$native} {
+                ::portable_viewmaster::restore $root $bundle $mapping $viewID $policy diagnostics {} $accept
+            } else {
+                {*}$accept {}
             }
         }
-        return -options $options $message
+    } on error {message options} {
+        foreach molid [dict values $mapping] {
+            if {$molid in [molinfo list] && [catch {mol delete $molid} why]} {
+                append message "\nCleanup failed for $molid. $why"
+            }
+        }
+        foreach name $createdMaterials {
+            if {$name in [material list] && [catch {material delete $name} why]} {
+                append message "\nCleanup failed for material $name. $why"
+            }
+        }
+        foreach name [lreverse $createdMacros] {
+            if {[catch {atomselect delmacro $name} why]} {
+                append message "\nCleanup failed for selection macro $name. $why"
+            }
+        }
+        if {$undo ne ""} {
+            set issues {}
+            if {[catch {
+                apply_shared [lindex $undo 0] best-effort issues
+                set existingMapping {}
+                foreach molid $existing {
+                    if {$molid in [molinfo list]} {dict set existingMapping $molid $molid}
+                }
+                apply_colors [lindex $undo 1] $existingMapping best-effort issues
+            } why]} {append message "\nAppearance cleanup failed. $why"}
+            foreach issue $issues {append message "\n[dict get $issue message]"}
+        }
+        set failure $options
     } finally {
+        if {$addTrace && $failure ne ""} {trace remove execution ::animate {enter leave} ::portable_common::deleted_frames}
+        if {$addLogTrace && $failure ne ""} {trace remove variable ::vmd_logfile {*}$logTrace}
         if {$deferDashboard} {
             trace add variable ::vmd_initialize_structure {*}$dashboardTrace
         }
         dict for {molid matrices} $previous {
-            molinfo $molid set $transforms $matrices
+            if {$molid ni [molinfo list]} {
+                lappend warnings "Previous molecule $molid no longer exists."
+            } elseif {[catch {molinfo $molid set $transforms $matrices} why]} {
+                lappend warnings "Could not restore transforms for molecule $molid. $why"
+            }
         }
-        if {$previousTop >= 0} {
-            mol top $previousTop
+        if {$previousTop >= 0 && $previousTop in [molinfo list] && [catch {mol top $previousTop} why]} {
+            lappend warnings "Could not restore top molecule $previousTop. $why"
         }
     }
-    ::portable_session::register [dict get $bundle catalog] [dict get $bundle views] $mapping $policy $root
+    foreach warning $warnings {
+        if {$failure ne ""} {
+            append message "\n$warning"
+        } else {
+            lappend diagnostics [dict create code SESSION_RESTORE subject workspace action warn message $warning]
+        }
+    }
+    if {$failure ne ""} {return -options $failure $message}
+    ::portable_session::register [dict get $bundle catalog] [dict get $bundle views] $mapping $policy $root $frames
+    # A successful load starts fresh save-window preferences in integrated sessions.
+    if {[llength [info commands ::portable_ui::forget]]} {::portable_ui::forget}
     if {$deferDashboard} {
         foreach molid [dict values $mapping] {
             if {[molinfo $molid get numframes] > 0} {
@@ -856,7 +1006,7 @@ proc ::portable_load::format_catalog {catalog format} {
 
 # Format a successful load or switch, including diagnostics not already printed.
 # Identify omitted visual settings by subject and include the underlying VMD error.
-# Append requested stage timings in milliseconds; retain structured results for dict mode.
+# Show stage timings rounded to tenths of a second; dict results retain milliseconds.
 proc ::portable_load::format_result {result format message} {
     if {$format eq "dict"} {
         return $result
@@ -869,12 +1019,12 @@ proc ::portable_load::format_result {result format message} {
         }
     }
     if {[dict exists $result timings]} {
-        append message "\nLoad timings (milliseconds):"
+        append message "\nLoad timings (seconds):"
         foreach key {preflight trajectory metadata userChannels cells appearance total} label {
             {Preflight checks} {Trajectory reading} {Molecular metadata} {User channels}
             {Periodic cells} {Appearance restoration} {Total load}
         } {
-            append message [format "\n  %s: %.3f" $label [dict get $result timings $key]]
+            append message [format "\n  %s: %.1f" $label [expr {[dict get $result timings $key] / 1000.0}]]
         }
     }
     return $message
@@ -882,7 +1032,7 @@ proc ::portable_load::format_result {result format message} {
 
 # Return Tk Console usage or load/list/switch according to args.
 proc ::portable_load {args} {
-    tailcall ::portable_common::run_command portable_load {Load a full configuration or work with its views.
+    tailcall ::portable_common::run_command portable_load {Load a scene or work with its views.
 
 Usage in the VMD Tk Console
   portable_load input_path ?options?
@@ -890,19 +1040,20 @@ Usage in the VMD Tk Console
   portable_load -view viewID ?-result message|dict?
   portable_load ?-help?
 
-input_path is the path to the saved scene directory.
+input_path is the path to the saved bundle directory.
 
 Options
   -list                             List view IDs and notes without loading
                                     molecules. Omit input_path
-                                    to list views of the active configuration.
+                                    to list views of the active scene.
   -view viewID                      Choose the view to load (default saved
                                     initial view). Omit input_path to switch
-                                    views in the active configuration.
+                                    views in the active scene.
+  -viewmaster on|off                Restore editable views in an empty graphical session (default off).
   -compatibility strict|best-effort  Set the visual compatibility policy
                                     (default strict). Best effort reports
                                     omitted visual settings. Requires input_path.
-  -timing on|off                    Report load stage timings in milliseconds
+  -timing on|off                    Report load stage timings
                                     (default off). Requires input_path.
   -result message|dict              Return readable text or structured data
                                     (default message).
@@ -918,19 +1069,21 @@ Examples
   portable_load -view viewmaster:1} ::portable_load::run_load $args
 }
 
-# Load a configuration directory, inspect its catalog, or operate on the active configuration.
-# Listing creates no molecules. Switching reuses the active configuration's molecules.
+# Load a bundle directory, inspect its catalog, or operate on the active scene.
+# Listing creates no molecules. Switching reuses the active scene's molecules.
 # Return a readable confirmation by default, or structured data with -result dict.
-# -timing on adds load stages in milliseconds; timing is unavailable for view-only operations.
+# -timing on adds load stage timings; timing is unavailable for view-only operations.
 proc ::portable_load::run_load {args} {
     lassign [::portable_common::parse_options $args \
-        [dict create -list 0 -view {} -compatibility strict -timing 0 -result message]] directory options seen
+        [dict create -list 0 -viewmaster 0 -view {} -compatibility strict -timing 0 -result message]] directory options seen
     if {$directory ne ""} {
         set directory [file normalize $directory]
     }
     if {[dict get $options -compatibility] ni {strict best-effort}} {
         ::portable_load::fail ARGUMENT "Use -compatibility strict or best-effort."
     }
+    set native [::portable_common::boolean_option -viewmaster [dict get $options -viewmaster]]
+    if {$native && $directory eq ""} {fail ARGUMENT "Use -viewmaster with a bundle directory."}
     set timing [dict get $options -timing]
     set timing [::portable_common::boolean_option -timing $timing]
     if {[dict get $options -list]} {
@@ -943,10 +1096,10 @@ proc ::portable_load::run_load {args} {
     }
     if {$directory eq ""} {
         if {"-timing" in $seen} {
-            ::portable_load::fail ARGUMENT "Use -timing only when loading a configuration directory."
+            ::portable_load::fail ARGUMENT "Use -timing only when loading a bundle directory."
         }
         if {"-view" ni $seen || "-compatibility" in $seen || [dict get $options -view] eq ""} {
-            ::portable_load::fail ARGUMENT "Provide input_path, or use -list or -view with an active full configuration."
+            ::portable_load::fail ARGUMENT "Provide input_path, or use -list or -view with an active scene."
         }
         set result [::portable_session::show [dict get $options -view]]
         set message "Switched to [dict get $result view]"
@@ -960,7 +1113,7 @@ proc ::portable_load::run_load {args} {
             set timings [dict create preflight 0 trajectory 0 metadata 0 userChannels 0 cells 0 appearance 0]
             set timingTarget timings
         }
-        set result [::portable_load::load $directory [dict get $options -compatibility] [dict get $options -view] $timingTarget]
+        set result [::portable_load::load $directory [dict get $options -compatibility] [dict get $options -view] $timingTarget $native]
         if {$timing} {
             dict set timings total [expr {[clock clicks -microseconds] - $started}]
             dict for {key microseconds} $timings {
@@ -968,7 +1121,7 @@ proc ::portable_load::run_load {args} {
             }
             dict set result timings $timings
         }
-        set message "Loaded full configuration from [dict get $result directory]"
+        set message "Loaded scene from [dict get $result directory]"
     }
     return [::portable_load::format_result $result [dict get $options -result] $message]
 }

@@ -11,7 +11,7 @@ proc check_session_contracts {} {
         $child eval {
             foreach command {{::portable_session::catalog} {portable_view invalid} {portable_load -view current}} {
                 assert_source_contract {[catch {eval $command} message options]}
-                assert_source_contract {$message eq "No full configuration has been loaded."}
+                assert_source_contract {[lindex [split $message "\n"] 0] eq "No scene has been loaded."}
                 assert_source_contract {[dict get $options -errorcode] eq {PORTABLE_SNAPSHOT ARGUMENT}}
             }
             # Record appearance dispatch and append diagnostics, or fail after an observable effect.
@@ -26,8 +26,13 @@ proc check_session_contracts {} {
             set ::failSwitch 0
             set catalog [list [dict create id second note two] [dict create id first note one]]
             set views [dict create second state2 first state1]
+            # Supply a stable molecule and frame count for cached switch validation.
+            proc molinfo {id args} {
+                if {$id eq "list"} {return 12}
+                return 3
+            }
             set mapping [dict create m0 12]
-            ::portable_session::register $catalog $views $mapping best-effort /configuration/a
+            ::portable_session::register $catalog $views $mapping best-effort /configuration/a {12 {3 0}}
             set before [::portable_session::current]
             assert_source_contract {[portable_view list] eq $catalog}
             assert_source_contract {[portable_load -list -result dict] eq $catalog}

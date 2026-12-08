@@ -40,8 +40,25 @@ proc check_topology {temp input} {
         mol addrep $source
     }
     set stage [file join $temp stage]
-    portable_save $stage -all -topology [dict create $source $original]
+    portable_save $stage -all
+    assert {[file exists $stage/molecules/m0/structure.$type]}
+    foreach args [list {-autotopology off} [list -topology [dict create $source none]]] {
+        portable_save $temp/plain -overwrite on {*}$args
+        assert {![file exists $temp/plain/molecules/m0/structure.$type]}
+    }
+    portable_save $stage -overwrite on -all -topology [dict create $source $original]
     mol delete $source
+    # VMD can load a topology by explicit type even when its filename has no known extension.
+    set renamed [file join $temp renamed.data]
+    file copy -- $original $renamed
+    set renamedMol [mol new $renamed type $type waitfor all]
+    if {![molinfo $renamedMol get numreps]} {mol addrep $renamedMol}
+    try {
+        assert {[::portable_snapshot::topologies $renamedMol [list $type]] eq ""}
+        portable_save $temp/renamed-bundle
+        set saved [::portable_format::read_manifest $temp/renamed-bundle]
+        assert {![dict exists $saved molecules m0 topology]}
+    } finally {mol delete $renamedMol}
     file delete -- $original
     set moved [file join $temp {Moved bundle}]
     file rename -- $stage $moved
@@ -79,6 +96,27 @@ proc check_topology {temp input} {
         assert {[string match {*tpr topology reader*} $message]}
         assert {[molinfo list] eq $before}
     }
+    mol delete $imported
+}
+
+# Skip automatic PSF inclusion after a live atom edit, while validating explicit PSFs.
+proc check_edited_psf {temp} {
+    set psf [file normalize tests/fixtures/three-atom.psf]
+    set molid [mol new $psf type psf waitfor all]
+    mol addfile tests/fixtures/three-atom.dcd type dcd waitfor all molid $molid
+    set selection [atomselect $molid {index 0}]
+    try {
+        $selection set name Edited
+        set result [portable_save $temp/edited -result dict]
+        set manifest [::portable_format::read_manifest $temp/edited]
+        assert {![dict exists $manifest molecules m0 topology]}
+        assert {[string match {*Skipped automatic PSF*} [dict get $result diagnostics]]}
+        assert {[catch {portable_save $temp/edited-explicit -psf [dict create $molid $psf]} why]}
+        assert {[string match {*does not match captured atom order*} $why]}
+    } finally {
+        $selection delete
+        mol delete $molid
+    }
 }
 
 if {[catch {
@@ -92,6 +130,7 @@ if {[catch {
             set topology $::env(VMD_TEST_TOPOLOGY)
         }
         check_topology $temp $topology
+        check_edited_psf $temp
     } finally {
         file delete -force -- $temp
     }

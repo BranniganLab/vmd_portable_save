@@ -2,31 +2,43 @@
 # Definitions have no installation side effects; entrypoint setup/discovery calls install.
 namespace eval ::portable_viewmaster {}
 
-# Remember the exact VMD IDs for a view saved while this adapter is watching.
-proc ::portable_viewmaster::remember_view_slots {command code result operation} {
+# Observe ViewMaster state writes and deletions. Only native saves establish
+# new slot identities and replace bundle links. Reconciliation also writes
+# these fields, but must preserve links to unloaded molecules.
+proc ::portable_viewmaster::invalidate_view_slots {arrayName key operation} {
+    variable thumbnailMolecules
+    if {$key eq ""} {
+        set thumbnailMolecules {}
+    } elseif {[regexp {^([0-9]+),thumb$} $key -> id]} {
+        dict unset thumbnailMolecules $id
+    }
     variable viewSlots
-    if {$code == 0 && [info exists ::ViewMaster::current_view]} {
-        set id $::ViewMaster::current_view
-        if {[info exists ::ViewMaster::states($id,frames)]} {
+    if {$operation eq "unset" && [llength [info commands ::portable_snapshot::forget_view]]} {::portable_snapshot::forget_view $key}
+    if {$key eq ""} {
+        set viewSlots {}
+    } elseif {[regexp {^([^,]+),(mols|reps|frames)$} $key -> id field]} {
+        dict unset viewSlots $id
+        if {$operation ne "write"} return
+        # ViewMaster 2.6 writes mols, reps and frames in order. By the time
+        # it tries to autosave the session file, those changes have taken effect.
+        # Check the writer so automatic slot updates keep their bundle links.
+        set writer [info frame -1]
+        if {![dict exists $writer proc] || [dict get $writer proc] ne "::ViewMaster::do_save"} return
+        if {$field eq "mols" && [llength [info commands ::portable_snapshot::forget_view]]} {
+            ::portable_snapshot::forget_view $key
+        } elseif {$field eq "frames"} {
             dict set viewSlots $id [molinfo list]
         }
     }
 }
 
-# Drop identity evidence when positional records are replaced or removed.
-proc ::portable_viewmaster::invalidate_view_slots {arrayName key operation} {
-    variable viewSlots
-    if {$key eq ""} {
-        set viewSlots {}
-    } elseif {[regexp {^([^,]+),(mols|reps|frames)$} $key -> id]} {
-        dict unset viewSlots $id
-    }
-}
-
 # Align complete views to the live molecule order before ViewMaster processes a change.
+# Prefer confirmed per-view slot order and refresh it after reconciliation.
 # Incomplete entries cannot supply slots. Colors, notes and thumbnails are global to a view.
 proc ::portable_viewmaster::update_viewmaster_slots {command operation} {
     set live [molinfo list]
+    variable viewSlots
+    variable thumbnailMolecules
     set previous $::ViewMaster::oldlist
     if {$live eq $previous} {
         return
@@ -54,6 +66,29 @@ proc ::portable_viewmaster::update_viewmaster_slots {command operation} {
             [llength $states($id,frames)] != [llength $previous]} {
             continue
         }
+        set oldOrder $previous
+        set verified 0
+        if {[dict exists $viewSlots $id]} {
+            set known [dict get $viewSlots $id]
+            if {[lsort -integer $known] eq [lsort -integer $previous]} {
+                set oldOrder $known
+                set verified 1
+            }
+        }
+        # Remember the photo's displayed molecules before the first slot edit.
+        # A later export may restore deleted molecules from an associated bundle.
+        if {![dict exists $thumbnailMolecules $id]} {
+            set displayed {}
+            foreach m $oldOrder record $states($id,mols) {
+                if {[catch {dict get [decode_record_pairs $record] displayed} visible] ||
+                    ![string is boolean -strict $visible]} {
+                    set displayed unknown
+                    break
+                }
+                if {$visible} {lappend displayed $m}
+            }
+            dict set thumbnailMolecules $id $displayed
+        }
         foreach field {mols reps frames graphics} {
             if {![info exists states($id,$field)]} {
                 continue
@@ -61,7 +96,7 @@ proc ::portable_viewmaster::update_viewmaster_slots {command operation} {
             set slots {}
             set index 0
             foreach molid $live {
-                set oldIndex [lsearch -exact $previous $molid]
+                set oldIndex [lsearch -exact $oldOrder $molid]
                 if {$oldIndex >= 0} {
                     lappend slots [lindex $states($id,$field) $oldIndex]
                 } else {
@@ -71,6 +106,7 @@ proc ::portable_viewmaster::update_viewmaster_slots {command operation} {
             }
             set states($id,$field) $slots
         }
+        if {$verified} {dict set viewSlots $id $live}
     }
     # The native callback now sees the reconciled order and has no slots to edit.
     set ::ViewMaster::oldlist $live
@@ -78,6 +114,8 @@ proc ::portable_viewmaster::update_viewmaster_slots {command operation} {
 
 # Observe saves and keep ViewMaster 2.6 positional records aligned on molecule changes.
 proc ::portable_viewmaster::install {} {
+    variable thumbnailMolecules
+    if {![info exists thumbnailMolecules]} {set thumbnailMolecules {}}
     variable viewSlots
     if {![info exists viewSlots]} {
         set viewSlots {}
@@ -86,9 +124,10 @@ proc ::portable_viewmaster::install {} {
         ![llength [info commands ::ViewMaster::do_save]]} {
         return
     }
+    # Retire the previous completion hook when re-sourcing in a live session.
     set saveHook ::portable_snapshot::remember_view_slots
-    if {[list leave $saveHook] ni [trace info execution ::ViewMaster::do_save]} {
-        trace add execution ::ViewMaster::do_save leave $saveHook
+    if {[list leave $saveHook] in [trace info execution ::ViewMaster::do_save]} {
+        trace remove execution ::ViewMaster::do_save leave $saveHook
     }
     set invalidationHook ::portable_snapshot::invalidate_view_slots
     if {[list {write unset} $invalidationHook] ni [trace info variable ::ViewMaster::states]} {
@@ -175,6 +214,7 @@ proc ::portable_viewmaster::capture_saved {id} {
                 return -code error -errorcode {PORTABLE_SNAPSHOT MAPPING} "Saved slots changed while mapping $id. Retry the capture."
             }
         }
+        dict set viewSlots $saved $slots
     } else {
         set slots {}
     }
@@ -208,9 +248,6 @@ proc ::portable_viewmaster::capture_saved {id} {
         dict set assignments $category $item $color
     }
     set colors [dict create assignments $assignments rgb $states($saved,colordefs) scale $states($saved,colorscale)]
-    if {[dict size $molecules]} {
-        lappend diagnostics [::portable_snapshot::omission CLIPPING_UNAVAILABLE $id "Historical clipping for $id"]
-    }
     if {[info exists states($saved,graphics)] && [string trim [join $states($saved,graphics)]] ne ""} {
         lappend diagnostics [::portable_snapshot::omission GRAPHICS $id "Historical graphics for $id"]
     }
@@ -424,14 +461,7 @@ proc ::portable_viewmaster::uninstall {} {
     set viewSlots {}
 }
 
-# Remember the exact VMD IDs for a view saved while this adapter is watching.
-# Compatibility forwarding entrypoint; implementation and state belong to the adapter.
-proc ::portable_snapshot::remember_view_slots {command code result operation} {
-    tailcall ::portable_viewmaster::remember_view_slots $command $code $result $operation
-}
-
-# Drop identity evidence when positional records are replaced or removed.
-# Compatibility forwarding entrypoint; implementation and state belong to the adapter.
+# Forward state changes without adding a frame between the writer and the trace.
 proc ::portable_snapshot::invalidate_view_slots {arrayName key operation} {
     tailcall ::portable_viewmaster::invalidate_view_slots $arrayName $key $operation
 }
@@ -507,4 +537,157 @@ proc ::portable_snapshot::mapping_dialog {id reps frames live} {
 # Preserve the original listing command for existing callers.
 proc ::portable_save_views {} {
     return [::portable_snapshot::list_views]
+}
+
+# Decode a validated optional thumbnail. The caller owns the Tk image.
+proc ::portable_viewmaster::read_thumbnail {root entry} {
+    if {![dict exists $entry thumbnail]} {return {}}
+    return [decode_thumbnail $root/[dict get $entry thumbnail]]
+}
+
+# Load a PNG from a validated path. Return an empty result if Tk cannot decode it.
+proc ::portable_viewmaster::decode_thumbnail {path} {
+    if {[catch {image create photo -format png -file $path} img]} {return {}}
+    return $img
+}
+
+# Compare the original photo membership with the final exported view, including
+# retained molecules. Unknown identities cannot establish a matching photo.
+proc ::portable_viewmaster::thumbnail_matches {snapshot view} {
+    variable thumbnailMolecules
+    if {![regexp {^viewmaster:([0-9]+)$} $view -> n] ||
+        ![info exists thumbnailMolecules] || ![dict exists $thumbnailMolecules $n]} {return 1}
+    set original [dict get $thumbnailMolecules $n]
+    if {$original eq "unknown"} {return 0}
+    set displayed {}
+    dict for {id state} [dict get $snapshot views $view molecules] {
+        if {![dict get $state displayed]} continue
+        if {[dict exists $snapshot molecules $id]} {
+            set m [dict get $snapshot molecules $id sourceMolid]
+        } else {
+            set row [dict get $snapshot inherited $id]
+            set m [dict get $row live]
+            if {$m eq ""} {
+                if {![dict exists $row formerLive]} {return 0}
+                set m [dict get $row formerLive]
+            }
+        }
+        lappend displayed $m
+    }
+    return [expr {[lsort -integer $original] eq [lsort -integer $displayed]}]
+}
+
+# Return a live screenshot owned by the caller, or empty if capture is unavailable.
+proc ::portable_viewmaster::capture_live_thumbnail {} {
+    if {![llength [info commands image]] ||
+        ![llength [info commands ::ViewMaster::save_screenshot]]} {return {}}
+    if {[catch {display update; ::ViewMaster::save_screenshot} photo]} {return {}}
+    return $photo
+}
+
+# Write an available photo and return the updated catalog entry. openingPhoto
+# belongs to the caller. Native saved photos remain owned by ViewMaster.
+proc ::portable_viewmaster::store_thumbnail {root index entry {openingPhoto {}}} {
+    set id [dict get $entry id]
+    if {$id eq "current"} {
+        set img $openingPhoto
+    } elseif {[regexp {^viewmaster:([0-9]+)$} $id -> n]} {
+        if {![info exists ::ViewMaster::states($n,thumb)]} {return $entry}
+        set img $::ViewMaster::states($n,thumb)
+    } else {
+        return $entry
+    }
+    set path views/v$index.png
+    if {![llength [info commands image]] || $img ni [image names]} {return $entry}
+    if {[catch {$img write $root/$path -format png}]} {file delete $root/$path; return $entry}
+    dict set entry thumbnail $path
+    return $entry
+}
+
+# Check GUI import prerequisites before creating any molecules.
+proc ::portable_viewmaster::prepare {} {
+    if {![llength [info commands wm]] || [catch {package require ViewMaster 2.6}] || [package provide ViewMaster] ne "2.6"} {
+        error "ViewMaster 2.6 and Tk are required. Load with -viewmaster off instead."
+    }
+    if {[llength [molinfo list]] || [llength $::ViewMaster::viewlist]} {
+        error "Open an empty VMD session to restore ViewMaster views."
+    }
+    ::ViewMaster::init
+    install
+}
+
+# Disable native selected-view actions while the separate live view is displayed.
+proc ::portable_viewmaster::selection_changed {args} {
+    if {![winfo exists .viewmaster.top2]} return
+    set state [expr {$::ViewMaster::current_view in $::ViewMaster::viewlist ? "normal" : "disabled"}]
+    foreach button {save dup del} {.viewmaster.top2.$button configure -state $state}
+}
+
+# Rebuild native editable records from the restored scene. Return native-to-bundle IDs.
+# Older embedded loaders omit the final verification command. Roll back partial widgets,
+# slot mappings and photos on failure and always restore native autosave.
+# Report only new diagnostics when reapplying the initial view. If supplied,
+# accept receives the view links and can reject the load before rollback ends.
+proc ::portable_viewmaster::restore {root bundle mapping initial policy diagnosticsVar {verify {}} {accept {}}} {
+    upvar 1 $diagnosticsVar diagnostics
+    variable viewSlots
+    upvar #0 ::ViewMaster::states states ::ViewMaster::viewlist ids ::ViewMaster::imageid next
+    set first $next
+    set selected -1
+    set savedAuto $::ViewMaster::autosave
+    set ::ViewMaster::autosave 0
+    set links {}
+    set repeatedDiagnostics {}
+    try {
+        foreach entry [dict get $bundle catalog] {
+            ::portable_common::progress "Restoring ViewMaster views" [llength $ids] [llength [dict get $bundle catalog]]
+            set v [dict get $entry id]
+            if {$v eq "current"} continue
+            set reports [expr {$v eq $initial ? "repeatedDiagnostics" : "diagnostics"}]
+            ::portable_load::apply_view [dict get $bundle views $v] $mapping $policy $reports
+            set n $next
+            incr next
+            lappend ids $n
+            set img [read_thumbnail $root $entry]
+            if {$img eq ""} {
+                if {[catch {display update; ::ViewMaster::save_screenshot} img]} {
+                    lappend diagnostics [dict create code THUMBNAIL action warn subject $v message "Could not render $v. Using a placeholder."]
+                    set img [image create photo -width 50 -height 50]
+                    $img put gray -to 0 0 50 50
+                }
+            }
+            set states($n,thumb) $img
+            foreach field {mols reps frames colors colordefs colorscale graphics} reader {
+                save_molecules save_reps save_frames save_colors save_colordefs save_colorscale save_graphics
+            } {set states($n,$field) [::ViewMaster::$reader]}
+            set states($n,note) [dict get $entry note]
+            ::ViewMaster::add_widgets $n $img
+            dict set viewSlots $n [molinfo list]
+            dict set links viewmaster:$n $v
+            if {$v eq $initial} {set selected $n}
+        }
+        ::portable_load::apply_view [dict get $bundle views $initial] $mapping $policy repeatedDiagnostics
+        foreach diagnostic $repeatedDiagnostics {
+            if {$diagnostic ni $diagnostics} {lappend diagnostics $diagnostic}
+        }
+        set hook ::portable_viewmaster::selection_changed
+        if {[list write $hook] ni [trace info variable ::ViewMaster::current_view]} {
+            trace add variable ::ViewMaster::current_view write $hook
+        }
+        set ::ViewMaster::current_view $selected
+        if {$verify ne ""} {{*}$verify}
+        if {$accept ne ""} {{*}$accept $links}
+        return $links
+    } on error {message opts} {
+        foreach n $ids {
+            catch {destroy .viewmaster.views.$n}
+            catch {image delete $states($n,thumb)}
+            dict unset viewSlots $n
+            array unset states $n,*
+        }
+        set ids {}
+        set next $first
+        set ::ViewMaster::current_view -1
+        return -options $opts $message
+    } finally {set ::ViewMaster::autosave $savedAuto}
 }

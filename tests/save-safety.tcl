@@ -92,6 +92,21 @@ quit}
     assert {[::portable_snapshot::directory_entries $temp] eq {bundle}}
 }
 
+# Simulate an unavailable axes query while capturing existing appearance.
+proc reject_axes_query {command operation} {
+    if {[lrange $command 1 end] eq {location}} {error "Fixture axes query unavailable."}
+}
+
+# Verify rollback capture skips unavailable settings and strict capture still fails.
+proc check_rollback_capture {} {
+    trace add execution ::axes enter reject_axes_query
+    try {
+        set shared [::portable_common::capture_shared 1]
+        assert {![dict exists $shared display axes] && [dict exists $shared display size]}
+        assert {[catch {::portable_common::capture_shared} why] && $why eq "Fixture axes query unavailable."}
+    } finally {trace remove execution ::axes enter reject_axes_query}
+}
+
 # Check public save destination protection, staging failure, and load compatibility.
 proc check_safety {temp} {
     set molid [mol new atoms 2]
@@ -117,7 +132,7 @@ proc check_safety {temp} {
     check_validation_failures $temp $bundle $molid $original
     set failed [catch {portable_save $bundle} message options]
     assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT DESTINATION}}
-    assert {[string match {*configuration directory to create, including its new name*} $message]}
+    assert {[string match {*bundle directory to create, including its new name*} $message]}
     assert {[string first [list portable_save [file join [file normalize $bundle] figure_4]] $message] >= 0}
     assert {[string match {*-overwrite on*} $message]}
 
@@ -131,6 +146,11 @@ proc check_safety {temp} {
     set failed [catch {portable_save $unrelated -overwrite 1} message options]
     assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT DESTINATION}}
     assert {[::portable_load::read_data [file join $unrelated .important]] eq "keep"}
+    if {![catch {file link -symbolic $unrelated/link $unrelated/.important}]} {
+        set failed [catch {portable_save $unrelated} message options]
+        assert {$failed && [dict get $options -errorcode] eq {PORTABLE_SNAPSHOT DESTINATION}}
+        assert {[string match {*bundle directory to create*} $message]}
+    }
 
     set extra [file join $bundle molecules m0 .unrelated]
     write_test_file $extra keep
@@ -352,6 +372,22 @@ proc check_colvars_dashboard {temp} {
     }
 }
 
+# Keep stored graphics when their live zero-atom molecule has been emptied.
+proc check_retained_graphics {temp} {
+    set molid [mol new]
+    graphics $molid sphere {0 0 0}
+    set bundle $temp/graphics-retained
+    try {
+        portable_save $bundle
+        set before [::portable_format::validate_configuration_records $bundle]
+        graphics $molid delete all
+        portable_save $bundle -estimate
+        portable_save $bundle -overwrite on
+        set after [::portable_format::validate_configuration_records $bundle]
+        assert {[dict get $after shared graphics] eq [dict get $before shared graphics]}
+    } finally {mol delete $molid}
+}
+
 if {[catch {
     set channel [file tempfile temp]
     close $channel
@@ -360,7 +396,14 @@ if {[catch {
     try {
         check_colvars_dashboard $temp
         check_scene_compatibility $temp
+        check_rollback_capture
+        set legacyMaterial {opacity 1.0 diffuse 0.5}
+        set liveMaterial {diffuse 0.50 emission {0 0 0} emissionpower 0 opacity 1}
+        assert {[::portable_snapshot::material_matches $legacyMaterial $liveMaterial]}
+        assert {![::portable_snapshot::material_matches [dict replace $legacyMaterial opacity 0.5] $liveMaterial]}
+        assert {[::portable_snapshot::material_matches {emission {0.0 0.0 0.0}} $liveMaterial]}
         check_safety $temp
+        check_retained_graphics $temp
     } finally {
         file delete -force -- $temp
     }

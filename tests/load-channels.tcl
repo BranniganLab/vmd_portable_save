@@ -123,6 +123,40 @@ proc check_channel_formats {root} {
     }
 }
 
+# Reuse version 2 structure-only and dense records through the public save path.
+proc check_legacy_reuse {root} {
+    foreach frames {0 1} encoding {zero dense} {
+        set current $root/reuse-current-$frames
+        set legacy $root/reuse-v2-$frames
+        set output $root/reuse-updated-$frames
+        set molid [mol new atoms 3]
+        if {$frames} {
+            animate dup $molid
+            molinfo $molid set {a b c alpha beta gamma} {20 21 22 90 90 90}
+        }
+        mol addrep $molid
+        try {
+            assert {[molinfo $molid get numframes] == $frames}
+            portable_save $current -all
+        } finally {mol delete $molid}
+        make_dense_fixture $current $legacy dense 3 $frames
+        set loaded [portable_load $legacy -result dict]
+        set molid [dict get $loaded molecules m0]
+        try {
+            portable_save $output -from $legacy -reuse [list $molid]
+            set manifest [::portable_format::read_manifest $output]
+            set entry [dict get $manifest molecules m0]
+            assert {[dict get $manifest version] == 4}
+            assert {[dict get $entry frameCount] == $frames}
+            assert {[dict get $entry channelsEncoding] eq $encoding}
+            assert {[dict exists $entry channels] == $frames}
+            assert {[file exists $output/molecules/m0/channels.bin] == $frames}
+            assert {[file size $legacy/molecules/m0/channels.bin] == 48 * $frames}
+        } finally {mol delete $molid}
+        check_channel_load $output dense 3 $frames
+    }
+}
+
 # Preserve tiny nonzero values and reject infinities through the native zero check.
 # Ensure failed saves release selections and restore the original displayed frame.
 proc check_invalid_channels {root} {
@@ -240,7 +274,7 @@ proc check_native_frame_export {root} {
         }
         molinfo $molid set frame 2
         set selections [lsort [atomselect list]]
-        foreach name {full strided} args {{-all} {-beg 1 -end 4 -skip 2}} frames {{0 1 2 3 4} {1 3}} {
+        foreach name {full strided} args {{-all} {-beg 1 -end 4 -skip 2}} frames {{0 1 2 3 4} {1 2 3}} {
             set path [file join $root native-$name]
             trace add execution ::portable_snapshot::validate_user_channel_values enter forbid_tcl_channel_validation
             trace add execution ::portable_load::require_finite_numbers enter forbid_tcl_channel_row_validation
@@ -343,7 +377,7 @@ proc check_sparse_extraction {root} {
         set channel [open [file join $path molecules m0 channels.bin] rb]
         try { set bytes [read $channel] } finally { close $channel }
         set reference {}
-        foreach frame {1 3} {
+        foreach frame {1 2 3} {
             append reference [::portable_snapshot::encode_user_channel_frame [lindex $expected $frame] check]
         }
         assert {$bytes eq $reference}
@@ -351,8 +385,8 @@ proc check_sparse_extraction {root} {
         set loaded [dict get $restored molecules m0]
         set check [atomselect $loaded all]
         try {
-            assert {[molinfo $loaded get numframes] == 2}
-            foreach frame {0 1} original {1 3} {
+            assert {[molinfo $loaded get numframes] == 3}
+            foreach frame {0 1 2} original {1 2 3} {
                 $check frame $frame
                 foreach row [$check get {user user2 user3 user4}] reference [lindex $expected $original] {
                     foreach value $row wanted $reference { assert {$value == $wanted} }
@@ -386,6 +420,7 @@ if {[catch {
     try {
         check_full_frame_encoder
         check_channel_formats $root
+        check_legacy_reuse $root
         check_invalid_channels $root
         check_sparse_extraction $root
         check_native_frame_export $root

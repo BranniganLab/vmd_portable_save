@@ -59,8 +59,16 @@ proc ::portable_format::require_finite_numbers {values width subject} {
     }
 }
 
-# Check the PSF atom table against the captured atom order before VMD loads it.
+# Check the PSF atom table against the bundle atom rows before VMD loads it.
 proc ::portable_format::validate_psf_atom_order {path atoms count} {
+    set identities [lmap row $atoms {
+        list [lindex $row 0] [lindex $row 4] [lindex $row 5] [lindex $row 8]
+    }]
+    validate_psf_identities $path $identities $count
+}
+
+# Verify the PSF count and ordered name, resname, resid and segname identities.
+proc ::portable_format::validate_psf_identities {path identities count} {
     set data [read_data $path]
     if {![regexp -line {^\s*PSF(?:\s|$)} $data] ||
         ![regexp -line -indices {^[ \t]*([0-9]+)[ \t]+!NATOM[^\n]*} $data header size] ||
@@ -70,12 +78,11 @@ proc ::portable_format::validate_psf_atom_order {path atoms count} {
     set start [expr {[lindex $header 1] + 2}]
     set lines [split [string range $data $start end] \n]
     set index 0
-    foreach row $atoms {
+    foreach identity $identities {
         incr index
         set fields [regexp -all -inline {\S+} [lindex $lines [expr {$index - 1}]]]
         lassign $fields serial seg resid resname name
-        if {[llength $fields] < 8 || $serial ne $index || [list $name $resname $resid $seg] ne
-            [list [lindex $row 0] [lindex $row 4] [lindex $row 5] [lindex $row 8]]} {
+        if {[llength $fields] < 8 || $serial ne $index || [list $name $resname $resid $seg] ne $identity} {
             fail DATA "PSF atom $index does not match captured atom order in $path."
         }
         require_finite_numbers [lrange $fields 6 7] 2 "PSF atom $index in $path"
@@ -161,10 +168,10 @@ proc ::portable_format::validate_molecule_records {root id entry {version 2} {re
         dict set data trajectory [dict create format $format file $path]
     }
     set encoding dense
-    if {$version eq "3"} {
+    if {$version in {3 4}} {
         require_keys $entry {channelsEncoding} $id
         set encoding [dict get $entry channelsEncoding]
-        if {$encoding ni {zero framed-v1} || ($frameCount == 0 && $encoding ne "zero")} {
+        if {($encoding ni {zero framed-v1} && !($version == 4 && $encoding eq "dense")) || ($frameCount == 0 && $encoding ne "zero")} {
             fail DATA "Invalid user-channel encoding for $id."
         }
     }
@@ -215,6 +222,27 @@ proc ::portable_format::directory_entries {path} {
         [glob -nocomplain -tails -directory $path * .*] {^\.\.?$}]]
 }
 
+# Return a cheap change detector for immutable bundle files without reading trajectories.
+proc ::portable_format::signature {root} {
+    set result {}
+    foreach name [lsort [directory_entries $root]] {
+        set path $root/$name
+        file lstat $path st
+        switch $st(type) {
+            directory {dict set result $name [signature $path]}
+            file {
+                if {$name eq "manifest.tcldata"} {
+                    dict set result $name [::portable_format::read_data $path]
+                } else {
+                    dict set result $name [list $st(dev) $st(ino) $st(size) $st(mtime)]
+                }
+            }
+            default {error "Unexpected file type at $path"}
+        }
+    }
+    return $result
+}
+
 # Check a directory against the exact layout declared by validated manifest data.
 proc ::portable_format::check_inventory {directory manifest} {
     set top {manifest.tcldata load.tcl shared.tcldata views}
@@ -233,11 +261,14 @@ proc ::portable_format::check_inventory {directory manifest} {
     }
     if {[directory_entries $directory] ne [lsort $top] ||
         [file type [file join $directory load.tcl]] ne "file"} {
-        fail DATA "Unexpected configuration contents or invalid load entrypoint."
+        fail DATA "Unexpected bundle contents or invalid load entrypoint."
     }
     set views {}
     foreach entry [dict get $manifest views] {
         lappend views [file tail [dict get $entry file]]
+        if {[dict exists $entry thumbnail] && [file exists $directory/[dict get $entry thumbnail]]} {
+            lappend views [file tail [dict get $entry thumbnail]]
+        }
     }
     if {[directory_entries [file join $directory views]] ne [lsort $views]} {
         fail DATA "Unexpected entries in the views directory."
@@ -263,20 +294,60 @@ proc ::portable_format::check_inventory {directory manifest} {
     }
 }
 
-# Preflight the ordered view catalog, molecule files, and all frame references.
-# Optional readerCheck is passed to molecular validation for environment capability checks.
-proc ::portable_format::validate_configuration_records {root {readerCheck {}}} {
+# Read the manifest and check its owner and supported version.
+proc ::portable_format::read_manifest {root} {
     set manifest [read_data [resolve_configuration_file $root manifest.tcldata manifest.tcldata]]
     require_keys $manifest {owner version} manifest
     if {[dict get $manifest owner] ne "portable-vmd-snapshot"} {
-        fail DATA "Unsupported full configuration owner in manifest.tcldata."
+        fail DATA "Unsupported bundle owner in manifest.tcldata."
     }
     set version [dict get $manifest version]
     if {$version eq "1"} {
-        fail VERSION "Version 1 full configurations require their included loader. Open the configuration with that loader before saving again."
+        fail VERSION "Version 1 bundles require their included loader. Open the bundle with that loader before saving again."
     }
-    if {$version ni {2 3}} {
-        fail VERSION "Unsupported full configuration version $version. Expected version 2 or 3."
+    if {$version ni {2 3 4}} {
+        fail VERSION "Unsupported bundle version $version. Expected version 2, 3 or 4."
+    }
+    return $manifest
+}
+
+# Combine existing title and description metadata into one editable note.
+proc ::portable_format::bundle_note {manifest} {
+    set paragraphs {}
+    foreach key {title description} {
+        if {[dict exists $manifest metadata $key] && [dict get $manifest metadata $key] ne ""} {
+            lappend paragraphs [dict get $manifest metadata $key]
+        }
+    }
+    return [join $paragraphs \n\n]
+}
+
+# Return display metadata and validated optional thumbnail paths without reading molecular data.
+proc ::portable_format::bundle_preview {root} {
+    set manifest [read_manifest $root]
+    set views {}
+    set index 0
+    foreach entry [dict get $manifest views] {
+        set view [dict filter $entry key id note]
+        if {[dict exists $entry thumbnail] && ![catch {
+            resolve_configuration_file $root [dict get $entry thumbnail] views/v$index.png
+        } path]} {
+            dict set view thumbnailPath $path
+        }
+        lappend views $view
+        incr index
+    }
+    set initialView [dict get $manifest initialView]
+    return [dict create note [bundle_note $manifest] molecules [dict get $manifest molecules] views $views initialView $initialView]
+}
+
+# Preflight the ordered view catalog, molecule files, and all frame references.
+# Optional readerCheck is passed to molecular validation for environment capability checks.
+proc ::portable_format::validate_configuration_records {root {readerCheck {}}} {
+    set manifest [read_manifest $root]
+    set version [dict get $manifest version]
+    if {$version == 4 && [dict exists $manifest metadata]} {
+        require_keys [dict get $manifest metadata] {title description} metadata
     }
     require_keys $manifest {initialView molecules views shared diagnostics} manifest
     set catalog {}
@@ -289,6 +360,11 @@ proc ::portable_format::validate_configuration_records {root {readerCheck {}}} {
             fail DATA "Empty or duplicate view ID '$id'."
         }
         set view [read_data [resolve_configuration_file $root [dict get $entry file] views/v$index.tcldata]]
+        if {[dict exists $entry thumbnail]} {
+            set thumb [dict get $entry thumbnail]
+            if {$version != 4 || $thumb ne "views/v$index.png"} {fail DATA "Invalid thumbnail for $id."}
+            if {[file exists $root/$thumb] && [file type $root/$thumb] ne "file"} {fail DATA "Unsafe thumbnail for $id."}
+        }
         dict set views $id $view
         lappend catalog [dict remove $entry file]
         incr index
@@ -304,6 +380,15 @@ proc ::portable_format::validate_configuration_records {root {readerCheck {}}} {
     dict for {id entry} [dict get $manifest molecules] {
         if {![regexp {^m(0|[1-9][0-9]*)$} $id]} {
             fail DATA "Invalid molecule ID: $id."
+        }
+        if {[dict exists $entry sourceFrames]} {
+            set frames [dict get $entry sourceFrames]
+            if {[llength $frames] != [dict get $entry frameCount]} {fail DATA "Invalid frame map for $id."}
+            set previous -1
+            foreach f $frames {
+                if {![string is integer -strict $f] || $f <= $previous} {fail DATA "Unordered frame map for $id."}
+                set previous $f
+            }
         }
         dict set molecules $id [validate_molecule_records $root $id $entry $version $readerCheck]
     }

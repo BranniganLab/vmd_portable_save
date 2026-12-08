@@ -399,7 +399,7 @@ succeeds; the updated full save still needs verification on that executable.
 ## Save and load timings
 
 Run these timing commands in the **VMD Tk Console**. With `-result dict`,
-both commands return millisecond values in the `timings` dictionary.
+both commands return millisecond values in the `timings` dictionary. Readable reports show timings rounded to tenths of a second.
 
 **Save timings**
 
@@ -410,8 +410,8 @@ portable_save results/figure_4 -all -timing on
 Timings cover trajectory writing, user-channel processing, periodic-cell capture,
 and the total save across all included molecules. With `-validate on`, they also
 include reference-coordinate capture and the validation process. Validation times
-are zero when validation is off. Total time includes other save work, so it may
-exceed the sum of the reported stages. These are elapsed times, including buffered
+are zero when validation is off. The readable report hides zero-duration stages
+and shows **Save overhead**, the total minus the separately timed stages. These are elapsed times, including buffered
 writes; they do not measure how long data takes to reach physical storage.
 
 Save timing fields are `trajectory`, `userChannels`, `cells`,

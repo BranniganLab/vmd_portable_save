@@ -18,6 +18,12 @@ proc material {command args} {
 }
 # Supply display values for shared-state capture without VMD.
 proc display {args} {return 0}
+# Supply stage settings for shared display capture.
+proc stage {args} {return 0}
+# Supply label settings for shared display capture.
+proc label {args} {return 0}
+# Supply axes settings for shared display capture.
+proc axes {args} {return Off}
 # Supply an empty light catalog without VMD.
 proc light {args} {return 0}
 # Supply an empty selection macro catalog without VMD.

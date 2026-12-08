@@ -114,7 +114,7 @@ proc ::portable_snapshot::capture_labels {} {
 # Build an omission diagnostic from a code, affected subject, and description.
 proc ::portable_snapshot::omission {code subject description} {
     return [dict create code $code subject $subject action omit \
-        message "$description omitted from the full configuration."]
+        message "$description omitted from the scene."]
 }
 
 # Read one indexed rep using its known visibility and the available plane count.
@@ -144,80 +144,78 @@ proc ::portable_snapshot::rep_requires_volume_or_orbitals {rep} {
         $coloring eq "volume"}]
 }
 
-# Return current color assignments, named RGB values, scale settings, and ramp RGB values.
+# Capture color state for a saved view.
 proc ::portable_snapshot::capture_colors {} {
-    set assignments {}
-    foreach category [colorinfo categories] {
-        foreach item [colorinfo category $category] {
-            dict set assignments $category $item [colorinfo category $category $item]
-        }
-    }
-    set rgb {}
-    foreach name [colorinfo colors] {
-        dict set rgb $name [colorinfo rgb $name]
-    }
-    set scale {}
-    foreach setting {method midpoint min max} {
-        dict set scale $setting [colorinfo scale $setting]
-    }
-    set ramp {}
-    set limit [colorinfo max]
-    for {set index [colorinfo num]} {$index < $limit} {incr index} {
-        lappend ramp [colorinfo rgb $index]
-    }
-    return [dict create assignments $assignments rgb $rgb scale $scale ramp $ramp]
+    return [::portable_common::capture_colors]
 }
 
-# Read global materials, display settings, lights, and selection macros.
-# Accept nine legacy scalars or thirteen settings including emission RGB and power.
-# Raise a capability error if VMD returns an unknown material settings layout.
+# Capture shared appearance and selection macros for saving.
 proc ::portable_snapshot::capture_shared {} {
-    set materials {}
-    set properties {ambient specular diffuse shininess mirror opacity outline outlinewidth transmode}
-    foreach name [material list] {
-        set values [material settings $name]
-        if {[llength $values] ni {9 13}} {
-            return -code error -errorcode {PORTABLE_SNAPSHOT CAPABILITY} \
-                "Unsupported VMD material settings layout for $name."
-        }
-        foreach property $properties value [lrange $values 0 8] {
-            dict set materials $name $property $value
-        }
-        if {[llength $values] == 13} {
-            dict set materials $name emission [lrange $values 9 11]
-            dict set materials $name emissionpower [lindex $values 12]
-        }
-    }
+    return [::portable_common::capture_shared]
+}
 
-    set display {}
-    foreach setting {
-        eyesep focallength height distance projection nearclip farclip
-        depthcue cuestart cueend cuedensity cuemode shadows ambientocclusion
-        aoambient aodirect dof dof_fnumber dof_focaldist backgroundgradient antialias
-    } {
-        dict set display $setting [display get $setting]
+# Return the bundle topology type for a supported extension, or an empty string.
+proc ::portable_snapshot::topology_file_type {path} {
+    switch -nocase -- [file extension $path] {
+        .psf {return psf}
+        .prmtop - .parm7 {return parm7}
+        .tpr {return tpr}
+        default {return {}}
     }
-    foreach setting {stereo stereoswap culling rendermode fps} {
-        dict set display $setting [display get $setting]
-    }
-    foreach setting {{stage location} {stage size} {stage panels} {label textsize} {label textthickness}} {
-        dict set display $setting [{*}$setting]
-    }
-    dict set display axes [axes location]
-    dict set display size [display get size]
-    set lights {}
-    for {set i 0} {$i < [light num]} {incr i} {
-        lassign [light $i status] enabled highlighted
-        dict set lights $i [dict create enabled $enabled highlighted $highlighted \
-            position [light $i pos]]
-    }
-    dict set display lights $lights
+}
 
-    set selectionMacros {}
-    foreach name [atomselect macro] {
-        dict set selectionMacros $name [atomselect macro $name]
+# Return distinct readable paths whose VMD type and filename agree on an allowed topology.
+proc ::portable_snapshot::topologies {m allowed} {
+    lassign [molinfo $m get {filename filetype}] paths types
+    set found {}
+    foreach path $paths type $types {
+        if {$type in $allowed && [topology_file_type $path] eq $type &&
+            [file isfile $path] && [file readable $path]} {
+            lappend found [file normalize $path]
+        }
     }
-    return [dict create materials $materials display $display selectionMacros $selectionMacros]
+    return [lsort -unique $found]
+}
+
+# Plan topology for the scene variable named by sceneVar using parsed save
+# options. Explicit assignments take priority. Append ambiguity diagnostics to
+# the caller's scene and return a dict of bundle molecule IDs to paths.
+# Raise PORTABLE_SNAPSHOT ARGUMENT for conflicting, repeated or out-of-scope assignments.
+# Skip PSF content checks during interactive estimates only.
+proc ::portable_snapshot::plan_topology {sceneVar options {preview 0}} {
+    upvar 1 $sceneVar scene
+    set psfs [dict get $options -psf]
+    set choices [dict get $options -topology]
+    dict for {id e} [dict get $scene molecules] {
+        set m [dict get $e sourceMolid]
+        if {[dict exists $choices $m]} {
+            if {[dict get $choices $m] eq "none"} {
+                if {[dict exists $psfs $m]} {
+                    ::portable_common::fail ARGUMENT "Conflicting topology options for molecule $m."
+                }
+                dict unset choices $m
+            }
+        } elseif {[dict get $options -autotopology] && ![dict exists $psfs $m] && [dict get $e atomCount]} {
+            set paths [topologies $m {psf parm7 tpr}]
+            if {[llength $paths] == 1} {
+                set path [lindex $paths 0]
+                if {!$preview && [topology_file_type $path] eq "psf"} {
+                    set selection [atomselect $m all]
+                    try {set identities [$selection get {name resname resid segname}]} finally {$selection delete}
+                    if {[catch {::portable_format::validate_psf_identities $path $identities [dict get $e atomCount]} reason]} {
+                        dict lappend scene diagnostics [dict create code TOPOLOGY action warn \
+                            message "Skipped automatic PSF for molecule $m. $reason"]
+                        continue
+                    }
+                }
+                dict set choices $m $path
+            }
+            if {[llength $paths] > 1} {
+                dict lappend scene diagnostics [dict create code AMBIGUOUS action warn message "Multiple topology files for molecule $m. None included."]
+            }
+        }
+    }
+    return [resolve_topology_paths $scene $psfs $choices]
 }
 
 # Resolve requested topology sources to bundle-local IDs before writing any files.
@@ -236,14 +234,7 @@ proc ::portable_snapshot::resolve_topology_paths {snapshot psfs topology} {
                     "Topology assignment for molecule $molid is repeated or outside the export set."
             }
             if {$path eq "auto"} {
-                set candidates {}
-                lassign [molinfo $molid get {filename filetype}] paths types
-                foreach candidate $paths type $types {
-                    if {$type in $allowed && [file isfile $candidate] && [file readable $candidate]} {
-                        lappend candidates [file normalize $candidate]
-                    }
-                }
-                set candidates [lsort -unique $candidates]
+                set candidates [topologies $molid $allowed]
                 if {[llength $candidates] == 1} {
                     set path [lindex $candidates 0]
                 } elseif {[llength [info commands ::tk_getOpenFile]]} {
@@ -342,7 +333,8 @@ proc ::portable_snapshot::export_trajectory {folder molid {first 0} {last -1} {s
 # Write molecular records into a private staging directory with no molecules entry.
 # Return manifest-ready metadata and optionally write reference coordinates to scratch.
 # Enable framedUserChannels to stage the new user-channel layout for internal use.
-# Honor each entry's optional exportRange and report the exported frame count.
+# Use frame_indices for each entry, preferring sourceFrames when present.
+# Report the exported frame count.
 # Remove the new molecule subtree on export failure. The caller owns scratch cleanup.
 # If timingVar is supplied, accumulate stage durations in the caller's dictionary.
 proc ::portable_snapshot::export_molecules {stage molecules {scratch {}} {framedUserChannels 0} {timingVar {}}} {
@@ -372,6 +364,7 @@ proc ::portable_snapshot::export_molecules {stage molecules {scratch {}} {framed
                 dict set manifest $id [dict filter $entry key name atomCount frameCount]
                 continue
             }
+            ::portable_common::progress "Writing molecule $id" [dict size $manifest] [dict size $molecules]
             set folder [file join $root $id]
             file mkdir $folder
             if {$scratch ne "" && [dict get $entry frameCount] > 0} {
@@ -423,16 +416,14 @@ proc ::portable_snapshot::export_frame_skip {entry} {
 }
 
 # Stream live coordinates in frame and atom order to a private float32 reference.
-# Honor entry exportRange when present. Leave the active frame unchanged and
-# release the selection even on I/O failure.
+# Use frame_indices, which prefers sourceFrames when present. Leave the active
+# frame unchanged and release the selection even on I/O failure.
 proc ::portable_snapshot::write_coordinate_reference {path entry} {
     set molid [dict get $entry sourceMolid]
     set selection [atomselect $molid all]
     try {
         with_record_file $path channel {
-            lassign [export_frame_range $entry] first last
-            set skip [export_frame_skip $entry]
-            for {set frame $first} {$frame <= $last} {incr frame $skip} {
+            foreach frame [frame_indices $entry] {
                 $selection frame $frame
                 foreach row [$selection get {x y z}] {
                     ::portable_load::require_finite_numbers $row 3 "molecule $molid coordinates, frame $frame"
@@ -548,7 +539,7 @@ proc ::portable_snapshot::encode_native_user_channel_frame {selection nonzero qu
 
 # Export one molecule and return its trajectory and user-channel encoding metadata.
 # If framedUserChannels is enabled, omit channels.bin for an all-zero molecule.
-# Honor entry exportRange when present; otherwise export every frame.
+# Use frame_indices for the trajectory, channels and cells, preferring sourceFrames when present.
 # Detect zero frames inside VMD; extract only selected atoms when at most 25%
 # have values and even their worst-case sparse record is smaller than dense.
 # Lazily allocate native validation/counter queries for full-frame processing.
@@ -594,17 +585,16 @@ proc ::portable_snapshot::export_molecule {folder entry framedUserChannels {timi
             }
             puts $bonds $rows
         }
-        lassign [export_frame_range $entry] first last
-        set skip [export_frame_skip $entry]
         set trajectory [timed $timingTarget trajectory {
-            export_trajectory $folder $molid $first $last $skip
+            write_selected_trajectory $folder $entry
         }]
         set channelsPath [file join $folder channels.bin]
         set hasUserValues 0
         with_record_file $channelsPath channels {
             with_record_file [file join $folder cells.bin] cells {
-                lassign [export_frame_range $entry] first last
-                for {set frame $first} {$frame <= $last} {incr frame $skip} {
+                set done 0
+                foreach frame [frame_indices $entry] {
+                    ::portable_common::progress "Writing frame data for molecule $molid" [incr done] [dict get $trajectory frameCount]
                     timed $timingTarget userChannels {
                         $selection frame $frame
                         set subject "molecule $molid user channels, frame $frame"
@@ -714,6 +704,7 @@ proc ::portable_snapshot::write_and_verify_staged_configuration {stage snapshot 
         file delete -- $scratch
         file mkdir $scratch
         set diagnostics [write_stage $stage $snapshot $topologyPaths $scratch $timingTarget]
+        ::portable_common::progress "Validating trajectories"
         timed $timingTarget validation { run_coordinate_verification $stage $scratch }
         return $diagnostics
     } finally {
@@ -738,14 +729,10 @@ proc ::portable_snapshot::write_stage {stage snapshot topologyPaths scratch {tim
     set included [dict get $snapshot molecules]
     set topologyTypes {}
     dict for {id path} $topologyPaths {
-        switch -nocase -- [file extension $path] {
-            .psf {set type psf}
-            .prmtop - .parm7 {set type parm7}
-            .tpr {set type tpr}
-            default {
-                return -code error -errorcode {PORTABLE_SNAPSHOT ARGUMENT} \
-                    "Unsupported topology file extension for $id: $path"
-            }
+        set type [topology_file_type $path]
+        if {$type eq ""} {
+            return -code error -errorcode {PORTABLE_SNAPSHOT ARGUMENT} \
+                "Unsupported topology file extension for $id: $path"
         }
         dict set topologyTypes $id $type
         if {![dict exists $included $id] || ![file isfile $path] || ![file readable $path]} {
@@ -759,14 +746,40 @@ proc ::portable_snapshot::write_stage {stage snapshot topologyPaths scratch {tim
         file copy -- $path [file join $stage $relative]
         dict set molecules $id topology [dict create type $type file $relative]
     }
+    set kept [stage_preserved $stage $snapshot]
+    set skippedValidation {}
+    if {$scratch ne ""} {
+        dict for {id entry} $kept {
+            if {![dict get $entry frameCount]} continue
+            close [open $scratch/$id.reused w]
+            lappend skippedValidation $id
+        }
+    }
+    set molecules [dict merge $molecules $kept]
     file mkdir [file join $stage views]
     set catalog {}
     set index 0
+    set openingPhoto {}
+    if {[dict exists $snapshot openingPhoto]} {set openingPhoto [dict get $snapshot openingPhoto]}
+    set reportViewMasterClipping 0
     foreach entry [dict get $snapshot catalog] {
         set id [dict get $entry id]
+        set view [dict get $snapshot views $id]
+        if {$id ne "current" && !$reportViewMasterClipping} {
+            foreach state [dict values [dict get $view molecules]] {
+                set clipping [lmap rep [dict get $state reps] {dict get $rep clipPlanes}]
+                if {"unavailable" in $clipping} {
+                    set reportViewMasterClipping 1
+                    break
+                }
+            }
+        }
         set relative views/v$index.tcldata
         with_record_file [file join $stage $relative] channel {
-            puts $channel [dict get $snapshot views $id]
+            puts $channel $view
+        }
+        if {[::portable_viewmaster::thumbnail_matches $snapshot $id]} {
+            set entry [::portable_viewmaster::store_thumbnail $stage $index $entry $openingPhoto]
         }
         dict set entry file $relative
         lappend catalog $entry
@@ -776,6 +789,14 @@ proc ::portable_snapshot::write_stage {stage snapshot topologyPaths scratch {tim
         puts $channel [dict get $snapshot shared]
     }
     set diagnostics [dict get $snapshot diagnostics]
+    if {[llength $skippedValidation]} {
+        lappend diagnostics [dict create code REUSED_TRAJECTORIES_UNVERIFIED subject $skippedValidation action warn \
+            message "Coordinate readback skipped for reused trajectories: [join $skippedValidation {, }]."]
+    }
+    if {$reportViewMasterClipping} {
+        lappend diagnostics [dict create code CLIPPING_UNAVAILABLE subject ViewMaster action omit \
+            message "ViewMaster does not record clipping planes in saved views. Clipping settings are preserved for the current display when included."]
+    }
     dict for {id entry} $molecules {
         if {![dict exists $entry trajectory]} {
             continue
@@ -788,7 +809,7 @@ proc ::portable_snapshot::write_stage {stage snapshot topologyPaths scratch {tim
         }
     }
     with_record_file [file join $stage manifest.tcldata] channel {
-        puts $channel [dict create owner portable-vmd-snapshot version 3 initialView [dict get [lindex $catalog 0] id] \
+        puts $channel [dict create owner portable-vmd-snapshot version 4 metadata [dict merge {title {} description {}} [dict filter $snapshot key title description]] initialView [dict get [lindex $catalog 0] id] \
             molecules $molecules views $catalog \
             shared shared.tcldata diagnostics $diagnostics]
     }
@@ -796,60 +817,10 @@ proc ::portable_snapshot::write_stage {stage snapshot topologyPaths scratch {tim
     return $diagnostics
 }
 
-# Select an inclusive export range per molecule and remap saved view frames.
-# -frame now uses each molecule's displayed frame; explicit indices must be in range.
-# Views select the nearest retained frame (ties go to the later frame). Do not change VMD.
-proc ::portable_snapshot::select_export_frames {configuration options seen} {
-    set mode [dict get $options -frame]
-    if {"-frame" ni $seen && ("-all" in $seen || "-beg" in $seen || "-end" in $seen || "-skip" in $seen)} {
-        set mode all
-    }
-    set first [dict get $options -beg]
-    set last [dict get $options -end]
-    set skip [dict get $options -skip]
-    if {![string is integer -strict $skip] || $skip < 1} {
-        ::portable_common::fail ARGUMENT "Use -skip with a positive integer stride."
-    }
-    if {$mode ni {all now} && (![string is integer -strict $mode] || $mode < 0)} {
-        ::portable_common::fail ARGUMENT "Use -frame now or -frame with a nonnegative index."
-    }
-    if {![string is integer -strict $first] || $first < 0 ||
-        ($last ne "last" && (![string is integer -strict $last] || $last < $first))} {
-        ::portable_common::fail ARGUMENT "Use -beg first -end last with nonnegative inclusive indices (or -end last)."
-    }
-    if {"-frame" in $seen && ("-beg" in $seen || "-end" in $seen) && $mode ne "all"} {
-        ::portable_common::fail ARGUMENT "Use -all, -frame now|index, or -beg first -end last."
-    }
-    dict for {id entry} [dict get $configuration molecules] {
-        set count [dict get $entry frameCount]
-        set start $first
-        set stop [expr {$last eq "last" ? $count - 1 : $last}]
-        if {$mode ne "all"} {
-            set start [expr {$mode eq "now" ? [molinfo [dict get $entry sourceMolid] get frame] : $mode}]
-            set stop $start
-        }
-        if {$count == 0} {
-            set start 0
-            set stop -1
-        } elseif {$start < 0 || $start >= $count || $stop >= $count || $stop < $start} {
-            ::portable_common::fail ARGUMENT "Frame selection is outside molecule [dict get $entry sourceMolid]'s $count frames."
-        }
-        dict set configuration molecules $id exportRange [list $start $stop]
-        dict set configuration molecules $id exportSkip $skip
-        dict for {view state} [dict get $configuration views] {
-            if {[dict exists $state molecules $id]} {
-                set frame [dict get $state molecules $id frame]
-                dict set configuration views $view molecules $id frame \
-                    [expr {$count == 0 ? -1 : max(0, min(($stop - $start) / $skip, ($frame - $start + $skip / 2) / $skip))}]
-            }
-        }
-    }
-    return $configuration
-}
-
 # Capture, stage, optionally validate, and publish using parsed save options and seen flags.
 # Return structured results; preserve existing timing, cleanup, and publication behavior.
-proc ::portable_snapshot::save_configuration {directory options seen} {
+# An optional approval contains the destination signature captured before confirmation.
+proc ::portable_snapshot::save_configuration {directory options seen {approval {}}} {
     set overwrite [dict get $options -overwrite]
     set validate [dict get $options -validate]
     set timing [dict get $options -timing]
@@ -863,38 +834,81 @@ proc ::portable_snapshot::save_configuration {directory options seen} {
     set parent [file normalize [file dirname $directory]]
     set tail [file tail $directory]
     if {$tail in {. .. {}} || ![file isdirectory $parent]} {
-        return -code error -errorcode {PORTABLE_SNAPSHOT DESTINATION} "Expected a configuration directory name in an existing parent directory."
+        return -code error -errorcode {PORTABLE_SNAPSHOT DESTINATION} "Expected a bundle directory name in an existing parent directory."
     }
     set destination [file join $parent $tail]
-    ::portable_snapshot::check_destination $destination $overwrite
-    set snapshot [::portable_snapshot::capture_views [dict get $options -views]]
-    set snapshot [::portable_snapshot::select_export_frames $snapshot $options $seen]
-    set topology [::portable_snapshot::resolve_topology_paths $snapshot \
-        [dict get $options -psf] [dict get $options -topology]]
     set lock [file join $parent .$tail.portable-save.lock]
     if {[catch {open $lock {WRONLY CREAT EXCL}} channel]} {
         return -code error -errorcode {PORTABLE_SNAPSHOT DESTINATION} "Cannot acquire destination lock $lock: $channel"
     }
+    set openingPhoto {}
     try {
         close $channel
+        set exists [check_destination $destination $overwrite]
+        set previous [expr {$exists ? [signature $destination] : {}}]
+        if {$approval ne "" && $previous ne [dict get $approval signature]} {
+            ::portable_common::fail DESTINATION "The destination changed after confirmation. Review it and try again."
+        }
+        # A topology chooser can run callbacks after view and reuse frames are planned.
+        set beforePlanning {}
+        foreach molid [molinfo list] {
+            dict set beforePlanning $molid [::portable_common::frame_state $molid]
+        }
+        set capture [capture_views [dict get $options -views] openingPhoto]
+        lassign [plan_save $destination $options $seen $capture] snapshot topology
+        dict set snapshot openingPhoto $openingPhoto
+        set frameState [export_frame_state $snapshot]
+        dict for {molid state} $frameState {
+            if {![dict exists $beforePlanning $molid] || [dict get $beforePlanning $molid] ne $state} {
+                error "Live trajectory frames changed during save planning. Save again once the trajectories are stable."
+            }
+        }
         set channel [file tempfile stage [file join $parent .$tail.stage.XXXXXX]]
         close $channel
         file delete -- $stage
         file mkdir $stage
         set diagnostics [::portable_snapshot::write_and_verify_staged_configuration $stage $snapshot $topology $validate $timingTarget]
+        ::portable_common::progress "Publishing bundle"
+        if {[export_frame_state $snapshot] ne $frameState} {
+            error "Live trajectory frames changed during export. Save again once the trajectories are stable."
+        }
+        validate_configuration_records $stage
+        if {[dict exists $snapshot origin]} {
+            set a [dict get $snapshot origin]
+            if {[signature [dict get $a root]] ne [dict get $a signature]} {error "Source bundle changed during save."}
+        }
+        if {[expr {[file isdirectory $destination] ? [signature $destination] : {}}] ne $previous} {error "Destination changed during save."}
         set exists [::portable_snapshot::check_destination $destination $overwrite]
         set diagnostics [concat $diagnostics \
             [::portable_snapshot::publish $stage $destination $exists]]
+        if {[catch {saved $destination $snapshot} reason]} {
+            forget_bundle $destination
+            lappend diagnostics [dict create code ASSOCIATION action warn \
+                message "Bundle saved, but reuse could not be registered for this session: $reason"]
+        }
     } on error {message options} {
-        if {[lindex [dict get $options -errorcode] 0] eq "PORTABLE_SNAPSHOT"} {
-            return -options $options $message
+        set failure $message
+        set failureOptions $options
+        if {[lindex [dict get $options -errorcode] 0] ne "PORTABLE_SNAPSHOT"} {
+            set failure "Cannot save $destination: $message"
+            dict set failureOptions -errorcode {PORTABLE_SNAPSHOT IO}
         }
-        return -code error -errorcode {PORTABLE_SNAPSHOT IO} "Cannot save $destination: $message"
     } finally {
-        if {[info exists stage]} {
-            file delete -force -- $stage
+        if {$openingPhoto ne ""} {catch {image delete $openingPhoto}}
+        set cleanup {}
+        if {[info exists stage] && [catch {file delete -force -- $stage} reason]} {
+            lappend cleanup "Could not remove staging directory $stage. $reason"
         }
-        file delete -- $lock
+        if {[catch {file delete -- $lock} reason]} {
+            lappend cleanup "Could not remove destination lock $lock. $reason"
+        }
+    }
+    if {[info exists failureOptions]} {
+        if {[llength $cleanup]} {append failure "\n" [join $cleanup \n]}
+        return -options $failureOptions $failure
+    }
+    foreach warning $cleanup {
+        lappend diagnostics [dict create code CLEANUP action warn message $warning]
     }
     set views [dict keys [dict get $snapshot views]]
     set result [dict create directory $destination views $views diagnostics $diagnostics]
@@ -908,8 +922,11 @@ proc ::portable_snapshot::save_configuration {directory options seen} {
     return $result
 }
 
-# Capture requested views in request order and assign configuration-local IDs to their union.
-proc ::portable_snapshot::capture_views {{request current}} {
+# Capture requested views in order and assign bundle-local IDs to their union.
+# If photoVar is supplied, return an optional opening thumbnail in that caller
+# variable. The caller owns the image even if later view capture fails.
+proc ::portable_snapshot::capture_views {{request current} {photoVar {}}} {
+    if {$photoVar ne ""} {upvar 1 $photoVar openingPhoto}
     set available {}
     if {$request eq "current"} {
         set catalog {{id current note {}}}
@@ -940,6 +957,7 @@ proc ::portable_snapshot::capture_views {{request current}} {
     set reportedVolumes {}
     foreach id [dict keys $selected] {
         if {$id eq "current"} {
+            if {$photoVar ne ""} {set openingPhoto [::portable_viewmaster::capture_live_thumbnail]}
             set raw [capture_live_view]
         } else {
             set raw [::portable_viewmaster::capture_saved $id]
@@ -1102,9 +1120,9 @@ proc ::portable_snapshot::check_destination {path overwrite} {
         }
     } else {
         if {$type eq "directory"} {
-            set reason "This directory already contains files. portable_save needs the path of the configuration directory to create, including its new name, rather than just its parent directory. Choose a new directory inside this one, for example: [list portable_save [file join $path figure_4]]. To intentionally replace a previously saved full configuration, use -overwrite on; only recognized configuration directories containing exactly the expected files can be replaced."
+            set reason "This directory already contains files. portable_save needs the path of the bundle directory to create, including its new name, rather than just its parent directory. Choose a new directory inside this one, for example: [list portable_save [file join $path figure_4]]. To intentionally replace a previously saved scene, use -overwrite on; only recognized bundle directories containing exactly the expected files can be replaced."
         } else {
-            set reason "This path already exists and is not a directory. Choose a new configuration directory name in an existing parent directory."
+            set reason "This path already exists and is not a directory. Choose a new bundle directory name in an existing parent directory."
         }
     }
     return -code error -errorcode {PORTABLE_SNAPSHOT DESTINATION} "Cannot replace $path. $reason"
@@ -1125,9 +1143,9 @@ proc ::portable_snapshot::publish {stage destination exists} {
     } on error {message options} {
         if {$backup ne ""} {
             if {![catch {file type $destination}]} {
-                append message "\nPrevious full configuration is at $backup. The destination is occupied."
+                append message "\nPrevious bundle is at $backup. The destination is occupied."
             } elseif {[catch {file rename -- $backup $destination} rollback]} {
-                append message "\nPrevious full configuration is at $backup. Rollback failed: $rollback"
+                append message "\nPrevious bundle is at $backup. Rollback failed: $rollback"
             }
         }
         return -options $options $message
