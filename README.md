@@ -171,68 +171,35 @@ molecule deletion.
 The GUI is available through the ViewMaster plugin. In VMD, choose
 **Extensions → Visualization → ViewMaster** to open it.
 
+You can save the current scene without creating any ViewMaster views first.
+If you have saved views in ViewMaster, Portable Save includes them in the bundle.
+
 ### Save a bundle
 
-With ViewMaster 2.6 open, choose **File → Save Bundle…** to save its views in
-display order. The bundle opens as the scene appeared when you saved it.
-When available, a thumbnail of the opening display appears in the bundle preview. The opening display adds no editable ViewMaster entry. To export a subset of views, see [Save views from the Tk Console](#save-views-from-viewmaster).
-ViewMaster autosave continues to manage its native session file separately.
+In ViewMaster, choose **File → Save Bundle…** and select a destination directory.
 
-The molecule table controls the molecular data included in the bundle.
-Under **Update**, **Data + views** exports the selected frames and topology. **Views only** keeps the
-previously saved data for an associated molecule, including its original
-coordinates. **Retain** and **Remove** apply to molecules present only in the
-bundle. Removal lists affected views before confirmation. If a view needs a
-frame unavailable for reuse, the dialog offers to switch that molecule to **Data + views**.
-For a new destination, the dialog requires **Data + views** for loaded molecules.
-Returning to the associated bundle restores any **Views only** choices.
-**Reset** restores save options for the selected source and keeps the destination.
-If a loaded molecule falls outside the exported views, the table shows whether
-its previously saved data will be kept or whether its data will be left out.
-To remove stored data for that molecule, unload it and choose **Remove** on its
-bundle row.
+For each molecule, choose how much to **Update**.
 
-Keep bundle files unchanged outside the current VMD session. External edits
-and concurrent updates from multiple sessions are unsupported. Portable Save
-checks for changes but cannot detect every edit. If it detects a change,
-reload the bundle before updating it, or save the live scene to a new directory.
-The new scene will omit data available only in the changed bundle.
+- **Data + views** — Use this when creating a new bundle or when your molecular
+  data has changed. Choose which trajectory frames to include. By default,
+  Portable Save includes the frames needed to reproduce the current display
+  and saved views.
+- **Views only** — Use this when updating the appearance of an existing scene.
+  Portable Save reuses the previously saved molecular data, so you can change
+  how the scene looks without rewriting large trajectories.
 
-Replacing an editable view in ViewMaster uses the replacement’s molecule
-membership on the next save. Unloaded molecules can still be retained as
-molecular data in the bundle. If adding or deleting molecules changes which
-molecules a saved view displays, Portable Save omits its outdated thumbnail.
-Retaining a deleted molecule can preserve the original view and thumbnail.
+The dialog estimates how much data will be written as you change these options.
 
-Retained views keep the materials and selection macros they use, including
-nested macros. Retained graphics also keep their materials. If a required name
-has a different definition in VMD, saving stops before replacement. Resolve
-the naming conflict or restore the stored definition and retry.
-
-The size summary below the
-molecule table updates as you change the destination and save options. When
-trajectory validation is enabled, its temporary space estimate appears beside
-the validation checkbox.
-
-The optional **Note** field applies to the whole scene. If an older bundle has
-a title and description, the dialog combines them into the note.
+Click **Save Bundle**. If you are updating an older bundle, you may be prompted
+to upgrade its format to version 4.
 
 ### Load a bundle
 
-Use **File → Load Bundle…** in an empty VMD session. The preview shows the
-note, molecules, views and available thumbnails. Loading restores
-all saved ViewMaster entries for editing. The live opening view has no separate
-ViewMaster entry. Cancellation takes effect at the next safe point, which can
-be after a native trajectory read or write completes.
+In an empty VMD session, open ViewMaster and choose **File → Load Bundle…**.
+Select the bundle directory to preview the saved scene.
 
-Keep trajectories stable during saving and loading. If you delete frames during
-a **Views only** save, the save stops. Use **Data + views** to establish a new
-frame mapping. If loading detects a replaced bundle or reindexed frames, it
-rolls back the load. Retry once the source is stable.
-
-We recommend patching ViewMaster to prevent failed thumbnail captures from
-leaving incomplete views and to fix molecule tracking after deletions.
-See the [ViewMaster patch instructions](#recommended-viewmaster-patch).
+Click **Load** to restore the scene. Any saved ViewMaster views will be
+available for further editing.
 
 ## VMD Tk Console
 
@@ -332,6 +299,12 @@ Existing bundles keep their embedded loader until you save them again. Use
 the updated `portable_load` command for these checks when opening older bundles.
 
 ### Save command reference
+
+Keep bundle files unchanged outside the current VMD session. External edits
+and concurrent updates from multiple sessions are unsupported. Portable Save
+checks for changes but cannot detect every edit. If it detects a change,
+reload the bundle before updating it, or save the live scene to a new directory.
+The new scene will omit data available only in the changed bundle.
 
 **Examples**
 
