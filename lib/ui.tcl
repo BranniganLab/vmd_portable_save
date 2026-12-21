@@ -127,11 +127,27 @@ proc ::portable_ui::schedule {args} {
     set timer [after 120 ::portable_ui::refresh]
 }
 
-# Select a bundle path, allowing a new directory to be typed for saving.
-proc ::portable_ui::browse {} {
+# Choose an existing directory or, for a new bundle, select an unused
+# child name for editing. Cancel leaves the path and filesystem unchanged.
+proc ::portable_ui::browse {{new 0}} {
     variable form
-    set path [tk_chooseDirectory -parent .portableBundle -mustexist [expr {$form(mode) eq "load"}] -title "Bundle directory"]
-    if {$path ne ""} {set form(path) $path}
+    set title [expr {$new ? "Choose a parent directory for the new bundle" : "Choose a bundle directory"}]
+    set path [tk_chooseDirectory -parent .portableBundle -mustexist 1 -title $title]
+    if {$path eq ""} return
+    if {!$new} {
+        set form(path) $path
+        return
+    }
+    set name scene
+    for {set i 2} {[file exists [file join $path $name]]} {incr i} {
+        set name scene_$i
+    }
+    set form(path) [file join $path $name]
+    set entry .portableBundle.top.path
+    focus $entry
+    $entry icursor end
+    $entry selection range [expr {[string length $form(path)] - [string length $name]}] end
+    $entry xview end
 }
 
 # Fit a scrollable viewport to its content, with a screen-dependent height cap.
@@ -187,7 +203,12 @@ proc ::portable_ui::open {mode} {
     set top [ttk::frame $w.top -padding 10]
     pack $top -fill x
     pack [ttk::label $top.label -text "Bundle directory"] -side left
-    pack [ttk::button $top.b -text Browse… -command ::portable_ui::browse] -side right
+    if {$mode eq "save"} {
+        pack [ttk::button $top.b -text "Existing…" -command ::portable_ui::browse] -side right
+        pack [ttk::button $top.new -text "New…" -command {::portable_ui::browse 1}] -side right
+    } else {
+        pack [ttk::button $top.b -text Browse… -command ::portable_ui::browse] -side right
+    }
     pack [ttk::entry $top.path -textvariable ::portable_ui::form(path)] -side left -fill x -expand 1 -padx 8
     set foot [ttk::frame $w.foot -padding 10]
     pack $foot -side bottom -fill x
@@ -753,6 +774,10 @@ proc ::portable_ui::refresh {} {
         dict set opts -title {}
         dict set opts -description $form(note)
         lappend seen -title -description
+        if {[file isdirectory $form(path)] && ![file isfile $form(path)/manifest.tcldata] &&
+            [llength [::portable_format::directory_entries $form(path)]]} {
+            error "This directory contains other files. Choose New… to create a bundle inside it."
+        }
         set sizes [::portable_snapshot::estimate $form(path) $opts $seen $capture]
         dict for {id row} [dict get $sizes molecules] {
             set m [dict get $row live]
@@ -858,6 +883,7 @@ proc ::portable_ui::submit {} {
             set notices {}
             set approval {}
             if {[file exists $path/manifest.tcldata]} {
+                ::portable_snapshot::check_destination $path 1
                 set signature [::portable_snapshot::signature $path]
                 set approval [dict create signature $signature]
                 set old [dict get $signature manifest.tcldata]

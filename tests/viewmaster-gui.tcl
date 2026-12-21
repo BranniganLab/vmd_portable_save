@@ -228,6 +228,33 @@ if {[catch {
     $menu invoke "Save Bundle…"
     update
     set body $::portable_ui::body
+    set originalPath $::portable_ui::form(path)
+    rename tk_chooseDirectory original_chooseDirectory
+    # Return the test parent, which already contains a scene bundle.
+    proc tk_chooseDirectory {args} {return $::chosenDirectory}
+    try {
+        set ::chosenDirectory $root
+        .portableBundle.top.new invoke
+        set entry .portableBundle.top.path
+        check {[$entry get] eq [file join $root scene_2]}
+        check {[string range [$entry get] [$entry index sel.first] end] eq "scene_2"}
+        check {![file exists $root/scene_2]}
+        set ::chosenDirectory {}
+        .portableBundle.top.new invoke
+        check {[$entry get] eq [file join $root scene_2]}
+        set ::chosenDirectory $root
+        .portableBundle.top.b invoke
+        ::portable_ui::refresh
+        check {[.portableBundle.foot.go instate disabled]}
+        check {[string match {*Choose New*} $::portable_ui::summary]}
+        set ::chosenDirectory $originalPath
+        .portableBundle.top.b invoke
+        check {[$entry get] eq $originalPath}
+        update
+    } finally {
+        rename tk_chooseDirectory {}
+        rename original_chooseDirectory tk_chooseDirectory
+    }
     check {[winfo manager $body.advanced] eq "pack"}
     check {![winfo exists $body.advanced.timing]}
     check {[$body.advanced.validate instate !disabled]}
