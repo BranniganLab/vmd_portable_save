@@ -230,26 +230,34 @@ if {[catch {
     set body $::portable_ui::body
     set originalPath $::portable_ui::form(path)
     rename tk_chooseDirectory original_chooseDirectory
-    # Return the test parent, which already contains a scene bundle.
+    # Simulate native directory selections inside the private test directory.
     proc tk_chooseDirectory {args} {return $::chosenDirectory}
     try {
+        set top .portableBundle.top
         set ::chosenDirectory $root
-        .portableBundle.top.new invoke
-        set entry .portableBundle.top.path
-        check {[$entry get] eq [file join $root scene_2]}
-        check {[string range [$entry get] [$entry index sel.first] end] eq "scene_2"}
-        check {![file exists $root/scene_2]}
+        $top.b invoke
+        check {[$top.parent get] eq $root && [$top.name get] eq "scene"}
+        foreach invalid {{} . .. ../other /tmp a/b ~} {
+            $top.name delete 0 end
+            $top.name insert 0 $invalid
+            ::portable_ui::refresh
+            check {$::portable_ui::form(path) eq ""}
+            check {[.portableBundle.foot.go instate disabled]}
+        }
+        $top.name delete 0 end
+        $top.name insert 0 "new scene"
         set ::chosenDirectory {}
-        .portableBundle.top.new invoke
-        check {[$entry get] eq [file join $root scene_2]}
+        $top.b invoke
+        check {$::portable_ui::form(path) eq [file join $root "new scene"]}
+        check {![file exists "$root/new scene"]}
         set ::chosenDirectory $root
-        .portableBundle.top.b invoke
+        $top.existing invoke
         ::portable_ui::refresh
         check {[.portableBundle.foot.go instate disabled]}
-        check {[string match {*Choose New*} $::portable_ui::summary]}
+        check {[string match {*different bundle name*} $::portable_ui::summary]}
         set ::chosenDirectory $originalPath
-        .portableBundle.top.b invoke
-        check {[$entry get] eq $originalPath}
+        $top.existing invoke
+        check {[$top.parent get] eq [file dirname $originalPath] && [$top.name get] eq "scene"}
         update
     } finally {
         rename tk_chooseDirectory {}
@@ -388,7 +396,7 @@ if {[catch {
     check {[$table.frames$m get] eq "Previously saved"}
     check {[$table.top$m cget -text] eq "Previously saved"}
     check {[string match {Unchanged (* frames)} [$table.size$m cget -text]]}
-    set ::portable_ui::form(path) $root/independent
+    ::portable_ui::set_save_path $root/independent
     check {[$table.frames$m instate readonly] && [$table.top$m instate !disabled]}
     ::portable_ui::refresh
     check {![winfo exists .portableBundle.destination]}
@@ -398,7 +406,7 @@ if {[catch {
     ::portable_ui::bulk reuse
     check {$::portable_ui::form(action,$m) eq "Data + views"}
     check {[regexp {^[0-9].* frames\)$} [$table.size$m cget -text]]}
-    set ::portable_ui::form(path) $root/scene
+    ::portable_ui::set_save_path $root/scene
     ::portable_ui::refresh
     check {![winfo exists .portableBundle.destination]}
     check {[$table.action$m instate !disabled]}
@@ -408,9 +416,9 @@ if {[catch {
     check {[string match {This save will replace the stored views (estimated write size *).*} [$body.saveEstimate cget -text]]}
     check {[winfo y $body.saveEstimate] > [winfo y $table]}
     check {[winfo y $body.saveEstimate] < [winfo y $body.meta]}
-    set ::portable_ui::form(path) $root/independent
+    ::portable_ui::set_save_path $root/independent
     ::portable_ui::bulk save
-    set ::portable_ui::form(path) $root/scene
+    ::portable_ui::set_save_path $root/scene
     check {$::portable_ui::form(action,$m) eq "Data + views"}
     $table.action$m set "Data + views"
     ::portable_ui::refresh
@@ -761,7 +769,7 @@ if {[catch {
         .portableBundle.foot.reset invoke
         ::portable_ui::refresh
         check {[.portableBundle.foot.go instate disabled]}
-        set ::portable_ui::form(path) $root/live-only
+        ::portable_ui::set_save_path $root/live-only
         ::portable_ui::refresh
         check {[.portableBundle.foot.go instate !disabled]}
         check {[$detail cget -text] eq "Molecular data will not be included"}
@@ -849,16 +857,16 @@ if {[catch {
     check {$::portable_ui::source eq [file normalize $root/copy]}
     $body.meta.note insert end "Draft for copy"
     set ::portable_ui::form(frames,$protein) All
-    set ::portable_ui::form(path) $root/scene
+    ::portable_ui::set_save_path $root/scene
     check {$::portable_ui::source eq [file normalize $root/scene]}
     check {[$body.meta.note get 1.0 end-1c] eq "Editable scene\nSecond line"}
     check {[winfo exists $body.table.actionm1]}
-    set ::portable_ui::form(path) $root/copy
+    ::portable_ui::set_save_path $root/copy
     check {$::portable_ui::source eq [file normalize $root/copy]}
     check {[string match {*Draft for copy} [$body.meta.note get 1.0 end-1c]]}
     check {$::portable_ui::form(frames,$protein) eq "All"}
-    set ::portable_ui::form(path) $root/scene
-    set ::portable_ui::form(path) $root/independent
+    ::portable_ui::set_save_path $root/scene
+    ::portable_ui::set_save_path $root/independent
     .portableBundle.foot.reset invoke
     check {$::portable_ui::source eq [file normalize $root/scene]}
     check {$::portable_ui::form(path) eq "$root/independent"}
@@ -885,7 +893,7 @@ if {[catch {
     check {[string match {*Reload*new directory*} $::portable_ui::summary]}
     check {![winfo exists .portableBundle.foot.fix]}
     check {[::portable_snapshot::signature $root/copy] eq $unchanged}
-    set ::portable_ui::form(path) $root/fresh
+    ::portable_ui::set_save_path $root/fresh
     ::portable_ui::refresh
     check {[.portableBundle.foot.go instate !disabled]}
     check {[string match {*Draft during external edit} [$::portable_ui::body.meta.note get 1.0 end-1c]]}
@@ -894,22 +902,22 @@ if {[catch {
     # only the live scene. A note equal to a flag is literal text.
     portable_save $root/stale-source -from $root/scene -views all -retain m1
     $menu invoke "Save Bundle…"
-    set ::portable_ui::form(path) $root/stale-destination
-    set ::portable_ui::form(path) $root/scene
+    ::portable_ui::set_save_path $root/stale-destination
+    ::portable_ui::set_save_path $root/scene
     set channel [open $root/stale-source/load.tcl a]
     try {puts $channel "# External source edit"} finally {close $channel}
-    set ::portable_ui::form(path) $root/stale-source
+    ::portable_ui::set_save_path $root/stale-source
     ::portable_ui::refresh
     check {[.portableBundle.foot.go instate disabled]}
-    set ::portable_ui::form(path) $root/scene
-    set ::portable_ui::form(path) $root/stale-source
+    ::portable_ui::set_save_path $root/scene
+    ::portable_ui::set_save_path $root/stale-source
     ::portable_ui::refresh
     check {[.portableBundle.foot.go instate disabled]}
     check {[string match {*stale-source*m1*} $::portable_ui::summary]}
     check {[winfo exists $::portable_ui::body.table.actionm1]}
     .portableBundle.foot.go invoke
     check {![file exists $root/stale-destination]}
-    set ::portable_ui::form(path) $root/stale-destination
+    ::portable_ui::set_save_path $root/stale-destination
     ::portable_ui::submit
     check {![file exists $root/stale-destination]}
     check {[string match {*Only the live scene*} $::portable_ui::summary]}

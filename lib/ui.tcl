@@ -118,6 +118,8 @@ proc ::portable_ui::close_dialog {} {
     variable drafts
     set drafts {}
     destroy .portableBundle
+    variable destination
+    array unset destination
 }
 
 # Coalesce edits before recalculating potentially expensive previews.
@@ -127,27 +129,51 @@ proc ::portable_ui::schedule {args} {
     set timer [after 120 ::portable_ui::refresh]
 }
 
-# Choose an existing directory or, for a new bundle, select an unused
-# child name for editing. Cancel leaves the path and filesystem unchanged.
-proc ::portable_ui::browse {{new 0}} {
+# Combine edits into the save path. Clear the target for incomplete input
+# or names that could escape the parent directory.
+proc ::portable_ui::edit_destination {args} {
+    variable destination
     variable form
-    set title [expr {$new ? "Choose a parent directory for the new bundle" : "Choose a bundle directory"}]
+    set name $destination(name)
+    if {$destination(parent) eq "" || [string trim $name] eq "" ||
+        $name in {. ..} || [regexp {[/\\]} $name] || [file pathtype $name] ne "relative"} {
+        set form(path) {}
+    } else {
+        set form(path) [file join $destination(parent) $name]
+    }
+    schedule
+}
+
+# Populate both save fields from a bundle path without triggering an
+# intermediate destination change. An empty path starts a fresh save.
+proc ::portable_ui::set_save_path {path} {
+    variable destination
+    variable form
+    trace remove variable destination write ::portable_ui::edit_destination
+    set destination(parent) [file dirname $path]
+    set destination(name) [file tail $path]
+    if {$path eq ""} {set destination(parent) {}}
+    trace add variable destination write ::portable_ui::edit_destination
+    set form(path) $path
+}
+
+# Choose a parent while retaining the typed name, or pick a complete bundle
+# for saving or loading. Cancel leaves the fields unchanged.
+proc ::portable_ui::browse {{parent 0}} {
+    variable form
+    variable destination
+    set title [expr {$parent ? "Choose a parent directory" : "Choose a bundle directory"}]
     set path [tk_chooseDirectory -parent .portableBundle -mustexist 1 -title $title]
     if {$path eq ""} return
-    if {!$new} {
+    if {$parent} {
+        set destination(parent) $path
+        focus .portableBundle.top.name
+        .portableBundle.top.name selection range 0 end
+    } elseif {$form(mode) eq "save"} {
+        set_save_path $path
+    } else {
         set form(path) $path
-        return
     }
-    set name scene
-    for {set i 2} {[file exists [file join $path $name]]} {incr i} {
-        set name scene_$i
-    }
-    set form(path) [file join $path $name]
-    set entry .portableBundle.top.path
-    focus $entry
-    $entry icursor end
-    $entry selection range [expr {[string length $form(path)] - [string length $name]}] end
-    $entry xview end
 }
 
 # Fit a scrollable viewport to its content, with a screen-dependent height cap.
@@ -202,15 +228,22 @@ proc ::portable_ui::open {mode} {
     wm protocol $w WM_DELETE_WINDOW ::portable_ui::close_dialog
     set top [ttk::frame $w.top -padding 10]
     pack $top -fill x
-    set pathLabel [expr {$mode eq "save" ? "Save as (full path including bundle name)" : "Bundle to load"}]
-    pack [ttk::label $top.label -text $pathLabel] -side left
+    grid columnconfigure $top 1 -weight 1
     if {$mode eq "save"} {
-        pack [ttk::button $top.b -text "Existing…" -command ::portable_ui::browse] -side right
-        pack [ttk::button $top.new -text "New…" -command {::portable_ui::browse 1}] -side right
+        set_save_path $form(path)
+        grid [ttk::label $top.label -text "Parent directory"] \
+            [ttk::entry $top.parent -textvariable ::portable_ui::destination(parent)] \
+            [ttk::button $top.b -text Browse… -command {::portable_ui::browse 1}] -sticky ew
+        grid [ttk::label $top.nameLabel -text "Bundle name"] \
+            [ttk::entry $top.name -textvariable ::portable_ui::destination(name)] \
+            [ttk::button $top.existing -text "Existing bundle…" -command ::portable_ui::browse] -sticky ew
+        grid configure $top.parent $top.name -padx 8 -pady 2
     } else {
-        pack [ttk::button $top.b -text Browse… -command ::portable_ui::browse] -side right
+        grid [ttk::label $top.label -text "Bundle to load"] \
+            [ttk::entry $top.path -textvariable ::portable_ui::form(path)] \
+            [ttk::button $top.b -text Browse… -command ::portable_ui::browse] -sticky ew
+        grid configure $top.path -padx 8
     }
-    pack [ttk::entry $top.path -textvariable ::portable_ui::form(path)] -side left -fill x -expand 1 -padx 8
     set foot [ttk::frame $w.foot -padding 10]
     pack $foot -side bottom -fill x
     pack [ttk::button $foot.go -text [expr {$mode eq "save" ? "Save Bundle" : "Load"}] -command ::portable_ui::submit] -side right
@@ -767,6 +800,8 @@ proc ::portable_ui::refresh {} {
     $body.saveEstimate configure -text {}
     pack forget $body.advanced.validationSpace
     if {[catch {
+        if {$form(path) eq ""} {error "Choose a parent directory and enter a single folder name for the bundle."}
+        if {![file isdirectory [file dirname $form(path)]]} {error "Choose an existing parent directory."}
         if {$source ne "" && [dict exists $::portable_snapshot::stale $source]} {error "Stale source"}
         refresh_molecule_rows
         set capture [::portable_snapshot::capture_views all]
@@ -777,7 +812,7 @@ proc ::portable_ui::refresh {} {
         lappend seen -title -description
         if {[file isdirectory $form(path)] && ![file isfile $form(path)/manifest.tcldata] &&
             [llength [::portable_format::directory_entries $form(path)]]} {
-            error "This directory contains other files. Choose New… to create a bundle inside it."
+            error "This directory contains other files. Choose a different bundle name."
         }
         set sizes [::portable_snapshot::estimate $form(path) $opts $seen $capture]
         dict for {id row} [dict get $sizes molecules] {

@@ -182,10 +182,10 @@ If you have saved views in ViewMaster, Portable Save includes them in the bundle
 
 ### Save a bundle
 
-In ViewMaster, choose **File → Save Bundle…** and choose **New…**.
-Select the parent directory, then edit the highlighted bundle name.
-**Save Bundle** creates the bundle directory. To update a saved scene,
-choose **Existing…** and select its bundle directory.
+In ViewMaster, choose **File → Save Bundle…**. Use **Browse…** to select the
+**Parent directory** and enter a **Bundle name**. For example, selecting
+`Documents` and entering `figure_4` saves the scene in `Documents/figure_4`.
+To update a saved scene, choose **Existing bundle…** to fill both fields.
 
 For each molecule, choose how much to **Update**.
 
