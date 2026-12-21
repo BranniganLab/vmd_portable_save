@@ -202,7 +202,8 @@ proc ::portable_ui::open {mode} {
     wm protocol $w WM_DELETE_WINDOW ::portable_ui::close_dialog
     set top [ttk::frame $w.top -padding 10]
     pack $top -fill x
-    pack [ttk::label $top.label -text "Bundle directory"] -side left
+    set pathLabel [expr {$mode eq "save" ? "Save as (full path including bundle name)" : "Bundle to load"}]
+    pack [ttk::label $top.label -text $pathLabel] -side left
     if {$mode eq "save"} {
         pack [ttk::button $top.b -text "Existing…" -command ::portable_ui::browse] -side right
         pack [ttk::button $top.new -text "New…" -command {::portable_ui::browse 1}] -side right
